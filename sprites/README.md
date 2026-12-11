@@ -2,21 +2,31 @@
 
 This directory contains the sprites used in the game.
 
-There are two types of sprites, "Dynamic sprite" and "Static sprite".
+There are two types of sprites, "Chara sprite" and "Object sprite".
+They have separate motion ID spaces (`CMxxx_` / `OMxxx_`), and the `CHARA` flag in `Entity.flags2` selects which one an Entity uses.
 
 ```
-Dynamic sprite:
-  There are multiple graphics data, which are loaded into VRAM as needed for the Entity's movements.
-  If the size of graphics data is large, Dynamic sprite should be used since Static sprite takes up a large amount of VRAM memory.
+Chara sprite (sprites/chara):
+  Mostly the main characters (Zero, bosses, Ciel ...).
+  There are multiple sheets, and the one the current frame uses is transferred into a single VRAM slot as needed.
   Japanese translation:
-    モーションに応じて、必要になったシートを逐次ロードする。
-    グラフィックデータのサイズが大きい場合は、StaticだとVRAMメモリを圧迫するのでDynamicにすべきと思われる。
+    おもにメインキャラ (ゼロ, ボス, シエルなど)
+    シートが複数あり, いまのフレームが使うシートを VRAM の1つの枠に逐次転送する
 
-Static sprite:
-  Only one graphic data, so load that graphics data into VRAM first.
-  If the graphics data is small or if a lot of VRAM is available, sprite should be Static sprite.
+Object sprite (sprites/object):
+  Everything else (enemies, effects, gimmicks, menus ...).
+  Only one sheet, which is loaded into VRAM in advance (e.g. when the stage starts) and stays there.
   Japanese translation:
-    シートは1つだけで逐次ロードは必要ない。
-    グラフィックデータが小さかったり、VRAMに余裕がある場合はStaticにすべきと思われる。
+    それ以外 (雑魚敵, エフェクト, ギミック, メニューなど)
+    シートは1つだけで, ステージ開始時などに先に VRAM に載せたままにする
 ```
 
+## Files
+
+Each sprite directory holds:
+
+- `metasprite.inc`: the metasprites (`Metasprite[]` and `Subsprite[]`), written with the macros in `asm/macros/sprite.inc`
+- `animations.inc`: the animations (`AnimCmd` lists), written with the macros in `asm/macros/anim.inc`
+- `sheet.png` (object) or `sheet/*.png` (chara): the tile sheets
+
+`tools/dumper/sprite.ts` dumps an object sprite from the ROM into these files.

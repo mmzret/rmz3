@@ -1,0 +1,8 @@
+BasedOnStyle: Google
+ColumnLimit: 280
+AlignArrayOfStructures: Left
+PackArguments:
+  BinPack: OnePerLine
+PackParameters:
+  BinPack: OnePerLine
+ReflowComments: Never

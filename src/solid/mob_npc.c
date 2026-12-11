@@ -1,537 +1,1158 @@
-#include "collision.h"
+#include "entity_pool.h"
 #include "global.h"
+#include "hitbox.h"
+#include "messages.h"
+#include "mod.h"
+#include "msg_window.h"
+#include "player.h"
+#include "progress.h"
+#include "random.h"
 #include "solid.h"
+#include "stagerun.h"
+#include "strings.h"
+#include "system_data.h"
+#include "text.h"
+#include "tile.h"
+#include "world_collision.h"
 
 // レジスタンスベースのモブキャラ
+typedef struct MobNPC {
+  HITBOX_ENTITY_HDR;     // 0x00
+  s32 homeX;             // 0xB4, 歩き回る範囲の中心
+  u8 walkRange;          // 0xB8, 歩き回る範囲の半径 (ピクセル)
+  bool8 facePlayer;      // 0xB9, 話しかけられたらプレイヤーの方を向くか
+  MsgID textID;          // 0xBA, 表示中の会話文
+  s16 walkSpeed;         // 0xBC, 0 なら歩かない
+  MotionID standMotion;  // 0xBE
+  MotionID walkMotion;   // 0xC0
+  MotionID talkMotion;   // 0xC2
+} MobNPC;
+static_assert(sizeof(MobNPC) == sizeof(Solid));
 
-struct MobObject {
-  OBJECT_HDR;
-  u8 unk_00[8];     // 0xB4
-  s16 unk_08;       // 0xBC
-  motion_t motion;  // 0xBE
-  u8 unk_0c[4];     // 0xC0
-};
-static_assert(sizeof(struct MobObject) == sizeof(struct Solid));
+typedef void (*MobNPCFunc)(MobNPC*);
 
-static const struct Collision sCollisions[3];
-static const motion_t sMotions[27];
+static const HitboxDef sMobNPCHitboxDefs[3];
+static const MotionID sMobNPCMotions[27];
 
-typedef TextID (*TalkFunc)(struct Solid*);
+typedef MsgID (*TalkFunc)(MobNPC*);
 
-static const SolidFunc sUpdates[5];
+static const MobNPCFunc sMobNPCInits[27];
+static const TalkFunc sMobNPCTalks[27];
 
-static void MobNPC_Init(struct Solid* p);
-static void MobNPC_Update(struct Solid* p);
-static void MobNPC_Die(struct Solid* p);
+static const SolidFunc sMobNPCUpdates[5];
 
-// clang-format off
+static void MobNPC_Init(MobNPC*);
+static void MobNPC_Update(MobNPC*);
+static void MobNPC_Die(MobNPC*);
+
 const SolidRoutine gMobNPCRoutine = {
-    [ENTITY_INIT] =      (SolidFunc)MobNPC_Init,
-    [ENTITY_UPDATE] =    (SolidFunc)MobNPC_Update,
-    [ENTITY_DIE] =       (SolidFunc)MobNPC_Die,
+    [ENTITY_INIT] = (SolidFunc)MobNPC_Init,
+    [ENTITY_UPDATE] = (SolidFunc)MobNPC_Update,
+    [ENTITY_DIE] = (SolidFunc)MobNPC_Die,
     [ENTITY_DISAPPEAR] = (SolidFunc)DeleteSolid,
-    [ENTITY_EXIT] =      (SolidFunc)DeleteEntity,
+    [ENTITY_EXIT] = (SolidFunc)DeleteEntity,
 };
-// clang-format on
 
-NAKED static void MobNPC_Init(struct Solid* p) {
-  asm(".syntax unified\n\
-	push {r4, lr}\n\
-	adds r4, r0, #0\n\
-	ldr r0, [r4, #0x54]\n\
-	ldr r1, [r4, #0x58]\n\
-	bl FUN_080098a4\n\
-	lsls r0, r0, #0x10\n\
-	cmp r0, #0\n\
-	beq _080D94A4\n\
-	ldrb r1, [r4, #0xa]\n\
-	movs r0, #0xfe\n\
-	ands r0, r1\n\
-	movs r2, #0\n\
-	movs r1, #0xfd\n\
-	ands r0, r1\n\
-	strb r0, [r4, #0xa]\n\
-	adds r0, r4, #0\n\
-	adds r0, #0x8c\n\
-	str r2, [r0]\n\
-	adds r0, #4\n\
-	str r2, [r0]\n\
-	adds r0, #4\n\
-	strb r2, [r0]\n\
-	ldrb r1, [r4, #0xa]\n\
-	movs r0, #0xfb\n\
-	ands r0, r1\n\
-	strb r0, [r4, #0xa]\n\
-	ldr r1, _080D94A0 @ =gSolidFnTable\n\
-	ldrb r0, [r4, #9]\n\
-	lsls r0, r0, #2\n\
-	adds r0, r0, r1\n\
-	movs r1, #3\n\
-	str r1, [r4, #0xc]\n\
-	ldr r0, [r0]\n\
-	ldr r0, [r0, #0xc]\n\
-	str r0, [r4, #0x14]\n\
-	b _080D9528\n\
-	.align 2, 0\n\
-_080D94A0: .4byte gSolidFnTable\n\
-_080D94A4:\n\
-	ldr r1, _080D94D8 @ =gSolidFnTable\n\
-	ldrb r0, [r4, #9]\n\
-	lsls r0, r0, #2\n\
-	adds r0, r0, r1\n\
-	movs r1, #1\n\
-	str r1, [r4, #0xc]\n\
-	ldr r0, [r0]\n\
-	ldr r0, [r0, #4]\n\
-	str r0, [r4, #0x14]\n\
-	adds r0, r4, #0\n\
-	bl InitNonAffineMotion\n\
-	ldrb r1, [r4, #0xa]\n\
-	movs r0, #1\n\
-	movs r2, #0\n\
-	orrs r1, r0\n\
-	movs r0, #2\n\
-	orrs r1, r0\n\
-	orrs r1, r2\n\
-	strb r1, [r4, #0xa]\n\
-	ldrb r3, [r4, #0x11]\n\
-	cmp r3, #0\n\
-	beq _080D94DC\n\
-	movs r0, #0x10\n\
-	orrs r1, r0\n\
-	b _080D94E0\n\
-	.align 2, 0\n\
-_080D94D8: .4byte gSolidFnTable\n\
-_080D94DC:\n\
-	movs r0, #0xef\n\
-	ands r1, r0\n\
-_080D94E0:\n\
-	strb r1, [r4, #0xa]\n\
-	movs r1, #1\n\
-	ands r1, r3\n\
-	adds r0, r4, #0\n\
-	adds r0, #0x4c\n\
-	strb r1, [r0]\n\
-	adds r3, r4, #0\n\
-	adds r3, #0x4a\n\
-	lsls r1, r1, #4\n\
-	ldrb r2, [r3]\n\
-	movs r0, #0x11\n\
-	rsbs r0, r0, #0\n\
-	ands r0, r2\n\
-	orrs r0, r1\n\
-	strb r0, [r3]\n\
-	adds r1, r4, #0\n\
-	adds r1, #0x25\n\
-	movs r0, #0x1c\n\
-	strb r0, [r1]\n\
-	ldr r0, [r4, #0x54]\n\
-	ldr r1, [r4, #0x58]\n\
-	bl FUN_08009f6c\n\
-	str r0, [r4, #0x58]\n\
-	adds r1, r4, #0\n\
-	adds r1, #0xb4\n\
-	ldr r0, [r4, #0x54]\n\
-	str r0, [r1]\n\
-	ldr r1, _080D9530 @ =sMobNPCInitializers\n\
-	ldrb r0, [r4, #0x10]\n\
-	lsls r0, r0, #2\n\
-	adds r0, r0, r1\n\
-	ldr r1, [r0]\n\
-	adds r0, r4, #0\n\
-	bl _call_via_r1\n\
-_080D9528:\n\
-	pop {r4}\n\
-	pop {r0}\n\
-	bx r0\n\
-	.align 2, 0\n\
-_080D9530: .4byte sMobNPCInitializers\n\
- .syntax divided\n");
+static void MobNPC_Init(MobNPC* p) {
+  if (Collision_GetAttrAt(p->pos.x, p->pos.y)) {
+    p->flags &= ~DISPLAY;
+    p->flags &= ~FLIPABLE;
+    EXIT_BODY(p);
+    SET_SOLID_ROUTINE(p, ENTITY_DISAPPEAR);
+    return;
+  }
+  SET_SOLID_ROUTINE(p, ENTITY_UPDATE);
+  EnableSpriteAnimation_Normal(p);
+  p->flags |= DISPLAY;
+  p->flags |= FLIPABLE;
+  SET_FACING(p, p->work[1]);
+  p->renderPrio = 28;
+  p->pos.y = Collision_FindFloorY(p->pos.x, p->pos.y);
+  p->homeX = p->pos.x;
+  (sMobNPCInits[p->work[0]])(p);
 }
 
-static void mob_neutral_080d95a8(struct MobObject* p);
-static void FUN_080d95f8(struct Solid* p);
-static void FUN_080d9734(struct MobObject* p);
-void mob_chat_080d97b4(struct Solid* p);
-void FUN_080d98e8(struct Solid* p);
+static void MobNPC_Stand(MobNPC* p);
+static void MobNPC_Walk(MobNPC* p);
+static void MobNPC_TurnAround(MobNPC* p);
+void MobNPC_Talk(MobNPC* p);
+static void MobNPC_EndTalk(MobNPC* p);
 
-static void MobNPC_Update(struct Solid* p) {
-  // clang-format off
-  static const SolidFunc sUpdates[5] = {
-      (SolidFunc)mob_neutral_080d95a8,
-      (SolidFunc)FUN_080d95f8,
-      (SolidFunc)FUN_080d9734,
-      (SolidFunc)mob_chat_080d97b4,
-      (SolidFunc)FUN_080d98e8,
+static void MobNPC_Update(MobNPC* p) {
+  static const MobNPCFunc sMobNPCUpdates[5] = {
+      MobNPC_Stand,
+      MobNPC_Walk,
+      MobNPC_TurnAround,
+      MobNPC_Talk,
+      MobNPC_EndTalk,
   };
-  // clang-format on
 
-  if (((p->s).mode[1] < ENTITY_DISAPPEAR) && ((p->body).status & BODY_STATUS_CHAT) && gInChat && (gCollisionManager.talkTo == &p->body)) {
-    (p->s).mode[1] = ENTITY_DISAPPEAR;
-    (p->s).mode[2] = 0;
+  if ((p->mode[1] < ENTITY_DISAPPEAR) && ((p->body).status & BODY_STATUS_CHAT) && gInChat && (gHitboxManager.talkTo == &p->body)) {
+    p->mode[1] = ENTITY_DISAPPEAR;
+    p->mode[2] = 0;
   }
-  (sUpdates[(p->s).mode[1]])((void*)p);
+  (sMobNPCUpdates[p->mode[1]])(p);
 }
 
-static void MobNPC_Die(struct Solid* p) { SET_SOLID_ROUTINE(p, ENTITY_DISAPPEAR); }
+static void MobNPC_Die(MobNPC* p) { SET_SOLID_ROUTINE(p, ENTITY_DISAPPEAR); }
 
-static void mob_neutral_080d95a8(struct MobObject* p) {
-  if ((p->s).mode[2] == 0) {
-    SetSpriteAnimation(p, p->motion);
-    (p->s).work[2] = 64;
-    (p->s).mode[2]++;
+static void MobNPC_Stand(MobNPC* p) {
+  if (p->mode[2] == 0) {
+    SetSpriteAnimation(p, p->standMotion);
+    p->work[2] = 64;
+    p->mode[2]++;
   }
   UpdateSpriteAnimation(p);
-  if ((p->unk_08 != 0) && (--(p->s).work[2] == 0xff)) {
-    (p->s).mode[1] = 1;
-    (p->s).mode[2] = 0;
+  if ((p->walkSpeed != 0) && (--p->work[2] == 0xff)) {
+    p->mode[1] = 1;
+    p->mode[2] = 0;
   }
 }
 
-NAKED static void FUN_080d95f8(struct Solid* p) {
-  asm(".syntax unified\n\
-	push {r4, r5, lr}\n\
-	adds r4, r0, #0\n\
-	ldrb r0, [r4, #0xe]\n\
-	cmp r0, #0\n\
-	bne _080D9656\n\
-	adds r0, r4, #0\n\
-	adds r0, #0xc0\n\
-	ldrh r1, [r0]\n\
-	adds r0, r4, #0\n\
-	bl SetMotion\n\
-	ldrb r1, [r4, #0xa]\n\
-	movs r0, #0x10\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	beq _080D9622\n\
-	adds r1, r4, #0\n\
-	adds r1, #0xbc\n\
-	movs r2, #0\n\
-	ldrsh r0, [r1, r2]\n\
-	b _080D962C\n\
-_080D9622:\n\
-	adds r1, r4, #0\n\
-	adds r1, #0xbc\n\
-	movs r2, #0\n\
-	ldrsh r0, [r1, r2]\n\
-	rsbs r0, r0, #0\n\
-_080D962C:\n\
-	str r0, [r4, #0x5c]\n\
-	movs r0, #0\n\
-	ldrsh r2, [r1, r0]\n\
-	asrs r2, r2, #2\n\
-	ldr r3, _080D96A0 @ =RNG_0202f388\n\
-	ldr r1, [r3]\n\
-	ldr r0, _080D96A4 @ =0x000343FD\n\
-	muls r0, r1, r0\n\
-	ldr r1, _080D96A8 @ =0x00269EC3\n\
-	adds r0, r0, r1\n\
-	lsls r0, r0, #1\n\
-	lsrs r1, r0, #1\n\
-	str r1, [r3]\n\
-	lsrs r0, r0, #0x11\n\
-	movs r1, #0x3f\n\
-	ands r0, r1\n\
-	adds r2, r2, r0\n\
-	strb r2, [r4, #0x12]\n\
-	ldrb r0, [r4, #0xe]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #0xe]\n\
-_080D9656:\n\
-	adds r0, r4, #0\n\
-	bl UpdateEntityAnim\n\
-	ldrb r1, [r4, #0xa]\n\
-	movs r0, #0x10\n\
-	ands r0, r1\n\
-	lsls r0, r0, #0x18\n\
-	lsrs r5, r0, #0x18\n\
-	cmp r5, #0\n\
-	beq _080D96AC\n\
-	ldr r0, [r4, #0x54]\n\
-	movs r2, #0xa0\n\
-	lsls r2, r2, #4\n\
-	adds r0, r0, r2\n\
-	ldr r1, [r4, #0x58]\n\
-	bl FUN_080098a4\n\
-	lsls r0, r0, #0x10\n\
-	cmp r0, #0\n\
-	bne _080D9694\n\
-	adds r1, r4, #0\n\
-	adds r1, #0xb4\n\
-	adds r0, r4, #0\n\
-	adds r0, #0xb8\n\
-	ldrb r0, [r0]\n\
-	lsls r0, r0, #8\n\
-	ldr r1, [r1]\n\
-	adds r1, r1, r0\n\
-	ldr r2, [r4, #0x54]\n\
-	cmp r2, r1\n\
-	ble _080D96E0\n\
-_080D9694:\n\
-	movs r1, #0\n\
-	movs r0, #2\n\
-	strb r0, [r4, #0xd]\n\
-	strb r1, [r4, #0xe]\n\
-	b _080D972C\n\
-	.align 2, 0\n\
-_080D96A0: .4byte RNG_0202f388\n\
-_080D96A4: .4byte 0x000343FD\n\
-_080D96A8: .4byte 0x00269EC3\n\
-_080D96AC:\n\
-	ldr r0, [r4, #0x54]\n\
-	ldr r1, _080D96DC @ =0xFFFFF600\n\
-	adds r0, r0, r1\n\
-	ldr r1, [r4, #0x58]\n\
-	bl FUN_080098a4\n\
-	lsls r0, r0, #0x10\n\
-	cmp r0, #0\n\
-	bne _080D96D4\n\
-	adds r1, r4, #0\n\
-	adds r1, #0xb4\n\
-	adds r0, r4, #0\n\
-	adds r0, #0xb8\n\
-	ldrb r0, [r0]\n\
-	lsls r0, r0, #8\n\
-	ldr r1, [r1]\n\
-	subs r1, r1, r0\n\
-	ldr r2, [r4, #0x54]\n\
-	cmp r2, r1\n\
-	bge _080D96E0\n\
-_080D96D4:\n\
-	movs r0, #2\n\
-	strb r0, [r4, #0xd]\n\
-	strb r5, [r4, #0xe]\n\
-	b _080D972C\n\
-	.align 2, 0\n\
-_080D96DC: .4byte 0xFFFFF600\n\
-_080D96E0:\n\
-	ldrb r0, [r4, #0x12]\n\
-	subs r0, #1\n\
-	strb r0, [r4, #0x12]\n\
-	lsls r0, r0, #0x18\n\
-	lsrs r0, r0, #0x18\n\
-	cmp r0, #0xff\n\
-	bne _080D9726\n\
-	ldr r2, _080D9710 @ =RNG_0202f388\n\
-	ldr r1, [r2]\n\
-	ldr r0, _080D9714 @ =0x000343FD\n\
-	muls r0, r1, r0\n\
-	ldr r1, _080D9718 @ =0x00269EC3\n\
-	adds r0, r0, r1\n\
-	lsls r0, r0, #1\n\
-	lsrs r1, r0, #1\n\
-	str r1, [r2]\n\
-	lsrs r0, r0, #0x11\n\
-	movs r1, #1\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	beq _080D971C\n\
-	movs r0, #0\n\
-	b _080D971E\n\
-	.align 2, 0\n\
-_080D9710: .4byte RNG_0202f388\n\
-_080D9714: .4byte 0x000343FD\n\
-_080D9718: .4byte 0x00269EC3\n\
-_080D971C:\n\
-	movs r0, #2\n\
-_080D971E:\n\
-	strb r0, [r4, #0xd]\n\
-	movs r0, #0\n\
-	strb r0, [r4, #0xe]\n\
-	b _080D972C\n\
-_080D9726:\n\
-	ldr r0, [r4, #0x5c]\n\
-	adds r0, r2, r0\n\
-	str r0, [r4, #0x54]\n\
-_080D972C:\n\
-	pop {r4, r5}\n\
-	pop {r0}\n\
-	bx r0\n\
- .syntax divided\n");
-}
-
-static void FUN_080d9734(struct MobObject* p) {
-  if ((p->s).mode[2] == 0) {
-    SetSpriteAnimation(p, p->motion);
-    (p->s).work[2] = 64;
-    (p->s).mode[2]++;
-  }
-
-  UpdateSpriteAnimation(p);
-
-  (p->s).work[2]--;
-  if ((p->s).work[2] == 0xFF) {
-    bool8 xflip = (((p->s).flags >> 4) & 1) == 0;  // Toggle
-    if (xflip) {
-      (p->s).flags |= X_FLIP;
+// 残差は walkSpeed >> 2 の読み込みが ldrsh+asrs (原典) でなく ldrh+lsls/asrs になる1か所のみ
+// 試済: 足し算の順序入れ替え, d.x の三項演算子化, int 変数に受ける, (s32) に広げてからずらす, work[2] に入れてから乱数を += する (いずれも改善なし), / 4 は負の数の補正が入って悪化
+NON_MATCH static void MobNPC_Walk(MobNPC* p) {
+#ifdef NONMATCHING_C
+  if (p->mode[2] == 0) {
+    SetSpriteAnimation(p, p->walkMotion);
+    if (p->flags & X_FLIP) {
+      VELOCITY(p)->x = p->walkSpeed;
     } else {
-      (p->s).flags &= ~X_FLIP;
+      VELOCITY(p)->x = -p->walkSpeed;
     }
-    (p->s).spr.xflip = xflip & 1;
-    (p->s).spr.oam.xflip = xflip;
-    (p->s).d.x = -(p->s).d.x;
-    (p->s).mode[1] = 1;
-    (p->s).mode[2] = 0;
+    p->work[2] = (p->walkSpeed >> 2) + (RANDOM(gRng) & 63);
+    p->mode[2]++;
+  }
+
+  UpdateSpriteAnimation(p);
+  if (p->flags & X_FLIP) {
+    if (Collision_GetAttrAt(p->pos.x + PIXEL(10), p->pos.y) || (p->pos.x > p->homeX + (p->walkRange << 8))) {
+      p->mode[1] = 2;
+      p->mode[2] = 0;
+      return;
+    }
+  } else {
+    if (Collision_GetAttrAt(p->pos.x - PIXEL(10), p->pos.y) || (p->pos.x < p->homeX - (p->walkRange << 8))) {
+      p->mode[1] = 2;
+      p->mode[2] = 0;
+      return;
+    }
+  }
+
+  if (--p->work[2] == 0xFF) {
+    if (RANDOM(gRng) & 1) {
+      p->mode[1] = 0;
+    } else {
+      p->mode[1] = 2;
+    }
+    p->mode[2] = 0;
+    return;
+  }
+  p->pos.x += VELOCITY(p)->x;
+#else
+  INCFUNC("asm/func/MobNPC_Walk.inc");
+#endif
+}
+
+static void MobNPC_TurnAround(MobNPC* p) {
+  if (p->mode[2] == 0) {
+    SetSpriteAnimation(p, p->standMotion);
+    p->work[2] = 64;
+    p->mode[2]++;
+  }
+
+  UpdateSpriteAnimation(p);
+
+  p->work[2]--;
+  if (p->work[2] == 0xFF) {
+    SET_FACING(p, (p->flags & X_FLIP) == 0);  // Toggle
+    VELOCITY(p)->x = -VELOCITY(p)->x;
+    p->mode[1] = 1, p->mode[2] = 0;
   }
 }
 
-INCASM("asm/solid/mob_npc.inc");
+// 話しかけられたときの会話, 改造カードによっては続きのテキストを表示する
+void MobNPC_Talk(MobNPC* p) {
+  if (p->mode[2] == 0) {
+    p->textID = (sMobNPCTalks[p->work[0]])(p);
+    MsgWin_ShowMessage(p->textID);
+    SetSpriteAnimation(p, p->talkMotion);
+    if (p->facePlayer) {
+      SET_FACING(p, p->pos.x < pZero2->pos.x);
+    }
+    p->mode[2]++;
+  }
 
-void andrew_080d9cd8(struct Solid* p);
-void alouette_080d9eb8(struct Solid* p);
-void FUN_080da01c(struct Solid* p);
-void FUN_080da114(struct Solid* p);
-void FUN_080da21c(struct Solid* p);
-void FUN_080da320(struct Solid* p);
-void FUN_080da41c(struct Solid* p);
-void FUN_080da500(struct Solid* p);
-void FUN_080da5e8(struct Solid* p);
-void FUN_080da6f0(struct Solid* p);
-void extraNPC_080da7d8(struct Solid* p);
-void FUN_080dab40(struct Solid* p);
-void FUN_080dac28(struct Solid* p);
-void FUN_080dadfc(struct Solid* p);
+  UpdateSpriteAnimation(p);
+  if (IS_MSG_OPEN()) {
+    return;
+  }
+
+  if (FLAG(gSystemSaveData.flags, MOD_68)) {
+    if (p->textID == 0x29E) {
+      p->textID = 0x29F;
+      MsgWin_ShowMessage(p->textID);
+      return;
+    }
+    if (p->textID == 0x2A0) {
+      p->textID = 0x2A1;
+      MsgWin_ShowMessage(p->textID);
+      return;
+    }
+    if (p->textID == 0x2A2) {
+      p->textID = 0x2A3;
+      MsgWin_ShowMessage(p->textID);
+      return;
+    }
+  }
+
+  if (FLAG(gSystemSaveData.flags, MOD_59)) {
+    if (p->textID == 0x2A7) {
+      p->textID = 0x2A8;
+      MsgWin_ShowMessage(p->textID);
+      return;
+    }
+    if (p->textID == 0x2A9) {
+      p->textID = 0x2AA;
+      MsgWin_ShowMessage(p->textID);
+      return;
+    }
+    if (p->textID == 0x2AB) {
+      p->textID = 0x2AC;
+      MsgWin_ShowMessage(p->textID);
+      return;
+    }
+  }
+
+  gInChat = FALSE;
+  p->mode[1] = 4, p->mode[2] = 0;
+}
+
+// 会話を終えたあと, 会話の内容に応じてシークレットディスクや E クリスタルを渡す
+// 残差はディスクのビットを立てる |= のレジスタ割り当て (ldrb と定数の r0/r1 が逆) のみ
+// 試済: static inline に切り出す, ポインタを局所変数に受ける, OR の左右を入れ替える, ID を s32 変数に受ける (いずれも変化なし)
+NON_MATCH static void MobNPC_EndTalk(MobNPC* p) {
+#ifdef NONMATCHING_C
+  UpdateSpriteAnimation(p);
+  if ((p->textID == 0x241) && (MSG->nextLabel == 9)) {
+    UNLOCK_DISK(gStageDiskManager.disk, DISK_ID(DISK_107_500EC));
+    gTextPrinter.insertedText = (char*)STRING(STR_DISK_NO(DISK_107_500EC));
+    MsgWin_Show(MSG_GOT_DISK, 0x5A);
+  }
+  if ((p->textID == 0x2CF) && (MSG->nextLabel == 9)) {
+    UNLOCK_DISK(gStageDiskManager.disk, DISK_ID(DISK_107_500EC));
+    gTextPrinter.insertedText = (char*)STRING(STR_DISK_NO(DISK_107_500EC));
+    MsgWin_Show(MSG_GOT_DISK, 0x5A);
+  }
+  if ((p->textID == 0x247) && (MSG->nextLabel == 9)) {
+    UNLOCK_DISK(gStageDiskManager.disk, DISK_ID(DISK_CREA));
+    gTextPrinter.insertedText = (char*)STRING(STR_DISK_NO(DISK_CREA));
+    MsgWin_Show(MSG_GOT_DISK, 0x5A);
+  }
+  if ((p->textID == 0x24E) && (MSG->nextLabel == 9)) {
+    UNLOCK_DISK(gStageDiskManager.disk, DISK_ID(DISK_HIBOU));
+    gTextPrinter.insertedText = (char*)STRING(STR_DISK_NO(DISK_HIBOU));
+    MsgWin_Show(MSG_GOT_DISK, 0x5A);
+  }
+  if ((p->textID == 0x253) && (MSG->nextLabel == 9)) {
+    UNLOCK_DISK(gStageDiskManager.disk, DISK_ID(DISK_MENART));
+    gTextPrinter.insertedText = (char*)STRING(STR_DISK_NO(DISK_MENART));
+    MsgWin_Show(MSG_GOT_DISK, 0x5A);
+  }
+  if (p->textID == 0x25A) {
+    UNLOCK_DISK(gStageDiskManager.disk, DISK_ID(DISK_ANDREW));
+    gTextPrinter.insertedText = (char*)STRING(STR_DISK_NO(DISK_ANDREW));
+    MsgWin_Show(MSG_GOT_DISK, 0x5A);
+  }
+  if (p->textID == 0x25D) {
+    UNLOCK_DISK(gStageDiskManager.disk, DISK_ID(DISK_ELF_MAILLA));
+    gTextPrinter.insertedText = (char*)STRING(STR_DISK_NO(DISK_ELF_MAILLA));
+    MsgWin_Show(MSG_GOT_DISK, 0x5A);
+  }
+  if ((p->textID == 0x271) && (MSG->nextLabel == 9)) {
+    UNLOCK_DISK(gStageDiskManager.disk, DISK_ID(DISK_HIRONDELLE));
+    gTextPrinter.insertedText = (char*)STRING(STR_DISK_NO(DISK_HIRONDELLE));
+    MsgWin_Show(MSG_GOT_DISK, 0x5A);
+  }
+  if (p->textID == 0x284) {
+    UNLOCK_DISK(gStageDiskManager.disk, DISK_ID(DISK_DOIGT));
+    gTextPrinter.insertedText = (char*)STRING(STR_DISK_NO(DISK_DOIGT));
+    MsgWin_Show(MSG_GOT_DISK, 0x5A);
+  }
+  if (p->textID == 0x2A6) {
+    UNLOCK_DISK(gStageDiskManager.disk, DISK_ID(DISK_ELF_BEENIPE));
+    gTextPrinter.insertedText = (char*)STRING(STR_DISK_NO(DISK_ELF_BEENIPE));
+    MsgWin_Show(MSG_GOT_DISK, 0x5A);
+  }
+  if (p->textID == 0x2C8) {
+    gECrystalGainAmount += 32;
+  }
+  if (p->textID == 0x2C0) {
+    gECrystalGainAmount += 52;
+  }
+  if (p->textID == 0x2C2) {
+    gECrystalGainAmount += 32;
+  }
+  if (p->textID == 0x2C4) {
+    gECrystalGainAmount += 52;
+  }
+  if (p->textID == 0x2C6) {
+    gECrystalGainAmount += 40;
+  }
+  if (p->textID == 0x2BC) {
+    gECrystalGainAmount += 32;
+  }
+  if (p->textID == 0x2BE) {
+    gECrystalGainAmount += 52;
+  }
+  if (p->textID == 0x2BA) {
+    gECrystalGainAmount += 100;
+  }
+  if (p->textID == 0x2CA) {
+    gECrystalGainAmount += 52;
+  }
+  if ((p->textID == 0x2B6) && (MSG->nextLabel == 9)) {
+    gECrystalGainAmount += 200;
+    gRunProgress.progress.vars[24]++;
+  }
+  if (p->textID == 0x2B4) {
+    gECrystalGainAmount += 52;
+  }
+  if ((p->textID == 0x2B1) && (MSG->nextLabel == 9)) {
+    UNLOCK_DISK(gStageDiskManager.disk, DISK_ID(DISK_ELF_ELPHY));
+    gTextPrinter.insertedText = (char*)STRING(STR_DISK_NO(DISK_ELF_ELPHY));
+    MsgWin_Show(MSG_GOT_DISK, 0x5A);
+  }
+  if (p->textID == 0x2B8) {
+    gECrystalGainAmount += 80;
+  }
+  p->mode[1] = 0;
+  p->mode[2] = 0;
+#else
+  INCFUNC("asm/func/MobNPC_EndTalk.inc");
+#endif
+}
+
+static void MobNPC_InitAndrew(MobNPC* p) {
+  if (FLAG(gSystemSaveData.flags, MOD_YOUNG_ANDREW)) {
+    p->standMotion = MOTION(OM189_FAUCON, 0);
+    p->walkMotion = MOTION(OM189_FAUCON, 0);
+    p->talkMotion = MOTION(OM189_FAUCON, 0);
+    p->facePlayer = TRUE;
+    p->walkRange = 0;
+    p->walkSpeed = 0;
+  } else {
+    p->standMotion = sMobNPCMotions[p->work[0]];
+    p->walkMotion = sMobNPCMotions[p->work[0]] + 1;
+    p->talkMotion = sMobNPCMotions[p->work[0]];
+    p->facePlayer = TRUE;
+    p->walkRange = 48;
+    p->walkSpeed = 0xC0;
+  }
+  INIT_BODY(p, &sMobNPCHitboxDefs[0], 1, NULL);
+  p->mode[1] = 1;
+  MobNPC_Update(p);
+}
+
+static MsgID MobNPC_GetAndrewMsgID(MobNPC* p) {
+  if (FLAG(gSystemSaveData.flags, MOD_YOUNG_ANDREW)) {
+    if (FLAG(gRunProgress.progress.flags, FLAG_AREAX2_DONE)) {
+      if (gRunProgress.progress.vars[3] < 4) {
+        gRunProgress.progress.vars[3] = 4;
+        return 0x2D1;
+      }
+      return 0x2D2;
+    }
+    if (FLAG(gRunProgress.progress.flags, FLAG_FIRST4_DONE)) {
+      if (IS_DISK_UNLOCKED(gStageDiskManager.disk, DISK_ID(DISK_107_500EC))) {
+        return 0x2D0;
+      }
+      return 0x2CF;
+    }
+    if (gRunProgress.progress.vars[3] == 0) {
+      gRunProgress.progress.vars[3] = 1;
+      return 0x2CC;
+    }
+    if (gRunProgress.progress.vars[3] == 1) {
+      gRunProgress.progress.vars[3] = 2;
+      return 0x2CD;
+    }
+    gRunProgress.progress.vars[3] = 3;
+    return 0x2CE;
+  }
+
+  if (FLAG(gRunProgress.progress.flags, FLAG_AREAX2_DONE)) {
+    if (gRunProgress.progress.vars[3] < 4) {
+      gRunProgress.progress.vars[3] = 4;
+      return 0x242;
+    }
+    return 0x243;
+  }
+  if (FLAG(gRunProgress.progress.flags, FLAG_FIRST4_DONE)) {
+    if (IS_DISK_UNLOCKED(gStageDiskManager.disk, DISK_ID(DISK_107_500EC))) {
+      return 0x2D3;
+    }
+    return 0x241;
+  }
+  if (gRunProgress.progress.vars[3] == 0) {
+    gRunProgress.progress.vars[3] = 1;
+    return 0x23D;
+  }
+  if (gRunProgress.progress.vars[3] == 1) {
+    gRunProgress.progress.vars[3] = 2;
+    return 0x23E;
+  }
+  gRunProgress.progress.vars[3] = 3;
+  return 0x23F;
+}
+
+static void MobNPC_InitAlouette(MobNPC* p) {
+  if (FLAG(gSystemSaveData.flags, MOD_ALOUETTE_DRESS)) {
+    p->standMotion = sMobNPCMotions[p->work[0]] + 2;
+    p->walkMotion = sMobNPCMotions[p->work[0]] + 3;
+    p->talkMotion = sMobNPCMotions[p->work[0]] + 2;
+    ForceEntityPalette(p, 9);
+  } else {
+    p->standMotion = sMobNPCMotions[p->work[0]];
+    p->walkMotion = sMobNPCMotions[p->work[0]] + 1;
+    p->talkMotion = sMobNPCMotions[p->work[0]];
+    ForceEntityPalette(p, 7);
+  }
+  INIT_BODY(p, &sMobNPCHitboxDefs[0], 1, NULL);
+  p->facePlayer = TRUE;
+  p->walkRange = 16;
+  p->walkSpeed = PIXEL(1);
+  p->mode[1] = 1;
+  MobNPC_Update(p);
+}
+
+static MsgID MobNPC_GetAlouetteMsgID(MobNPC* p) {
+  if (FLAG(gRunProgress.progress.flags, FLAG_AREAX2_DONE)) {
+    if (gRunProgress.progress.vars[4] < 4) {
+      gRunProgress.progress.vars[4] = 4;
+      return 0x249;
+    }
+    return 0x24A;
+  }
+  if (FLAG(gRunProgress.progress.flags, FLAG_FIRST4_DONE)) {
+    if (gRunProgress.progress.vars[4] < 3) {
+      gRunProgress.progress.vars[4] = 3;
+      return 0x246;
+    }
+    if (IS_DISK_UNLOCKED(gStageDiskManager.disk, DISK_ID(DISK_CREA))) {
+      return 0x248;
+    }
+    return 0x247;
+  }
+  if (gRunProgress.progress.vars[4] == 0) {
+    gRunProgress.progress.vars[4] = 1;
+    return 0x244;
+  }
+  gRunProgress.progress.vars[4] = 2;
+  return 0x245;
+}
+
+static void MobNPC_InitHibou(MobNPC* p) {
+  p->standMotion = sMobNPCMotions[p->work[0]];
+  p->walkMotion = sMobNPCMotions[p->work[0]] + 1;
+  p->talkMotion = sMobNPCMotions[p->work[0]];
+  INIT_BODY(p, &sMobNPCHitboxDefs[0], 1, NULL);
+  p->facePlayer = TRUE;
+  p->walkRange = 48;
+  p->walkSpeed = PIXEL(1);
+  p->mode[1] = 1;
+  MobNPC_Update(p);
+}
+
+static MsgID MobNPC_GetHibouMsgID(MobNPC* p) {
+  if (FLAG(gRunProgress.progress.flags, FLAG_AREAX2_DONE)) {
+    if (gRunProgress.progress.vars[5] < 3) {
+      gRunProgress.progress.vars[5] = 3;
+      return 0x250;
+    }
+    return 0x251;
+  }
+  if (FLAG(gRunProgress.progress.flags, FLAG_FIRST4_DONE)) {
+    if (IS_DISK_UNLOCKED(gStageDiskManager.disk, DISK_ID(DISK_HIBOU))) {
+      return 0x24F;
+    }
+    return 0x24E;
+  }
+  if (gRunProgress.progress.vars[5] == 0) {
+    gRunProgress.progress.vars[5] = 1;
+    return 0x24C;
+  }
+  gRunProgress.progress.vars[5] = 2;
+  return 0x24D;
+}
+
+static void MobNPC_InitMenart(MobNPC* p) {
+  INIT_BODY(p, &sMobNPCHitboxDefs[1], 1, NULL);
+  p->standMotion = sMobNPCMotions[p->work[0]];
+  p->walkMotion = sMobNPCMotions[p->work[0]];
+  p->talkMotion = sMobNPCMotions[p->work[0]];
+  p->facePlayer = FALSE;
+  p->walkRange = 0;
+  p->walkSpeed = 0;
+  p->mode[1] = 0;
+  MobNPC_Update(p);
+}
+
+static MsgID MobNPC_GetMenartMsgID(MobNPC* p) {
+  if (FLAG(gRunProgress.progress.flags, FLAG_AREAX2_DONE)) {
+    if (gRunProgress.progress.vars[6] < 3) {
+      gRunProgress.progress.vars[6] = 3;
+      return 0x257;
+    }
+    return 0x258;
+  }
+  if (FLAG(gRunProgress.progress.flags, FLAG_FIRST4_DONE)) {
+    if (gRunProgress.progress.vars[6] < 2) {
+      gRunProgress.progress.vars[6] = 2;
+      return 0x255;
+    }
+    return 0x256;
+  }
+  if (gRunProgress.progress.vars[6] == 0) {
+    gRunProgress.progress.vars[6] = 1;
+    return 0x252;
+  }
+  if (IS_DISK_UNLOCKED(gStageDiskManager.disk, DISK_ID(DISK_MENART))) {
+    return 0x254;
+  }
+  return 0x253;
+}
+
+static void MobNPC_InitRocinolle(MobNPC* p) {
+  INIT_BODY(p, &sMobNPCHitboxDefs[0], 1, NULL);
+  p->standMotion = sMobNPCMotions[p->work[0]];
+  p->walkMotion = sMobNPCMotions[p->work[0]];
+  p->talkMotion = sMobNPCMotions[p->work[0]];
+  p->facePlayer = TRUE;
+  p->walkRange = 0;
+  p->walkSpeed = 0;
+  p->mode[1] = 0;
+  MobNPC_Update(p);
+}
+
+static MsgID MobNPC_GetRocinolleMsgID(MobNPC* p) {
+  if (FLAG(gRunProgress.progress.flags, FLAG_AREAX2_DONE)) {
+    if (gRunProgress.progress.vars[12] < 2) {
+      gRunProgress.progress.vars[12] = 2;
+      return 0x25C;
+    }
+    if (IS_DISK_UNLOCKED(gStageDiskManager.disk, DISK_ID(DISK_ELF_MAILLA))) {
+      return 0x25E;
+    }
+    return 0x25D;
+  }
+  if (gRunProgress.progress.vars[12] == 0) {
+    gRunProgress.progress.vars[12] = 1;
+    return 0x259;
+  }
+  if (IS_DISK_UNLOCKED(gStageDiskManager.disk, DISK_ID(DISK_ANDREW))) {
+    return 0x25B;
+  }
+  return 0x25A;
+}
+
+static void MobNPC_InitHirondelle(MobNPC* p) {
+  INIT_BODY(p, &sMobNPCHitboxDefs[0], 1, NULL);
+  p->standMotion = sMobNPCMotions[p->work[0]];
+  p->walkMotion = sMobNPCMotions[p->work[0]];
+  p->talkMotion = sMobNPCMotions[p->work[0]];
+  p->facePlayer = TRUE;
+  p->walkRange = 0;
+  p->walkSpeed = 0;
+  p->mode[1] = 0;
+  MobNPC_Update(p);
+}
+
+static MsgID MobNPC_GetHirondelleMsgID(MobNPC* p) {
+  if (FLAG(gRunProgress.progress.flags, FLAG_AREAX2_DONE)) {
+    if (IS_DISK_UNLOCKED(gStageDiskManager.disk, DISK_ID(DISK_HIRONDELLE))) {
+      return 0x272;
+    }
+    return 0x271;
+  }
+  if (FLAG(gRunProgress.progress.flags, FLAG_FIRST4_DONE)) {
+    if (gRunProgress.progress.vars[7] < 2) {
+      gRunProgress.progress.vars[7] = 2;
+      return 0x26E;
+    }
+    if (gRunProgress.progress.vars[7] < 3) {
+      gRunProgress.progress.vars[7] = 3;
+      return 0x26F;
+    }
+    return 0x270;
+  }
+  if (gRunProgress.progress.vars[7] == 0) {
+    gRunProgress.progress.vars[7] = 1;
+    return 0x26C;
+  }
+  return 0x26D;
+}
+
+static void MobNPC_InitPic(MobNPC* p) {
+  INIT_BODY(p, &sMobNPCHitboxDefs[1], 1, NULL);
+  p->standMotion = sMobNPCMotions[p->work[0]];
+  p->walkMotion = sMobNPCMotions[p->work[0]];
+  p->talkMotion = sMobNPCMotions[p->work[0]];
+  p->facePlayer = FALSE;
+  p->walkRange = 0;
+  p->walkSpeed = 0;
+  p->mode[1] = 0;
+  MobNPC_Update(p);
+}
+
+static MsgID MobNPC_GetPicMsgID(MobNPC* p) {
+  if (FLAG(gRunProgress.progress.flags, FLAG_AREAX2_DONE)) {
+    if (gRunProgress.progress.vars[8] < 3) {
+      gRunProgress.progress.vars[8] = 3;
+      return 0x277;
+    }
+    return 0x278;
+  }
+  if (FLAG(gRunProgress.progress.flags, FLAG_FIRST4_DONE)) {
+    if (gRunProgress.progress.vars[8] < 2) {
+      gRunProgress.progress.vars[8] = 2;
+      return 0x275;
+    }
+    return 0x276;
+  }
+  if (gRunProgress.progress.vars[8] == 0) {
+    gRunProgress.progress.vars[8] = 1;
+    return 0x273;
+  }
+  return 0x274;
+}
+
+static void MobNPC_InitPerroquiet(MobNPC* p) {
+  p->standMotion = sMobNPCMotions[p->work[0]];
+  p->walkMotion = sMobNPCMotions[p->work[0]] + 1;
+  p->talkMotion = sMobNPCMotions[p->work[0]];
+  INIT_BODY(p, &sMobNPCHitboxDefs[0], 1, NULL);
+  p->facePlayer = TRUE;
+  p->walkRange = 48;
+  p->walkSpeed = PIXEL(1);
+  p->mode[1] = 1;
+  MobNPC_Update(p);
+}
+
+static MsgID MobNPC_GetPerroquietMsgID(MobNPC* p) {
+  if (FLAG(gRunProgress.progress.flags, FLAG_AREAX2_DONE)) {
+    if (gRunProgress.progress.vars[9] < 3) {
+      gRunProgress.progress.vars[9] = 3;
+      return 0x27D;
+    }
+    return 0x27E;
+  }
+  if (FLAG(gRunProgress.progress.flags, FLAG_FIRST4_DONE)) {
+    if (gRunProgress.progress.vars[9] < 2) {
+      gRunProgress.progress.vars[9] = 2;
+      return 0x27B;
+    }
+    return 0x27C;
+  }
+  if (gRunProgress.progress.vars[9] == 0) {
+    gRunProgress.progress.vars[9] = 1;
+    return 0x279;
+  }
+  return 0x27A;
+}
+
+static void MobNPC_InitDoigt(MobNPC* p) {
+  INIT_BODY(p, &sMobNPCHitboxDefs[0], 1, NULL);
+  p->standMotion = sMobNPCMotions[p->work[0]];
+  p->walkMotion = sMobNPCMotions[p->work[0]];
+  p->talkMotion = sMobNPCMotions[p->work[0]];
+  p->facePlayer = TRUE;
+  p->walkRange = 0;
+  p->walkSpeed = 0;
+  p->mode[1] = 0;
+  MobNPC_Update(p);
+}
+
+static MsgID MobNPC_GetDoigtMsgID(MobNPC* p) {
+  if (FLAG(gRunProgress.progress.flags, FLAG_AREAX2_DONE)) {
+    if (gRunProgress.progress.vars[10] < 3) {
+      gRunProgress.progress.vars[10] = 3;
+      return 0x283;
+    }
+    if (IS_DISK_UNLOCKED(gStageDiskManager.disk, DISK_ID(DISK_DOIGT))) {
+      return 0x285;
+    }
+    return 0x284;
+  }
+  if (FLAG(gRunProgress.progress.flags, FLAG_FIRST4_DONE)) {
+    if (gRunProgress.progress.vars[10] < 2) {
+      gRunProgress.progress.vars[10] = 2;
+      return 0x281;
+    }
+    return 0x282;
+  }
+  if (gRunProgress.progress.vars[10] == 0) {
+    gRunProgress.progress.vars[10] = 1;
+    return 0x27F;
+  }
+  return 0x280;
+}
+
+static void MobNPC_InitAutruche(MobNPC* p) {
+  INIT_BODY(p, &sMobNPCHitboxDefs[0], 1, NULL);
+  p->standMotion = sMobNPCMotions[p->work[0]];
+  p->walkMotion = sMobNPCMotions[p->work[0]];
+  p->talkMotion = sMobNPCMotions[p->work[0]];
+  p->facePlayer = TRUE;
+  p->walkRange = 0;
+  p->walkSpeed = 0;
+  p->mode[1] = 0;
+  MobNPC_Update(p);
+}
+
+static MsgID MobNPC_GetAutrucheMsgID(MobNPC* p) {
+  if (FLAG(gRunProgress.progress.flags, FLAG_AREAX2_DONE)) {
+    if (gRunProgress.progress.vars[11] < 3) {
+      gRunProgress.progress.vars[11] = 3;
+      return 0x28A;
+    }
+    return 0x28B;
+  }
+  if (FLAG(gRunProgress.progress.flags, FLAG_FIRST4_DONE)) {
+    if (gRunProgress.progress.vars[11] < 2) {
+      gRunProgress.progress.vars[11] = 2;
+      return 0x288;
+    }
+    return 0x289;
+  }
+  if (gRunProgress.progress.vars[11] == 0) {
+    gRunProgress.progress.vars[11] = 1;
+    return 0x286;
+  }
+  return 0x287;
+}
+
+static void MobNPC_InitFaucon(MobNPC* p) {
+  switch (p->work[0]) {
+    case MOB_12: {
+      if (!FLAG(gSystemSaveData.flags, MOD_92)) {
+        p->flags &= ~DISPLAY;
+        p->flags &= ~FLIPABLE;
+        EXIT_BODY(p);
+        SET_SOLID_ROUTINE(p, ENTITY_DISAPPEAR);
+        return;
+      }
+      break;
+    }
+    case MOB_13: {
+      if (!FLAG(gSystemSaveData.flags, MOD_52EC_2F)) {
+        p->flags &= ~DISPLAY;
+        p->flags &= ~FLIPABLE;
+        EXIT_BODY(p);
+        SET_SOLID_ROUTINE(p, ENTITY_DISAPPEAR);
+        return;
+      }
+      break;
+    }
+    case MOB_14: {
+      if (!FLAG(gSystemSaveData.flags, MOD_86)) {
+        p->flags &= ~DISPLAY;
+        p->flags &= ~FLIPABLE;
+        EXIT_BODY(p);
+        SET_SOLID_ROUTINE(p, ENTITY_DISAPPEAR);
+        return;
+      }
+      break;
+    }
+    case MOB_15: {
+      if (!FLAG(gSystemSaveData.flags, MOD_87)) {
+        p->flags &= ~DISPLAY;
+        p->flags &= ~FLIPABLE;
+        EXIT_BODY(p);
+        SET_SOLID_ROUTINE(p, ENTITY_DISAPPEAR);
+        return;
+      }
+      break;
+    }
+    case MOB_16: {
+      if (!FLAG(gSystemSaveData.flags, MOD_90)) {
+        p->flags &= ~DISPLAY;
+        p->flags &= ~FLIPABLE;
+        EXIT_BODY(p);
+        SET_SOLID_ROUTINE(p, ENTITY_DISAPPEAR);
+        return;
+      }
+      break;
+    }
+    case MOB_17: {
+      if (!FLAG(gSystemSaveData.flags, MOD_32EC_2B)) {
+        p->flags &= ~DISPLAY;
+        p->flags &= ~FLIPABLE;
+        EXIT_BODY(p);
+        SET_SOLID_ROUTINE(p, ENTITY_DISAPPEAR);
+        return;
+      }
+      break;
+    }
+    case MOB_18: {
+      if (!FLAG(gSystemSaveData.flags, MOD_52EC_2C)) {
+        p->flags &= ~DISPLAY;
+        p->flags &= ~FLIPABLE;
+        EXIT_BODY(p);
+        SET_SOLID_ROUTINE(p, ENTITY_DISAPPEAR);
+        return;
+      }
+      break;
+    }
+    case MOB_19: {
+      if (!FLAG(gSystemSaveData.flags, MOD_100EC)) {
+        p->flags &= ~DISPLAY;
+        p->flags &= ~FLIPABLE;
+        EXIT_BODY(p);
+        SET_SOLID_ROUTINE(p, ENTITY_DISAPPEAR);
+        return;
+      }
+      break;
+    }
+    case MOB_20: {
+      if (!FLAG(gSystemSaveData.flags, MOD_93)) {
+        p->flags &= ~DISPLAY;
+        p->flags &= ~FLIPABLE;
+        EXIT_BODY(p);
+        SET_SOLID_ROUTINE(p, ENTITY_DISAPPEAR);
+        return;
+      }
+      break;
+    }
+  }
+  INIT_BODY(p, &sMobNPCHitboxDefs[0], 1, NULL);
+  p->standMotion = sMobNPCMotions[p->work[0]];
+  p->walkMotion = sMobNPCMotions[p->work[0]];
+  p->talkMotion = sMobNPCMotions[p->work[0]];
+  p->facePlayer = TRUE;
+  p->walkRange = 0;
+  p->walkSpeed = 0;
+  p->mode[1] = 0;
+  MobNPC_Update(p);
+}
+
+static MsgID MobNPC_GetFauconMsgID(MobNPC* p) {
+  switch (p->work[0]) {
+    case MOB_10: {
+      if (FLAG(gRunProgress.progress.flags, FLAG_AREAX2_DONE)) {
+        return 0x2A2;
+      }
+      if (FLAG(gRunProgress.progress.flags, FLAG_FIRST4_DONE)) {
+        return 0x2A0;
+      }
+      break;
+    }
+    case MOB_11: {
+      if (FLAG(gRunProgress.progress.flags, FLAG_AREAX2_DONE)) {
+        return 0x2AB;
+      }
+      if (FLAG(gRunProgress.progress.flags, FLAG_FIRST4_DONE)) {
+        return 0x2A9;
+      }
+      if (IS_DISK_UNLOCKED(gStageDiskManager.disk, DISK_ID(DISK_ELF_BEENIPE))) {
+        return 0x2A7;
+      }
+      return 0x2A6;
+    }
+    case MOB_12: {
+      if (gRunProgress.progress.vars[15] == 0) {
+        gRunProgress.progress.vars[15]++;
+        return 0x2C8;
+      }
+      return 0x2C9;
+    }
+    case MOB_13: {
+      if (gRunProgress.progress.vars[16] == 0) {
+        gRunProgress.progress.vars[16]++;
+        return 0x2C0;
+      }
+      return 0x2C1;
+    }
+    case MOB_14: {
+      if (gRunProgress.progress.vars[17] == 0) {
+        gRunProgress.progress.vars[17]++;
+        return 0x2C2;
+      }
+      return 0x2C3;
+    }
+    case MOB_15: {
+      if (gRunProgress.progress.vars[18] == 0) {
+        gRunProgress.progress.vars[18]++;
+        return 0x2C4;
+      }
+      return 0x2C5;
+    }
+    case MOB_16: {
+      if (gRunProgress.progress.vars[19] == 0) {
+        gRunProgress.progress.vars[19]++;
+        return 0x2C6;
+      }
+      return 0x2C7;
+    }
+    case MOB_17: {
+      if (gRunProgress.progress.vars[20] == 0) {
+        gRunProgress.progress.vars[20]++;
+        return 0x2BC;
+      }
+      return 0x2BD;
+    }
+    case MOB_18: {
+      if (gRunProgress.progress.vars[21] == 0) {
+        gRunProgress.progress.vars[21]++;
+        return 0x2BE;
+      }
+      return 0x2BF;
+    }
+    case MOB_19: {
+      if (gRunProgress.progress.vars[22] == 0) {
+        gRunProgress.progress.vars[22]++;
+        return 0x2BA;
+      }
+      return 0x2BB;
+    }
+    case MOB_20: {
+      if (gRunProgress.progress.vars[23] == 0) {
+        gRunProgress.progress.vars[23]++;
+        return 0x2CA;
+      }
+      return 0x2CB;
+    }
+  }
+  return 0x29E;
+}
+
+static void MobNPC_InitKiss(MobNPC* p) {
+  if (!FLAG(gSystemSaveData.flags, MOD_152EC)) {
+    p->flags &= ~DISPLAY;
+    p->flags &= ~FLIPABLE;
+    EXIT_BODY(p);
+    SET_SOLID_ROUTINE(p, ENTITY_DISAPPEAR);
+    return;
+  }
+  INIT_BODY(p, &sMobNPCHitboxDefs[0], 1, NULL);
+  p->standMotion = sMobNPCMotions[p->work[0]];
+  p->walkMotion = sMobNPCMotions[p->work[0]];
+  p->talkMotion = sMobNPCMotions[p->work[0]];
+  p->facePlayer = TRUE;
+  p->walkRange = 0;
+  p->walkSpeed = 0;
+  p->mode[1] = 0;
+  MobNPC_Update(p);
+}
+
+static MsgID MobNPC_GetKissMsgID(MobNPC* p) {
+  if (gRunProgress.progress.vars[24] == 0) {
+    return 0x2B6;
+  }
+  return 0x2B7;
+}
+
+static void MobNPC_InitSoldier(MobNPC* p) {
+  if ((p->work[0] == MOB_22) && !FLAG(gSystemSaveData.flags, MOD_14)) {
+    p->flags &= ~DISPLAY;
+    p->flags &= ~FLIPABLE;
+    EXIT_BODY(p);
+    SET_SOLID_ROUTINE(p, ENTITY_DISAPPEAR);
+    return;
+  }
+  if ((p->work[0] == MOB_25) && !FLAG(gSystemSaveData.flags, MOD_80EC)) {
+    p->flags &= ~DISPLAY;
+    p->flags &= ~FLIPABLE;
+    EXIT_BODY(p);
+    SET_SOLID_ROUTINE(p, ENTITY_DISAPPEAR);
+    return;
+  }
+  p->standMotion = sMobNPCMotions[p->work[0]];
+  p->walkMotion = sMobNPCMotions[p->work[0]] + 2;
+  p->talkMotion = sMobNPCMotions[p->work[0]];
+  INIT_BODY(p, &sMobNPCHitboxDefs[0], 1, NULL);
+  p->facePlayer = TRUE;
+  p->walkRange = 48;
+  p->walkSpeed = 0xC0;
+  p->mode[1] = 1;
+  MobNPC_Update(p);
+}
+
+static MsgID MobNPC_GetSoldierMsgID(MobNPC* p) {
+  switch (p->work[0]) {
+    case MOB_22: {
+      if (gRunProgress.progress.vars[25] == 0) {
+        gRunProgress.progress.vars[25]++;
+        return 0x2B4;
+      }
+      return 0x2B5;
+    }
+    case MOB_23: {
+      if (FLAG(gRunProgress.progress.flags, FLAG_AREAX2_DONE)) {
+        return 0x2AF;
+      }
+      if (FLAG(gRunProgress.progress.flags, FLAG_FIRST4_DONE)) {
+        return 0x2AE;
+      }
+      break;
+    }
+    case MOB_24: {
+      if (FLAG(gRunProgress.progress.flags, FLAG_AREAX2_DONE)) {
+        return 0x2B3;
+      }
+      if (FLAG(gRunProgress.progress.flags, FLAG_FIRST4_DONE)) {
+        if (IS_DISK_UNLOCKED(gStageDiskManager.disk, DISK_ID(DISK_ELF_ELPHY))) {
+          return 0x2B2;
+        }
+        return 0x2B1;
+      }
+      return 0x2B0;
+    }
+    case MOB_25: {
+      if (gRunProgress.progress.vars[28] == 0) {
+        gRunProgress.progress.vars[28]++;
+        return 0x2B8;
+      }
+      return 0x2B9;
+    }
+  }
+  return 0x2AD;
+}
+
+static void MobNPC_InitCielComputer(MobNPC* p) {
+  p->standMotion = sMobNPCMotions[p->work[0]];
+  p->walkMotion = sMobNPCMotions[p->work[0]];
+  p->talkMotion = sMobNPCMotions[p->work[0]];
+  INIT_BODY(p, &sMobNPCHitboxDefs[2], 1, NULL);
+  p->facePlayer = TRUE;
+  p->walkRange = 0;
+  p->walkSpeed = 0;
+  p->mode[1] = 0;
+  MobNPC_Update(p);
+}
+
+static MsgID MobNPC_GetCielComputerMsgID(MobNPC* p) { return 0x28C; }
 
 // clang-format off
-const SolidFunc sMobNPCInitializers[27] = {
-    [MOB_ANDREW] =      andrew_080d9cd8,
-    [MOB_ALOUETTE] =    alouette_080d9eb8,
-    [MOB_HIBOU] =       FUN_080da01c,
-    [MOB_MENART] =      FUN_080da114,
-    [MOB_ROCINOLLE] =   FUN_080da21c,
-    [MOB_HIRONDELLE] =  FUN_080da320,
-    [MOB_PIC] =         FUN_080da41c,
-    [MOB_07] =          FUN_080da500,
-    [MOB_08] =          FUN_080da5e8,
-    [MOB_09] =          FUN_080da6f0,
-    [MOB_10] =          extraNPC_080da7d8,
-    [MOB_11] =          extraNPC_080da7d8,
-    [MOB_12] =          extraNPC_080da7d8,
-    [MOB_13] =          extraNPC_080da7d8,
-    [MOB_14] =          extraNPC_080da7d8,
-    [MOB_15] =          extraNPC_080da7d8,
-    [MOB_16] =          extraNPC_080da7d8,
-    [MOB_17] =          extraNPC_080da7d8,
-    [MOB_18] =          extraNPC_080da7d8,
-    [MOB_19] =          extraNPC_080da7d8,
-    [MOB_20] =          extraNPC_080da7d8,
-    [MOB_21] =          FUN_080dab40,
-    [MOB_22] =          FUN_080dac28,
-    [MOB_23] =          FUN_080dac28,
-    [MOB_24] =          FUN_080dac28,
-    [MOB_25] =          FUN_080dac28,
-    [MOB_26] =          FUN_080dadfc,
+static const MobNPCFunc sMobNPCInits[27] = {
+    [MOB_ANDREW] =      MobNPC_InitAndrew,
+    [MOB_ALOUETTE] =    MobNPC_InitAlouette,
+    [MOB_HIBOU] =       MobNPC_InitHibou,
+    [MOB_MENART] =      MobNPC_InitMenart,
+    [MOB_ROCINOLLE] =   MobNPC_InitRocinolle,
+    [MOB_HIRONDELLE] =  MobNPC_InitHirondelle,
+    [MOB_PIC] =         MobNPC_InitPic,
+    [MOB_07] =          MobNPC_InitPerroquiet,
+    [MOB_08] =          MobNPC_InitDoigt,
+    [MOB_09] =          MobNPC_InitAutruche,
+    [MOB_10] =          MobNPC_InitFaucon,
+    [MOB_11] =          MobNPC_InitFaucon,
+    [MOB_12] =          MobNPC_InitFaucon,
+    [MOB_13] =          MobNPC_InitFaucon,
+    [MOB_14] =          MobNPC_InitFaucon,
+    [MOB_15] =          MobNPC_InitFaucon,
+    [MOB_16] =          MobNPC_InitFaucon,
+    [MOB_17] =          MobNPC_InitFaucon,
+    [MOB_18] =          MobNPC_InitFaucon,
+    [MOB_19] =          MobNPC_InitFaucon,
+    [MOB_20] =          MobNPC_InitFaucon,
+    [MOB_21] =          MobNPC_InitKiss,
+    [MOB_22] =          MobNPC_InitSoldier,
+    [MOB_23] =          MobNPC_InitSoldier,
+    [MOB_24] =          MobNPC_InitSoldier,
+    [MOB_25] =          MobNPC_InitSoldier,
+    [MOB_26] =          MobNPC_InitCielComputer,
 };
 // clang-format on
 
-// --------------------------------------------
-
-TextID andrew_080d9d8c(struct Solid* p);
-TextID alouette_080d9f88(struct Solid* p);
-TextID hibou_080da098(struct Solid* p);
-TextID menart_080da18c(struct Solid* p);
-TextID rocinolle_080da294(struct Solid* p);
-TextID hirondelle_080da398(struct Solid* p);
-TextID pic_080da494(struct Solid* p);
-TextID perroquiet_080da57c(struct Solid* p);
-TextID doigt_080da660(struct Solid* p);
-TextID autruche_080da768(struct Solid* p);
-TextID faucon_080da93c(struct Solid* p);
-TextID kiss_080dac04(struct Solid* p);
-TextID colbor_080dad10(struct Solid* p);
-TextID getCielComputerResearchTextID(struct Solid* p);
-
 // clang-format off
-const TalkFunc sMobNPCTalks[27] = {
-    [MOB_ANDREW] =      andrew_080d9d8c,
-    [MOB_ALOUETTE] =    alouette_080d9f88,
-    [MOB_HIBOU] =       hibou_080da098,
-    [MOB_MENART] =      menart_080da18c,
-    [MOB_ROCINOLLE] =   rocinolle_080da294,
-    [MOB_HIRONDELLE] =  hirondelle_080da398,
-    [MOB_PIC] =         pic_080da494,
-    [MOB_07] =          perroquiet_080da57c,
-    [MOB_08] =          doigt_080da660,
-    [MOB_09] =          autruche_080da768,
-    [MOB_10] =          faucon_080da93c,
-    [MOB_11] =          faucon_080da93c,
-    [MOB_12] =          faucon_080da93c,
-    [MOB_13] =          faucon_080da93c,
-    [MOB_14] =          faucon_080da93c,
-    [MOB_15] =          faucon_080da93c,
-    [MOB_16] =          faucon_080da93c,
-    [MOB_17] =          faucon_080da93c,
-    [MOB_18] =          faucon_080da93c,
-    [MOB_19] =          faucon_080da93c,
-    [MOB_20] =          faucon_080da93c,
-    [MOB_21] =          kiss_080dac04,
-    [MOB_22] =          colbor_080dad10,
-    [MOB_23] =          colbor_080dad10,
-    [MOB_24] =          colbor_080dad10,
-    [MOB_25] =          colbor_080dad10,
-    [MOB_26] =          getCielComputerResearchTextID,
+static const TalkFunc sMobNPCTalks[27] = {
+    [MOB_ANDREW] =      MobNPC_GetAndrewMsgID,
+    [MOB_ALOUETTE] =    MobNPC_GetAlouetteMsgID,
+    [MOB_HIBOU] =       MobNPC_GetHibouMsgID,
+    [MOB_MENART] =      MobNPC_GetMenartMsgID,
+    [MOB_ROCINOLLE] =   MobNPC_GetRocinolleMsgID,
+    [MOB_HIRONDELLE] =  MobNPC_GetHirondelleMsgID,
+    [MOB_PIC] =         MobNPC_GetPicMsgID,
+    [MOB_07] =          MobNPC_GetPerroquietMsgID,
+    [MOB_08] =          MobNPC_GetDoigtMsgID,
+    [MOB_09] =          MobNPC_GetAutrucheMsgID,
+    [MOB_10] =          MobNPC_GetFauconMsgID,
+    [MOB_11] =          MobNPC_GetFauconMsgID,
+    [MOB_12] =          MobNPC_GetFauconMsgID,
+    [MOB_13] =          MobNPC_GetFauconMsgID,
+    [MOB_14] =          MobNPC_GetFauconMsgID,
+    [MOB_15] =          MobNPC_GetFauconMsgID,
+    [MOB_16] =          MobNPC_GetFauconMsgID,
+    [MOB_17] =          MobNPC_GetFauconMsgID,
+    [MOB_18] =          MobNPC_GetFauconMsgID,
+    [MOB_19] =          MobNPC_GetFauconMsgID,
+    [MOB_20] =          MobNPC_GetFauconMsgID,
+    [MOB_21] =          MobNPC_GetKissMsgID,
+    [MOB_22] =          MobNPC_GetSoldierMsgID,
+    [MOB_23] =          MobNPC_GetSoldierMsgID,
+    [MOB_24] =          MobNPC_GetSoldierMsgID,
+    [MOB_25] =          MobNPC_GetSoldierMsgID,
+    [MOB_26] =          MobNPC_GetCielComputerMsgID,
 };
 // clang-format on
 
-// clang-format off
-static const motion_t sMotions[27] = {
-    MOTION(SM196_ANDREW, 0),
-    MOTION(SM187_ALOUETTE, 0),
-    MOTION(SM195_HIBOU, 0),
-    MOTION(SM197_MENART, 0),
-    MOTION(SM192_ROCINOLLE, 0),
-    MOTION(SM190_HIRONDELLE, 0),
-    MOTION(SM199_PIC, 0),
-    MOTION(SM198_PERROQUIET, 0),
-    MOTION(SM193_DOIGT, 0),
-    MOTION(SM191_AUTRUCHE, 0),
-    MOTION(SM189_FAUCON, 0),
-    MOTION(SM189_FAUCON, 0),
-    MOTION(SM189_FAUCON, 0),
-    MOTION(SM189_FAUCON, 0),
-    MOTION(SM189_FAUCON, 0),
-    MOTION(SM189_FAUCON, 0),
-    MOTION(SM189_FAUCON, 0),
-    MOTION(SM189_FAUCON, 0),
-    MOTION(SM189_FAUCON, 0),
-    MOTION(SM189_FAUCON, 0),
-    MOTION(SM189_FAUCON, 0),
-    MOTION(SM188_KISS, 0),
-    MOTION(SM130_PROLOGUE_RESISTANCE, 0),
-    MOTION(SM130_PROLOGUE_RESISTANCE, 0),
-    MOTION(SM130_PROLOGUE_RESISTANCE, 0),
-    MOTION(SM130_PROLOGUE_RESISTANCE, 0),
-    MOTION(SM196_ANDREW, 0),
+static const MotionID sMobNPCMotions[27] = {
+    MOTION(OM196_ANDREW, 0),
+    MOTION(OM187_ALOUETTE, 0),
+    MOTION(OM195_HIBOU, 0),
+    MOTION(OM197_MENART, 0),
+    MOTION(OM192_ROCINOLLE, 0),
+    MOTION(OM190_HIRONDELLE, 0),
+    MOTION(OM199_PIC, 0),
+    MOTION(OM198_PERROQUIET, 0),
+    MOTION(OM193_DOIGT, 0),
+    MOTION(OM191_AUTRUCHE, 0),
+    MOTION(OM189_FAUCON, 0),
+    MOTION(OM189_FAUCON, 0),
+    MOTION(OM189_FAUCON, 0),
+    MOTION(OM189_FAUCON, 0),
+    MOTION(OM189_FAUCON, 0),
+    MOTION(OM189_FAUCON, 0),
+    MOTION(OM189_FAUCON, 0),
+    MOTION(OM189_FAUCON, 0),
+    MOTION(OM189_FAUCON, 0),
+    MOTION(OM189_FAUCON, 0),
+    MOTION(OM189_FAUCON, 0),
+    MOTION(OM188_KISS, 0),
+    MOTION(OM130_PROLOGUE_RESISTANCE, 0),
+    MOTION(OM130_PROLOGUE_RESISTANCE, 0),
+    MOTION(OM130_PROLOGUE_RESISTANCE, 0),
+    MOTION(OM130_PROLOGUE_RESISTANCE, 0),
+    MOTION(OM196_ANDREW, 0),
 };
-// clang-format on
 
-static const struct Collision sCollisions[3] = {
+static const HitboxDef sMobNPCHitboxDefs[3] = {
     {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CHATABLE,
-      damage : 255,
-      remaining : 0,
-      layer : 0x00000001,
-      range : {PIXEL(0), PIXEL(0), PIXEL(72), PIXEL(1)},
-    },
+     kind : HITBOX_ATTACK,
+     faction : FACTION_ENEMY,
+     role : ROLE_CHAT,
+     damage : 255,
+     remaining : 0,
+     layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+     range : {PIXEL(0), PIXEL(0), PIXEL(72), PIXEL(1)},
+     },
     {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CHATABLE,
-      damage : 255,
-      remaining : 0,
-      layer : 0x00000001,
-      range : {-PIXEL(16), PIXEL(0), PIXEL(32), PIXEL(1)},
-    },
+     kind : HITBOX_ATTACK,
+     faction : FACTION_ENEMY,
+     role : ROLE_CHAT,
+     damage : 255,
+     remaining : 0,
+     layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+     range : {-PIXEL(16), PIXEL(0), PIXEL(32), PIXEL(1)},
+     },
     {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CHATABLE,
-      damage : 255,
-      remaining : 0,
-      layer : 0x00000001,
-      range : {PIXEL(0), PIXEL(0), PIXEL(8), PIXEL(1)},
-    },
+     kind : HITBOX_ATTACK,
+     faction : FACTION_ENEMY,
+     role : ROLE_CHAT,
+     damage : 255,
+     remaining : 0,
+     layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+     range : {PIXEL(0), PIXEL(0), PIXEL(8), PIXEL(1)},
+     },
 };

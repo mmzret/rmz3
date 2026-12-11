@@ -1,0 +1,1022 @@
+	.include "asm/macros.inc"
+  .balign 4
+  .section .rodata
+
+.global gObjectMetaspriteTable
+gObjectMetaspriteTable:
+  .word gObjectMetasprite_effects
+  .word gObjectMetasprite_1
+  .word gObjectMetasprite_lemon
+  .word gObjectMetasprite_emotion_bubble
+  .word gObjectMetasprite_enemy_shotcounter
+  .word gObjectMetasprite_gravel
+  .word gObjectMetasprite_enemy_batring
+  .word gObjectMetasprite_enemy_grand_cannon
+  .word gObjectMetasprite_enemy_pillar_cannon
+  .word gObjectMetasprite_omega_white_hand
+  .word gObjectMetasprite_omega_white_ring
+  .word gObjectMetasprite_omega_white_recover
+  .word gObjectMetasprite_omega_white_rubble
+  .word gObjectMetasprite_enemy_shrimpolin
+  .word gObjectMetasprite_menu_chip_icon
+  .word gObjectMetasprite_menu_main_menu
+  .word gObjectMetasprite_enemy_icebon_icebon
+  .word gObjectMetasprite_enemy_icebon_ice
+  .word gObjectMetasprite_door_2d_blue
+  .word gObjectMetasprite_enemy_pantheon_hunter
+  .word gObjectMetasprite_enemy_pantheon_guardian
+  .word gObjectMetasprite_enemy_top_gabyoall
+  .word gObjectMetasprite_enemy_flopper
+  .word gObjectMetasprite_enemy_gyro_cannon
+  .word gObjectMetasprite_enemy_sharkseal_x
+  .word gObjectMetasprite_enemy_lamplort
+  .word gObjectMetasprite_element_effect_thunder
+  .word gObjectMetasprite_element_effect_thunder
+  .word gObjectMetasprite_element_effect_ice
+  .word gObjectMetasprite_enemy_lemmingles
+  .word gObjectMetasprite_enemy_lemmingles
+  .word gObjectMetasprite_volcano_bomb
+  .word gObjectMetasprite_32
+  .word gObjectMetasprite_fefnir_fireball
+  .word gObjectMetasprite_enemy_carryarm
+  .word gObjectMetasprite_container_container
+  .word gObjectMetasprite_childre_36
+  .word gObjectMetasprite_childre_ear_shot
+  .word gObjectMetasprite_childre_38
+  .word gObjectMetasprite_enemy_pantheon_aqua
+  .word gObjectMetasprite_enemy_snakecord
+  .word gObjectMetasprite_hammer
+  .word gObjectMetasprite_enemy_purple_nerple
+  .word gObjectMetasprite_wormer_body
+  .word gObjectMetasprite_wormer_rock_drone
+  .word gObjectMetasprite_minigame_phantom_mine
+  .word gObjectMetasprite_enemy_volcaire
+  .word gObjectMetasprite_enemy_tile_cannon
+  .word gObjectMetasprite_baby_elf_48
+  .word gObjectMetasprite_baby_elf_49
+  .word gObjectMetasprite_baby_elf_50
+  .word gObjectMetasprite_baby_elf_51
+  .word gObjectMetasprite_baby_elf_52
+  .word gObjectMetasprite_enemy_shelluno
+  .word gObjectMetasprite_deathtanz_rock
+  .word gObjectMetasprite_deathtanz_projectile
+  .word gObjectMetasprite_enemy_heavy_cannon
+  .word gObjectMetasprite_volcano_geyser
+  .word gObjectMetasprite_volcano_geyser_platform
+  .word gObjectMetasprite_volcano_lava_river_platform
+  .word gObjectMetasprite_exlife_indicator
+  .word gObjectMetasprite_61
+  .word gObjectMetasprite_enemy_beetank
+  .word gObjectMetasprite_enemy_swordy
+  .word gObjectMetasprite_iceball
+  .word gObjectMetasprite_enemy_puffy_body
+  .word gObjectMetasprite_enemy_puffy_bubble
+  .word gObjectMetasprite_enemy_crossbyne
+  .word gObjectMetasprite_old_residential_fall_rock
+  .word gObjectMetasprite_menu_exskill_icon
+  .word gObjectMetasprite_bee_server
+  .word gObjectMetasprite_enemy_mellnet
+  .word gObjectMetasprite_72
+  .word gObjectMetasprite_anubis_rod
+  .word gObjectMetasprite_anubis_sand
+  .word gObjectMetasprite_anubis_coffin
+  .word gObjectMetasprite_enemy_pantheon_zombie
+  .word gObjectMetasprite_pantheon_aqua_mod_body
+  .word gObjectMetasprite_pantheon_aqua_mod_projectile
+  .word gObjectMetasprite_pantheon_aqua_mod_rock
+  .word gObjectMetasprite_80
+  .word gObjectMetasprite_mother_elf_81
+  .word gObjectMetasprite_menu_elf_menu
+  .word gObjectMetasprite_menu_elf_menu_icon
+  .word gObjectMetasprite_locomo_if_body
+  .word gObjectMetasprite_locomo_if_platform
+  .word gObjectMetasprite_locomo_if_flame
+  .word gObjectMetasprite_locomo_if_chill
+  .word gObjectMetasprite_locomo_if_ice
+  .word gObjectMetasprite_glacierle_hand
+  .word gObjectMetasprite_glacierle_icicle
+  .word gObjectMetasprite_copy_x_fire_shot
+  .word gObjectMetasprite_copy_x_elec_shot
+  .word gObjectMetasprite_copy_x_normal_shot
+  .word gObjectMetasprite_copy_x_sliding_spark
+  .word gObjectMetasprite_copy_x_charge_effect
+  .word gObjectMetasprite_copy_x_reflect_laser
+  .word gObjectMetasprite_copy_x_97
+  .word gObjectMetasprite_blizzack_ice
+  .word gObjectMetasprite_blizzack_chill
+  .word gObjectMetasprite_blizzack_shoulder
+  .word gObjectMetasprite_omega_white_sword
+  .word gObjectMetasprite_enemy_eye_cannon
+  .word gObjectMetasprite_enemy_gallisni
+  .word gObjectMetasprite_enemy_capsule_cannon
+  .word gObjectMetasprite_enemy_pantheon_bomber
+  .word gObjectMetasprite_hanumachine_obj
+  .word gObjectMetasprite_enemy_mothjiro
+  .word gObjectMetasprite_sub_arcadia_platform
+  .word gObjectMetasprite_enemy_pantheon_base
+  .word gObjectMetasprite_enemy_carrybee_g
+  .word gObjectMetasprite_rocket
+  .word gObjectMetasprite_anatre_cube
+  .word gObjectMetasprite_enemy_generator_cannon
+  .word gObjectMetasprite_enemy_keaton
+  .word gObjectMetasprite_resistance_base_elevator_default
+  .word gObjectMetasprite_enemy_deathlock
+  .word gObjectMetasprite_enemy_claveker
+  .word gObjectMetasprite_lever_switch_red
+  .word gObjectMetasprite_enemy_seimeran
+  .word gObjectMetasprite_door_2d_gray_horizontal
+  .word gObjectMetasprite_enemy_turtloid_s
+  .word gObjectMetasprite_door_2d_gray_vertical
+  .word gObjectMetasprite_teleportal
+  .word gObjectMetasprite_area_x2_platform
+  .word gObjectMetasprite_weil_labo_platform
+  .word gObjectMetasprite_enemy_petatria
+  .word gObjectMetasprite_disabled_disk
+  .word gObjectMetasprite_128
+  .word gObjectMetasprite_subtank2
+  .word gObjectMetasprite_prologue_mob
+  .word gObjectMetasprite_prologue_cutscene_mob
+  .word gObjectMetasprite_prologue_cutscene_zero
+  .word gObjectMetasprite_prologue_cutscene_ciel
+  .word gObjectMetasprite_phantom_ninja_star
+  .word gObjectMetasprite_phantom_135
+  .word gObjectMetasprite_phantom_makibishi
+  .word gObjectMetasprite_resistance_base_elevator_wood
+  .word gObjectMetasprite_resistance_base_elevator_mmx
+  .word gObjectMetasprite_energy_facility_btn
+  .word gObjectMetasprite_resistance_mob
+  .word gObjectMetasprite_effects
+  .word gObjectMetasprite_enemy_shotloid
+  .word gObjectMetasprite_143
+  .word gObjectMetasprite_resistance_base_ciel_comp_0
+  .word gObjectMetasprite_resistance_base_ciel_comp_1
+  .word gObjectMetasprite_resistance_base_ciel_comp_2
+  .word gObjectMetasprite_resistance_base_ciel_comp_3
+  .word gObjectMetasprite_resistance_base_ciel_comp_4
+  .word gObjectMetasprite_logo_megaman
+  .word gObjectMetasprite_logo_z
+  .word gObjectMetasprite_missile_platform
+  .word gObjectMetasprite_mother_elf_152
+  .word gObjectMetasprite_volcano_coffin
+  .word gObjectMetasprite_giant_elevator_pier
+  .word gObjectMetasprite_giant_elevator_platform
+  .word gObjectMetasprite_156
+  .word gObjectMetasprite_smoke_157
+  .word gObjectMetasprite_minigame_zero
+  .word gObjectMetasprite_minigame_copy_x
+  .word gObjectMetasprite_minigame_phantom_icon
+  .word gObjectMetasprite_minigame_harpuia
+  .word gObjectMetasprite_resistance_base_painting_mmbn
+  .word gObjectMetasprite_resistance_base_graffiti_zero1
+  .word gObjectMetasprite_resistance_base_graffiti_ciel
+  .word gObjectMetasprite_resistance_base_graffiti_zero2
+  .word gObjectMetasprite_resistance_base_painting_ciel
+  .word gObjectMetasprite_life_energy_default
+  .word gObjectMetasprite_life_energy_x
+  .word gObjectMetasprite_life_energy_tank
+  .word gObjectMetasprite_ecrystal_default
+  .word gObjectMetasprite_ecrystal_ball
+  .word gObjectMetasprite_ecrystal_green
+  .word gObjectMetasprite_exlife_default
+  .word gObjectMetasprite_exlife_blue
+  .word gObjectMetasprite_exlife_green
+  .word gObjectMetasprite_result_disk_default
+  .word gObjectMetasprite_result_disk_blue
+  .word gObjectMetasprite_result_disk_red
+  .word gObjectMetasprite_179
+  .word gObjectMetasprite_ocean_childre_ship
+  .word gObjectMetasprite_ocean_sea_level_button
+  .word gObjectMetasprite_ocean_182
+  .word gObjectMetasprite_ocean_childre_ship_sonic_wave
+  .word gObjectMetasprite_x
+  .word gObjectMetasprite_omega_zx_floating_rock
+  .word gObjectMetasprite_186
+  .word gObjectMetasprite_resistance_alouette
+  .word gObjectMetasprite_resistance_kiss
+  .word gObjectMetasprite_resistance_faucon
+  .word gObjectMetasprite_resistance_hirondelle
+  .word gObjectMetasprite_resistance_autruche
+  .word gObjectMetasprite_resistance_rocinolle
+  .word gObjectMetasprite_resistance_doigt
+  .word gObjectMetasprite_resistance_cerveau
+  .word gObjectMetasprite_resistance_hibou
+  .word gObjectMetasprite_resistance_andrew
+  .word gObjectMetasprite_resistance_menart
+  .word gObjectMetasprite_resistance_perroquiet
+  .word gObjectMetasprite_resistance_pic
+  .word gObjectMetasprite_smoke
+  .word gObjectMetasprite_resistance_operator
+  .word gObjectMetasprite_resistance_base_202
+  .word gObjectMetasprite_iceblock
+  .word gObjectMetasprite_resistance_base_204
+  .word gObjectMetasprite_mission_mugshot_first4
+  .word gObjectMetasprite_mission_mugshot_middle4
+  .word gObjectMetasprite_mission_mugshot_done
+  .word gObjectMetasprite_mission_mugshot_later4
+  .word gObjectMetasprite_number
+  .word gObjectMetasprite_lever_switch_yellow
+  .word gObjectMetasprite_menu_border
+  .word gObjectMetasprite_enemy_pantheon_fist
+  .word gObjectMetasprite_enemy_cattatank
+  .word gObjectMetasprite_enemy_spearook
+  .word gObjectMetasprite_215
+  .word gObjectMetasprite_resistance_base_cat_216
+  .word gObjectMetasprite_resistance_base_cat_217
+  .word gObjectMetasprite_resistance_base_seagull
+  .word gObjectMetasprite_enemy_shellcrawler
+  .word gObjectMetasprite_enemy_cannon_hopper
+  .word gObjectMetasprite_enemy_mettaur
+  .word gObjectMetasprite_structural_steel
+  .word gObjectMetasprite_light_switch
+  .word gObjectMetasprite_rubble
+  .word gObjectMetasprite_omega_white_body
+  .word gObjectMetasprite_container_crashed
+  .word gObjectMetasprite_container_crashed
+  .word gObjectMetasprite_container_crashed
+  .word gObjectMetasprite_subtank
+  .word gObjectMetasprite_resistance_base_flying_fish
+  .word gObjectMetasprite_resistance_base_plant
+  .word gObjectMetasprite_ciel_minigame_232
+  .word gObjectMetasprite_ciel_minigame_233
+  .word gObjectMetasprite_ciel_minigame_234
+  .word gObjectMetasprite_235
+  .word gObjectMetasprite_spark
+  .word gObjectMetasprite_rock_237
+  .word gObjectMetasprite_238
+  .word gObjectMetasprite_fish_angel_fish
+  .word gObjectMetasprite_fish_sea_bream
+  .word gObjectMetasprite_fish_crab
+  .word gObjectMetasprite_fish_school
+  .word gObjectMetasprite_243
+  .word gObjectMetasprite_copy_x_minigame_slot
+  .word gObjectMetasprite_boss_human_hellbat
+  .word gObjectMetasprite_boss_human_childre
+  .word gObjectMetasprite_boss_human_blazin
+  .word gObjectMetasprite_boss_human_deathtanz
+  .word gObjectMetasprite_boss_human_glacierle
+  .word gObjectMetasprite_boss_human_cubit
+  .word gObjectMetasprite_boss_human_tretista
+  .word gObjectMetasprite_boss_human_volteel
+  .word gObjectMetasprite_253
+
+
+.include "sprites/object/effects/metasprite.inc"
+.include "sprites/object/1/metasprite.inc"
+.include "sprites/object/lemon/metasprite.inc"
+.include "sprites/object/emotion_bubble/metasprite.inc"
+.include "sprites/object/enemy/shotcounter/metasprite.inc"
+.include "sprites/object/gravel/metasprite.inc"
+.include "sprites/object/enemy/batring/metasprite.inc"
+.include "sprites/object/enemy/grand_cannon/metasprite.inc"
+.include "sprites/object/enemy/pillar_cannon/metasprite.inc"
+.include "sprites/object/omega_white/hand/metasprite.inc"
+.include "sprites/object/omega_white/ring/metasprite.inc"
+.include "sprites/object/omega_white/recover/metasprite.inc"
+.include "sprites/object/omega_white/rubble/metasprite.inc"
+.include "sprites/object/enemy/shrimpolin/metasprite.inc"
+.include "sprites/object/menu/chip_icon/metasprite.inc"
+.include "sprites/object/menu/main_menu/metasprite.inc"
+.include "sprites/object/enemy/icebon/icebon/metasprite.inc"
+.include "sprites/object/enemy/icebon/ice/metasprite.inc"
+.include "sprites/object/door_2d/blue/metasprite.inc"
+.include "sprites/object/enemy/pantheon_hunter/metasprite.inc"
+.include "sprites/object/enemy/pantheon_guardian/metasprite.inc"
+.include "sprites/object/enemy/top_gabyoall/metasprite.inc"
+.include "sprites/object/enemy/flopper/metasprite.inc"
+.include "sprites/object/enemy/gyro_cannon/metasprite.inc"
+.include "sprites/object/enemy/sharkseal_x/metasprite.inc"
+.include "sprites/object/enemy/lamplort/metasprite.inc"
+.include "sprites/object/element_effect/thunder/metasprite.inc"
+.include "sprites/object/element_effect/ice/metasprite.inc"
+.include "sprites/object/enemy/lemmingles/metasprite.inc"
+.include "sprites/object/volcano/bomb/metasprite.inc"
+.include "sprites/object/32/metasprite.inc"
+.include "sprites/object/fefnir_fireball/metasprite.inc"
+.include "sprites/object/enemy/carryarm/metasprite.inc"
+.include "sprites/object/container/container/metasprite.inc"
+.include "sprites/object/childre/36/metasprite.inc"
+.include "sprites/object/childre/ear_shot/metasprite.inc"
+.include "sprites/object/childre/38/metasprite.inc"
+.include "sprites/object/enemy/pantheon_aqua/metasprite.inc"
+.include "sprites/object/enemy/snakecord/metasprite.inc"
+.include "sprites/object/hammer/metasprite.inc"
+.include "sprites/object/enemy/purple_nerple/metasprite.inc"
+.include "sprites/object/wormer/body/metasprite.inc"
+.include "sprites/object/wormer/rock_drone/metasprite.inc"
+.include "sprites/object/minigame/phantom/mine/metasprite.inc"
+.include "sprites/object/enemy/volcaire/metasprite.inc"
+.include "sprites/object/enemy/tile_cannon/metasprite.inc"
+.include "sprites/object/baby_elf/48/metasprite.inc"
+.include "sprites/object/baby_elf/49/metasprite.inc"
+.include "sprites/object/baby_elf/50/metasprite.inc"
+.include "sprites/object/baby_elf/51/metasprite.inc"
+.include "sprites/object/baby_elf/52/metasprite.inc"
+.include "sprites/object/enemy/shelluno/metasprite.inc"
+.include "sprites/object/deathtanz/rock/metasprite.inc"
+.include "sprites/object/deathtanz/projectile/metasprite.inc"
+.include "sprites/object/enemy/heavy_cannon/metasprite.inc"
+.include "sprites/object/volcano/geyser/metasprite.inc"
+.include "sprites/object/volcano/geyser_platform/metasprite.inc"
+.include "sprites/object/volcano/lava_river_platform/metasprite.inc"
+.include "sprites/object/exlife_indicator/metasprite.inc"
+.include "sprites/object/61/metasprite.inc"
+.include "sprites/object/enemy/beetank/metasprite.inc"
+.include "sprites/object/enemy/swordy/metasprite.inc"
+.include "sprites/object/iceball/metasprite.inc"
+.include "sprites/object/enemy/puffy/body/metasprite.inc"
+.include "sprites/object/enemy/puffy/bubble/metasprite.inc"
+.include "sprites/object/enemy/crossbyne/metasprite.inc"
+.include "sprites/object/old_residential/fall_rock/metasprite.inc"
+.include "sprites/object/menu/exskill_icon/metasprite.inc"
+.include "sprites/object/bee_server/metasprite.inc"
+.include "sprites/object/enemy/mellnet/metasprite.inc"
+.include "sprites/object/72/metasprite.inc"
+.include "sprites/object/anubis/rod/metasprite.inc"
+.include "sprites/object/anubis/sand/metasprite.inc"
+.include "sprites/object/anubis/coffin/metasprite.inc"
+.include "sprites/object/enemy/pantheon_zombie/metasprite.inc"
+.include "sprites/object/pantheon_aqua_mod/body/metasprite.inc"
+.include "sprites/object/pantheon_aqua_mod/projectile/metasprite.inc"
+.include "sprites/object/pantheon_aqua_mod/rock/metasprite.inc"
+.include "sprites/object/80/metasprite.inc"
+.include "sprites/object/mother_elf/81/metasprite.inc"
+.include "sprites/object/menu/elf_menu/metasprite.inc"
+.include "sprites/object/menu/elf_menu_icon/metasprite.inc"
+.include "sprites/object/locomo_if/body/metasprite.inc"
+.include "sprites/object/locomo_if/platform/metasprite.inc"
+.include "sprites/object/locomo_if/flame/metasprite.inc"
+.include "sprites/object/locomo_if/chill/metasprite.inc"
+.include "sprites/object/locomo_if/ice/metasprite.inc"
+.include "sprites/object/glacierle/hand/metasprite.inc"
+.include "sprites/object/glacierle/icicle/metasprite.inc"
+.include "sprites/object/copy_x/fire_shot/metasprite.inc"
+.include "sprites/object/copy_x/elec_shot/metasprite.inc"
+.include "sprites/object/copy_x/normal_shot/metasprite.inc"
+.include "sprites/object/copy_x/sliding_spark/metasprite.inc"
+.include "sprites/object/copy_x/charge_effect/metasprite.inc"
+.include "sprites/object/copy_x/reflect_laser/metasprite.inc"
+.include "sprites/object/copy_x/97/metasprite.inc"
+.include "sprites/object/blizzack/ice/metasprite.inc"
+.include "sprites/object/blizzack/chill/metasprite.inc"
+.include "sprites/object/blizzack/shoulder/metasprite.inc"
+.include "sprites/object/omega_white/sword/metasprite.inc"
+.include "sprites/object/enemy/eye_cannon/metasprite.inc"
+.include "sprites/object/enemy/gallisni/metasprite.inc"
+.include "sprites/object/enemy/capsule_cannon/metasprite.inc"
+.include "sprites/object/enemy/pantheon_bomber/metasprite.inc"
+.include "sprites/object/hanumachine_obj/metasprite.inc"
+.include "sprites/object/enemy/mothjiro/metasprite.inc"
+.include "sprites/object/sub_arcadia_platform/metasprite.inc"
+.include "sprites/object/enemy/pantheon_base/metasprite.inc"
+.include "sprites/object/enemy/carrybee_g/metasprite.inc"
+.include "sprites/object/rocket/metasprite.inc"
+.include "sprites/object/anatre_cube/metasprite.inc"
+.include "sprites/object/enemy/generator_cannon/metasprite.inc"
+.include "sprites/object/enemy/keaton/metasprite.inc"
+.include "sprites/object/resistance_base/elevator/default/metasprite.inc"
+.include "sprites/object/enemy/deathlock/metasprite.inc"
+.include "sprites/object/enemy/claveker/metasprite.inc"
+.include "sprites/object/lever_switch/red/metasprite.inc"
+.include "sprites/object/enemy/seimeran/metasprite.inc"
+.include "sprites/object/door_2d/gray/horizontal/metasprite.inc"
+.include "sprites/object/enemy/turtloid_s/metasprite.inc"
+.include "sprites/object/door_2d/gray/vertical/metasprite.inc"
+.include "sprites/object/teleportal/metasprite.inc"
+.include "sprites/object/area_x2_platform/metasprite.inc"
+.include "sprites/object/weil_labo_platform/metasprite.inc"
+.include "sprites/object/enemy/petatria/metasprite.inc"
+.include "sprites/object/disabled_disk/metasprite.inc"
+.include "sprites/object/128/metasprite.inc"
+.include "sprites/object/subtank2/metasprite.inc"
+.include "sprites/object/prologue/mob/metasprite.inc"
+.include "sprites/object/prologue/cutscene_mob/metasprite.inc"
+.include "sprites/object/prologue/cutscene_zero/metasprite.inc"
+.include "sprites/object/prologue/cutscene_ciel/metasprite.inc"
+.include "sprites/object/phantom/ninja_star/metasprite.inc"
+.include "sprites/object/phantom/135/metasprite.inc"
+.include "sprites/object/phantom/makibishi/metasprite.inc"
+.include "sprites/object/resistance_base/elevator/wood/metasprite.inc"
+.include "sprites/object/resistance_base/elevator/mmx/metasprite.inc"
+.include "sprites/object/energy_facility_btn/metasprite.inc"
+.include "sprites/object/resistance/mob/metasprite.inc"
+.include "sprites/object/enemy/shotloid/metasprite.inc"
+.include "sprites/object/143/metasprite.inc"
+.include "sprites/object/resistance_base/ciel_comp/0/metasprite.inc"
+.include "sprites/object/resistance_base/ciel_comp/1/metasprite.inc"
+.include "sprites/object/resistance_base/ciel_comp/2/metasprite.inc"
+.include "sprites/object/resistance_base/ciel_comp/3/metasprite.inc"
+.include "sprites/object/resistance_base/ciel_comp/4/metasprite.inc"
+.include "sprites/object/logo/megaman/metasprite.inc"
+.include "sprites/object/logo/z/metasprite.inc"
+.include "sprites/object/missile_platform/metasprite.inc"
+.include "sprites/object/mother_elf/152/metasprite.inc"
+.include "sprites/object/volcano/coffin/metasprite.inc"
+.include "sprites/object/giant_elevator_pier/metasprite.inc"
+.include "sprites/object/giant_elevator_platform/metasprite.inc"
+.include "sprites/object/156/metasprite.inc"
+.include "sprites/object/smoke_157/metasprite.inc"
+.include "sprites/object/minigame/zero/metasprite.inc"
+.include "sprites/object/minigame/copy_x/metasprite.inc"
+.include "sprites/object/minigame/phantom/icon/metasprite.inc"
+.include "sprites/object/minigame/harpuia/metasprite.inc"
+.include "sprites/object/resistance_base/painting/mmbn/metasprite.inc"
+.include "sprites/object/resistance_base/graffiti/zero1/metasprite.inc"
+.include "sprites/object/resistance_base/graffiti/ciel/metasprite.inc"
+.include "sprites/object/resistance_base/graffiti/zero2/metasprite.inc"
+.include "sprites/object/resistance_base/painting/ciel/metasprite.inc"
+.include "sprites/object/life_energy/default/metasprite.inc"
+.include "sprites/object/life_energy/x/metasprite.inc"
+.include "sprites/object/life_energy/tank/metasprite.inc"
+.include "sprites/object/ecrystal/default/metasprite.inc"
+.include "sprites/object/ecrystal/ball/metasprite.inc"
+.include "sprites/object/ecrystal/green/metasprite.inc"
+.include "sprites/object/exlife/default/metasprite.inc"
+.include "sprites/object/exlife/blue/metasprite.inc"
+.include "sprites/object/exlife/green/metasprite.inc"
+.include "sprites/object/result_disk/default/metasprite.inc"
+.include "sprites/object/result_disk/blue/metasprite.inc"
+.include "sprites/object/result_disk/red/metasprite.inc"
+.include "sprites/object/179/metasprite.inc"
+.include "sprites/object/ocean/childre_ship/metasprite.inc"
+.include "sprites/object/ocean/sea_level_button/metasprite.inc"
+.include "sprites/object/ocean/182/metasprite.inc"
+.include "sprites/object/ocean/childre_ship_sonic_wave/metasprite.inc"
+.include "sprites/object/x/metasprite.inc"
+.include "sprites/object/omega_zx_floating_rock/metasprite.inc"
+.include "sprites/object/186/metasprite.inc"
+.include "sprites/object/resistance/alouette/metasprite.inc"
+.include "sprites/object/resistance/kiss/metasprite.inc"
+.include "sprites/object/resistance/faucon/metasprite.inc"
+.include "sprites/object/resistance/hirondelle/metasprite.inc"
+.include "sprites/object/resistance/autruche/metasprite.inc"
+.include "sprites/object/resistance/rocinolle/metasprite.inc"
+.include "sprites/object/resistance/doigt/metasprite.inc"
+.include "sprites/object/resistance/cerveau/metasprite.inc"
+.include "sprites/object/resistance/hibou/metasprite.inc"
+.include "sprites/object/resistance/andrew/metasprite.inc"
+.include "sprites/object/resistance/menart/metasprite.inc"
+.include "sprites/object/resistance/perroquiet/metasprite.inc"
+.include "sprites/object/resistance/pic/metasprite.inc"
+.include "sprites/object/smoke/metasprite.inc"
+.include "sprites/object/resistance/operator/metasprite.inc"
+.include "sprites/object/resistance_base/202/metasprite.inc"
+.include "sprites/object/iceblock/metasprite.inc"
+.include "sprites/object/resistance_base/204/metasprite.inc"
+.include "sprites/object/mission_mugshot/first4/metasprite.inc"
+.include "sprites/object/mission_mugshot/middle4/metasprite.inc"
+.include "sprites/object/mission_mugshot/done/metasprite.inc"
+.include "sprites/object/mission_mugshot/later4/metasprite.inc"
+.include "sprites/object/number/metasprite.inc"
+.include "sprites/object/lever_switch/yellow/metasprite.inc"
+.include "sprites/object/menu/border/metasprite.inc"
+.include "sprites/object/enemy/pantheon_fist/metasprite.inc"
+.include "sprites/object/enemy/cattatank/metasprite.inc"
+.include "sprites/object/enemy/spearook/metasprite.inc"
+.include "sprites/object/215/metasprite.inc"
+.include "sprites/object/resistance_base/cat/216/metasprite.inc"
+.include "sprites/object/resistance_base/cat/217/metasprite.inc"
+.include "sprites/object/resistance_base/seagull/metasprite.inc"
+.include "sprites/object/enemy/shellcrawler/metasprite.inc"
+.include "sprites/object/enemy/cannon_hopper/metasprite.inc"
+.include "sprites/object/enemy/mettaur/metasprite.inc"
+.include "sprites/object/structural_steel/metasprite.inc"
+.include "sprites/object/light_switch/metasprite.inc"
+.include "sprites/object/rubble/metasprite.inc"
+.include "sprites/object/omega_white/body/metasprite.inc"
+.include "sprites/object/container/crashed/metasprite.inc"
+.include "sprites/object/subtank/metasprite.inc"
+.include "sprites/object/resistance_base/flying_fish/metasprite.inc"
+.include "sprites/object/resistance_base/plant/metasprite.inc"
+.include "sprites/object/ciel_minigame/232/metasprite.inc"
+.include "sprites/object/ciel_minigame/233/metasprite.inc"
+.include "sprites/object/ciel_minigame/234/metasprite.inc"
+.include "sprites/object/235/metasprite.inc"
+.include "sprites/object/spark/metasprite.inc"
+.include "sprites/object/rock_237/metasprite.inc"
+.include "sprites/object/238/metasprite.inc"
+.include "sprites/object/fish/angel_fish/metasprite.inc"
+.include "sprites/object/fish/sea_bream/metasprite.inc"
+.include "sprites/object/fish/crab/metasprite.inc"
+.include "sprites/object/fish/school/metasprite.inc"
+.include "sprites/object/243/metasprite.inc"
+.include "sprites/object/copy_x_minigame_slot/metasprite.inc"
+.include "sprites/object/boss_human/hellbat/metasprite.inc"
+.include "sprites/object/boss_human/childre/metasprite.inc"
+.include "sprites/object/boss_human/blazin/metasprite.inc"
+.include "sprites/object/boss_human/deathtanz/metasprite.inc"
+.include "sprites/object/boss_human/glacierle/metasprite.inc"
+.include "sprites/object/boss_human/cubit/metasprite.inc"
+.include "sprites/object/boss_human/tretista/metasprite.inc"
+.include "sprites/object/boss_human/volteel/metasprite.inc"
+.include "sprites/object/253/metasprite.inc"
+
+  .balign 4
+.global gObjectAnimationsTable
+gObjectAnimationsTable:
+  .word gObjectAnimations_effects
+  .word gObjectAnimations_1
+  .word gObjectAnimations_lemon
+  .word gObjectAnimations_emotion_bubble
+  .word gObjectAnimations_enemy_shotcounter
+  .word gObjectAnimations_gravel
+  .word gObjectAnimations_enemy_batring
+  .word gObjectAnimations_enemy_grand_cannon
+  .word gObjectAnimations_enemy_pillar_cannon
+  .word gObjectAnimations_omega_white_hand
+  .word gObjectAnimations_omega_white_ring
+  .word gObjectAnimations_omega_white_recover
+  .word gObjectAnimations_omega_white_rubble
+  .word gObjectAnimations_enemy_shrimpolin
+  .word gObjectAnimations_menu_chip_icon
+  .word gObjectAnimations_menu_main_menu
+  .word gObjectAnimations_enemy_icebon_icebon
+  .word gObjectAnimations_enemy_icebon_ice
+  .word gObjectAnimations_door_2d_blue
+  .word gObjectAnimations_enemy_pantheon_hunter
+  .word gObjectAnimations_enemy_pantheon_guardian
+  .word gObjectAnimations_enemy_top_gabyoall
+  .word gObjectAnimations_enemy_flopper
+  .word gObjectAnimations_enemy_gyro_cannon
+  .word gObjectAnimations_enemy_sharkseal_x
+  .word gObjectAnimations_enemy_lamplort
+  .word gObjectAnimations_element_effect_thunder
+  .word gObjectAnimations_element_effect_thunder
+  .word gObjectAnimations_element_effect_ice
+  .word gObjectAnimations_enemy_lemmingles
+  .word gObjectAnimations_enemy_lemmingles
+  .word gObjectAnimations_volcano_bomb
+  .word gObjectAnimations_32
+  .word gObjectAnimations_fefnir_fireball
+  .word gObjectAnimations_enemy_carryarm
+  .word gObjectAnimations_container_container
+  .word gObjectAnimations_childre_36
+  .word gObjectAnimations_childre_ear_shot
+  .word gObjectAnimations_childre_38
+  .word gObjectAnimations_enemy_pantheon_aqua
+  .word gObjectAnimations_enemy_snakecord
+  .word gObjectAnimations_hammer
+  .word gObjectAnimations_enemy_purple_nerple
+  .word gObjectAnimations_wormer_body
+  .word gObjectAnimations_wormer_rock_drone
+  .word gObjectAnimations_minigame_phantom_mine
+  .word gObjectAnimations_enemy_volcaire
+  .word gObjectAnimations_enemy_tile_cannon
+  .word gObjectAnimations_baby_elf_48
+  .word gObjectAnimations_baby_elf_49
+  .word gObjectAnimations_baby_elf_50
+  .word gObjectAnimations_baby_elf_51
+  .word gObjectAnimations_baby_elf_52
+  .word gObjectAnimations_enemy_shelluno
+  .word gObjectAnimations_deathtanz_rock
+  .word gObjectAnimations_deathtanz_projectile
+  .word gObjectAnimations_enemy_heavy_cannon
+  .word gObjectAnimations_volcano_geyser
+  .word gObjectAnimations_volcano_geyser_platform
+  .word gObjectAnimations_volcano_lava_river_platform
+  .word gObjectAnimations_exlife_indicator
+  .word gObjectAnimations_61
+  .word gObjectAnimations_enemy_beetank
+  .word gObjectAnimations_enemy_swordy
+  .word gObjectAnimations_iceball
+  .word gObjectAnimations_enemy_puffy_body
+  .word gObjectAnimations_enemy_puffy_bubble
+  .word gObjectAnimations_enemy_crossbyne
+  .word gObjectAnimations_old_residential_fall_rock
+  .word gObjectAnimations_menu_exskill_icon
+  .word gObjectAnimations_bee_server
+  .word gObjectAnimations_enemy_mellnet
+  .word gObjectAnimations_72
+  .word gObjectAnimations_anubis_rod
+  .word gObjectAnimations_anubis_sand
+  .word gObjectAnimations_anubis_coffin
+  .word gObjectAnimations_enemy_pantheon_zombie
+  .word gObjectAnimations_pantheon_aqua_mod_body
+  .word gObjectAnimations_pantheon_aqua_mod_projectile
+  .word gObjectAnimations_pantheon_aqua_mod_rock
+  .word gObjectAnimations_80
+  .word gObjectAnimations_mother_elf_81
+  .word gObjectAnimations_menu_elf_menu
+  .word gObjectAnimations_menu_elf_menu_icon
+  .word gObjectAnimations_locomo_if_body
+  .word gObjectAnimations_locomo_if_platform
+  .word gObjectAnimations_locomo_if_flame
+  .word gObjectAnimations_locomo_if_chill
+  .word gObjectAnimations_locomo_if_ice
+  .word gObjectAnimations_glacierle_hand
+  .word gObjectAnimations_glacierle_icicle
+  .word gObjectAnimations_copy_x_fire_shot
+  .word gObjectAnimations_copy_x_elec_shot
+  .word gObjectAnimations_copy_x_normal_shot
+  .word gObjectAnimations_copy_x_sliding_spark
+  .word gObjectAnimations_copy_x_charge_effect
+  .word gObjectAnimations_copy_x_reflect_laser
+  .word gObjectAnimations_copy_x_97
+  .word gObjectAnimations_blizzack_ice
+  .word gObjectAnimations_blizzack_chill
+  .word gObjectAnimations_blizzack_shoulder
+  .word gObjectAnimations_omega_white_sword
+  .word gObjectAnimations_enemy_eye_cannon
+  .word gObjectAnimations_enemy_gallisni
+  .word gObjectAnimations_enemy_capsule_cannon
+  .word gObjectAnimations_enemy_pantheon_bomber
+  .word gObjectAnimations_hanumachine_obj
+  .word gObjectAnimations_enemy_mothjiro
+  .word gObjectAnimations_sub_arcadia_platform
+  .word gObjectAnimations_enemy_pantheon_base
+  .word gObjectAnimations_enemy_carrybee_g
+  .word gObjectAnimations_rocket
+  .word gObjectAnimations_anatre_cube
+  .word gObjectAnimations_enemy_generator_cannon
+  .word gObjectAnimations_enemy_keaton
+  .word gObjectAnimations_resistance_base_elevator_default
+  .word gObjectAnimations_enemy_deathlock
+  .word gObjectAnimations_enemy_claveker
+  .word gObjectAnimations_lever_switch_red
+  .word gObjectAnimations_enemy_seimeran
+  .word gObjectAnimations_door_2d_gray_horizontal
+  .word gObjectAnimations_enemy_turtloid_s
+  .word gObjectAnimations_door_2d_gray_vertical
+  .word gObjectAnimations_teleportal
+  .word gObjectAnimations_area_x2_platform
+  .word gObjectAnimations_weil_labo_platform
+  .word gObjectAnimations_enemy_petatria
+  .word gObjectAnimations_disabled_disk
+  .word gObjectAnimations_128
+  .word gObjectAnimations_subtank2
+  .word gObjectAnimations_prologue_mob
+  .word gObjectAnimations_prologue_cutscene_mob
+  .word gObjectAnimations_prologue_cutscene_zero
+  .word gObjectAnimations_prologue_cutscene_ciel
+  .word gObjectAnimations_phantom_ninja_star
+  .word gObjectAnimations_phantom_135
+  .word gObjectAnimations_phantom_makibishi
+  .word gObjectAnimations_resistance_base_elevator_wood
+  .word gObjectAnimations_resistance_base_elevator_mmx
+  .word gObjectAnimations_energy_facility_btn
+  .word gObjectAnimations_resistance_mob
+  .word gObjectAnimations_effects
+  .word gObjectAnimations_enemy_shotloid
+  .word gObjectAnimations_143
+  .word gObjectAnimations_resistance_base_ciel_comp_0
+  .word gObjectAnimations_resistance_base_ciel_comp_1
+  .word gObjectAnimations_resistance_base_ciel_comp_2
+  .word gObjectAnimations_resistance_base_ciel_comp_3
+  .word gObjectAnimations_resistance_base_ciel_comp_4
+  .word gObjectAnimations_logo_megaman
+  .word gObjectAnimations_logo_z
+  .word gObjectAnimations_missile_platform
+  .word gObjectAnimations_mother_elf_152
+  .word gObjectAnimations_volcano_coffin
+  .word gObjectAnimations_giant_elevator_pier
+  .word gObjectAnimations_giant_elevator_platform
+  .word gObjectAnimations_156
+  .word gObjectAnimations_smoke_157
+  .word gObjectAnimations_minigame_zero
+  .word gObjectAnimations_minigame_copy_x
+  .word gObjectAnimations_minigame_phantom_icon
+  .word gObjectAnimations_minigame_harpuia
+  .word gObjectAnimations_resistance_base_painting_mmbn
+  .word gObjectAnimations_resistance_base_graffiti_zero1
+  .word gObjectAnimations_resistance_base_graffiti_ciel
+  .word gObjectAnimations_resistance_base_graffiti_zero2
+  .word gObjectAnimations_resistance_base_painting_ciel
+  .word gObjectAnimations_life_energy_default
+  .word gObjectAnimations_life_energy_x
+  .word gObjectAnimations_life_energy_tank
+  .word gObjectAnimations_ecrystal_default
+  .word gObjectAnimations_ecrystal_ball
+  .word gObjectAnimations_ecrystal_green
+  .word gObjectAnimations_exlife_default
+  .word gObjectAnimations_exlife_blue
+  .word gObjectAnimations_exlife_green
+  .word gObjectAnimations_result_disk_default
+  .word gObjectAnimations_result_disk_blue
+  .word gObjectAnimations_result_disk_red
+  .word gObjectAnimations_179
+  .word gObjectAnimations_ocean_childre_ship
+  .word gObjectAnimations_ocean_sea_level_button
+  .word gObjectAnimations_ocean_182
+  .word gObjectAnimations_ocean_childre_ship_sonic_wave
+  .word gObjectAnimations_x
+  .word gObjectAnimations_omega_zx_floating_rock
+  .word gObjectAnimations_186
+  .word gObjectAnimations_resistance_alouette
+  .word gObjectAnimations_resistance_kiss
+  .word gObjectAnimations_resistance_faucon
+  .word gObjectAnimations_resistance_hirondelle
+  .word gObjectAnimations_resistance_autruche
+  .word gObjectAnimations_resistance_rocinolle
+  .word gObjectAnimations_resistance_doigt
+  .word gObjectAnimations_resistance_cerveau
+  .word gObjectAnimations_resistance_hibou
+  .word gObjectAnimations_resistance_andrew
+  .word gObjectAnimations_resistance_menart
+  .word gObjectAnimations_resistance_perroquiet
+  .word gObjectAnimations_resistance_pic
+  .word gObjectAnimations_smoke
+  .word gObjectAnimations_resistance_operator
+  .word gObjectAnimations_resistance_base_202
+  .word gObjectAnimations_iceblock
+  .word gObjectAnimations_resistance_base_204
+  .word gObjectAnimations_mission_mugshot_first4
+  .word gObjectAnimations_mission_mugshot_middle4
+  .word gObjectAnimations_mission_mugshot_done
+  .word gObjectAnimations_mission_mugshot_later4
+  .word gObjectAnimations_number
+  .word gObjectAnimations_lever_switch_yellow
+  .word gObjectAnimations_menu_border
+  .word gObjectAnimations_enemy_pantheon_fist
+  .word gObjectAnimations_enemy_cattatank
+  .word gObjectAnimations_enemy_spearook
+  .word gObjectAnimations_215
+  .word gObjectAnimations_resistance_base_cat_216
+  .word gObjectAnimations_resistance_base_cat_217
+  .word gObjectAnimations_resistance_base_seagull
+  .word gObjectAnimations_enemy_shellcrawler
+  .word gObjectAnimations_enemy_cannon_hopper
+  .word gObjectAnimations_enemy_mettaur
+  .word gObjectAnimations_structural_steel
+  .word gObjectAnimations_light_switch
+  .word gObjectAnimations_rubble
+  .word gObjectAnimations_omega_white_body
+  .word gObjectAnimations_container_crashed
+  .word gObjectAnimations_container_crashed
+  .word gObjectAnimations_container_crashed
+  .word gObjectAnimations_subtank
+  .word gObjectAnimations_resistance_base_flying_fish
+  .word gObjectAnimations_resistance_base_plant
+  .word gObjectAnimations_ciel_minigame_232
+  .word gObjectAnimations_ciel_minigame_233
+  .word gObjectAnimations_ciel_minigame_234
+  .word gObjectAnimations_235
+  .word gObjectAnimations_spark
+  .word gObjectAnimations_rock_237
+  .word gObjectAnimations_238
+  .word gObjectAnimations_fish_angel_fish
+  .word gObjectAnimations_fish_sea_bream
+  .word gObjectAnimations_fish_crab
+  .word gObjectAnimations_fish_school
+  .word gObjectAnimations_243
+  .word gObjectAnimations_copy_x_minigame_slot
+  .word gObjectAnimations_boss_human_hellbat
+  .word gObjectAnimations_boss_human_childre
+  .word gObjectAnimations_boss_human_blazin
+  .word gObjectAnimations_boss_human_deathtanz
+  .word gObjectAnimations_boss_human_glacierle
+  .word gObjectAnimations_boss_human_cubit
+  .word gObjectAnimations_boss_human_tretista
+  .word gObjectAnimations_boss_human_volteel
+  .word gObjectAnimations_253
+
+
+.include "sprites/object/effects/animations.inc"
+.include "sprites/object/1/animations.inc"
+.include "sprites/object/lemon/animations.inc"
+.include "sprites/object/emotion_bubble/animations.inc"
+.include "sprites/object/enemy/shotcounter/animations.inc"
+.include "sprites/object/gravel/animations.inc"
+.include "sprites/object/enemy/batring/animations.inc"
+.include "sprites/object/enemy/grand_cannon/animations.inc"
+.include "sprites/object/enemy/pillar_cannon/animations.inc"
+.include "sprites/object/omega_white/hand/animations.inc"
+.include "sprites/object/omega_white/ring/animations.inc"
+.include "sprites/object/omega_white/recover/animations.inc"
+.include "sprites/object/omega_white/rubble/animations.inc"
+.include "sprites/object/enemy/shrimpolin/animations.inc"
+.include "sprites/object/menu/chip_icon/animations.inc"
+.include "sprites/object/menu/main_menu/animations.inc"
+.include "sprites/object/enemy/icebon/icebon/animations.inc"
+.include "sprites/object/enemy/icebon/ice/animations.inc"
+.include "sprites/object/door_2d/blue/animations.inc"
+.include "sprites/object/enemy/pantheon_hunter/animations.inc"
+.include "sprites/object/enemy/pantheon_guardian/animations.inc"
+.include "sprites/object/enemy/top_gabyoall/animations.inc"
+.include "sprites/object/enemy/flopper/animations.inc"
+.include "sprites/object/enemy/gyro_cannon/animations.inc"
+.include "sprites/object/enemy/sharkseal_x/animations.inc"
+.include "sprites/object/enemy/lamplort/animations.inc"
+.include "sprites/object/element_effect/thunder/animations.inc"
+.include "sprites/object/element_effect/ice/animations.inc"
+.include "sprites/object/enemy/lemmingles/animations.inc"
+.include "sprites/object/volcano/bomb/animations.inc"
+.include "sprites/object/32/animations.inc"
+.include "sprites/object/fefnir_fireball/animations.inc"
+.include "sprites/object/enemy/carryarm/animations.inc"
+.include "sprites/object/container/container/animations.inc"
+.include "sprites/object/childre/36/animations.inc"
+.include "sprites/object/childre/ear_shot/animations.inc"
+.include "sprites/object/childre/38/animations.inc"
+.include "sprites/object/enemy/pantheon_aqua/animations.inc"
+.include "sprites/object/enemy/snakecord/animations.inc"
+.include "sprites/object/hammer/animations.inc"
+.include "sprites/object/enemy/purple_nerple/animations.inc"
+.include "sprites/object/wormer/body/animations.inc"
+.include "sprites/object/wormer/rock_drone/animations.inc"
+.include "sprites/object/minigame/phantom/mine/animations.inc"
+.include "sprites/object/enemy/volcaire/animations.inc"
+.include "sprites/object/enemy/tile_cannon/animations.inc"
+.include "sprites/object/baby_elf/48/animations.inc"
+.include "sprites/object/baby_elf/49/animations.inc"
+.include "sprites/object/baby_elf/50/animations.inc"
+.include "sprites/object/baby_elf/51/animations.inc"
+.include "sprites/object/baby_elf/52/animations.inc"
+.include "sprites/object/enemy/shelluno/animations.inc"
+.include "sprites/object/deathtanz/rock/animations.inc"
+.include "sprites/object/deathtanz/projectile/animations.inc"
+.include "sprites/object/enemy/heavy_cannon/animations.inc"
+.include "sprites/object/volcano/geyser/animations.inc"
+.include "sprites/object/volcano/geyser_platform/animations.inc"
+.include "sprites/object/volcano/lava_river_platform/animations.inc"
+.include "sprites/object/exlife_indicator/animations.inc"
+.include "sprites/object/61/animations.inc"
+.include "sprites/object/enemy/beetank/animations.inc"
+.include "sprites/object/enemy/swordy/animations.inc"
+.include "sprites/object/iceball/animations.inc"
+.include "sprites/object/enemy/puffy/body/animations.inc"
+.include "sprites/object/enemy/puffy/bubble/animations.inc"
+.include "sprites/object/enemy/crossbyne/animations.inc"
+.include "sprites/object/old_residential/fall_rock/animations.inc"
+.include "sprites/object/menu/exskill_icon/animations.inc"
+.include "sprites/object/bee_server/animations.inc"
+.include "sprites/object/enemy/mellnet/animations.inc"
+.include "sprites/object/72/animations.inc"
+.include "sprites/object/anubis/rod/animations.inc"
+.include "sprites/object/anubis/sand/animations.inc"
+.include "sprites/object/anubis/coffin/animations.inc"
+.include "sprites/object/enemy/pantheon_zombie/animations.inc"
+.include "sprites/object/pantheon_aqua_mod/body/animations.inc"
+.include "sprites/object/pantheon_aqua_mod/projectile/animations.inc"
+.include "sprites/object/pantheon_aqua_mod/rock/animations.inc"
+.include "sprites/object/80/animations.inc"
+.include "sprites/object/mother_elf/81/animations.inc"
+.include "sprites/object/menu/elf_menu/animations.inc"
+.include "sprites/object/menu/elf_menu_icon/animations.inc"
+.include "sprites/object/locomo_if/body/animations.inc"
+.include "sprites/object/locomo_if/platform/animations.inc"
+.include "sprites/object/locomo_if/flame/animations.inc"
+.include "sprites/object/locomo_if/chill/animations.inc"
+.include "sprites/object/locomo_if/ice/animations.inc"
+.include "sprites/object/glacierle/hand/animations.inc"
+.include "sprites/object/glacierle/icicle/animations.inc"
+.include "sprites/object/copy_x/fire_shot/animations.inc"
+.include "sprites/object/copy_x/elec_shot/animations.inc"
+.include "sprites/object/copy_x/normal_shot/animations.inc"
+.include "sprites/object/copy_x/sliding_spark/animations.inc"
+.include "sprites/object/copy_x/charge_effect/animations.inc"
+.include "sprites/object/copy_x/reflect_laser/animations.inc"
+.include "sprites/object/copy_x/97/animations.inc"
+.include "sprites/object/blizzack/ice/animations.inc"
+.include "sprites/object/blizzack/chill/animations.inc"
+.include "sprites/object/blizzack/shoulder/animations.inc"
+.include "sprites/object/omega_white/sword/animations.inc"
+.include "sprites/object/enemy/eye_cannon/animations.inc"
+.include "sprites/object/enemy/gallisni/animations.inc"
+.include "sprites/object/enemy/capsule_cannon/animations.inc"
+.include "sprites/object/enemy/pantheon_bomber/animations.inc"
+.include "sprites/object/hanumachine_obj/animations.inc"
+.include "sprites/object/enemy/mothjiro/animations.inc"
+.include "sprites/object/sub_arcadia_platform/animations.inc"
+.include "sprites/object/enemy/pantheon_base/animations.inc"
+.include "sprites/object/enemy/carrybee_g/animations.inc"
+.include "sprites/object/rocket/animations.inc"
+.include "sprites/object/anatre_cube/animations.inc"
+.include "sprites/object/enemy/generator_cannon/animations.inc"
+.include "sprites/object/enemy/keaton/animations.inc"
+.include "sprites/object/resistance_base/elevator/default/animations.inc"
+.include "sprites/object/enemy/deathlock/animations.inc"
+.include "sprites/object/enemy/claveker/animations.inc"
+.include "sprites/object/lever_switch/red/animations.inc"
+.include "sprites/object/enemy/seimeran/animations.inc"
+.include "sprites/object/door_2d/gray/horizontal/animations.inc"
+.include "sprites/object/enemy/turtloid_s/animations.inc"
+.include "sprites/object/door_2d/gray/vertical/animations.inc"
+.include "sprites/object/teleportal/animations.inc"
+.include "sprites/object/area_x2_platform/animations.inc"
+.include "sprites/object/weil_labo_platform/animations.inc"
+.include "sprites/object/enemy/petatria/animations.inc"
+.include "sprites/object/disabled_disk/animations.inc"
+.include "sprites/object/128/animations.inc"
+.include "sprites/object/subtank2/animations.inc"
+.include "sprites/object/prologue/mob/animations.inc"
+.include "sprites/object/prologue/cutscene_mob/animations.inc"
+.include "sprites/object/prologue/cutscene_zero/animations.inc"
+.include "sprites/object/prologue/cutscene_ciel/animations.inc"
+.include "sprites/object/phantom/ninja_star/animations.inc"
+.include "sprites/object/phantom/135/animations.inc"
+.include "sprites/object/phantom/makibishi/animations.inc"
+.include "sprites/object/resistance_base/elevator/wood/animations.inc"
+.include "sprites/object/resistance_base/elevator/mmx/animations.inc"
+.include "sprites/object/energy_facility_btn/animations.inc"
+.include "sprites/object/resistance/mob/animations.inc"
+.include "sprites/object/enemy/shotloid/animations.inc"
+.include "sprites/object/143/animations.inc"
+.include "sprites/object/resistance_base/ciel_comp/0/animations.inc"
+.include "sprites/object/resistance_base/ciel_comp/1/animations.inc"
+.include "sprites/object/resistance_base/ciel_comp/2/animations.inc"
+.include "sprites/object/resistance_base/ciel_comp/3/animations.inc"
+.include "sprites/object/resistance_base/ciel_comp/4/animations.inc"
+.include "sprites/object/logo/megaman/animations.inc"
+.include "sprites/object/logo/z/animations.inc"
+.include "sprites/object/missile_platform/animations.inc"
+.include "sprites/object/mother_elf/152/animations.inc"
+.include "sprites/object/volcano/coffin/animations.inc"
+.include "sprites/object/giant_elevator_pier/animations.inc"
+.include "sprites/object/giant_elevator_platform/animations.inc"
+.include "sprites/object/156/animations.inc"
+.include "sprites/object/smoke_157/animations.inc"
+.include "sprites/object/minigame/zero/animations.inc"
+.include "sprites/object/minigame/copy_x/animations.inc"
+.include "sprites/object/minigame/phantom/icon/animations.inc"
+.include "sprites/object/minigame/harpuia/animations.inc"
+.include "sprites/object/resistance_base/painting/mmbn/animations.inc"
+.include "sprites/object/resistance_base/graffiti/zero1/animations.inc"
+.include "sprites/object/resistance_base/graffiti/ciel/animations.inc"
+.include "sprites/object/resistance_base/graffiti/zero2/animations.inc"
+.include "sprites/object/resistance_base/painting/ciel/animations.inc"
+.include "sprites/object/life_energy/default/animations.inc"
+.include "sprites/object/life_energy/x/animations.inc"
+.include "sprites/object/life_energy/tank/animations.inc"
+.include "sprites/object/ecrystal/default/animations.inc"
+.include "sprites/object/ecrystal/ball/animations.inc"
+.include "sprites/object/ecrystal/green/animations.inc"
+.include "sprites/object/exlife/default/animations.inc"
+.include "sprites/object/exlife/blue/animations.inc"
+.include "sprites/object/exlife/green/animations.inc"
+.include "sprites/object/result_disk/default/animations.inc"
+.include "sprites/object/result_disk/blue/animations.inc"
+.include "sprites/object/result_disk/red/animations.inc"
+.include "sprites/object/179/animations.inc"
+.include "sprites/object/ocean/childre_ship/animations.inc"
+.include "sprites/object/ocean/sea_level_button/animations.inc"
+.include "sprites/object/ocean/182/animations.inc"
+.include "sprites/object/ocean/childre_ship_sonic_wave/animations.inc"
+.include "sprites/object/x/animations.inc"
+.include "sprites/object/omega_zx_floating_rock/animations.inc"
+.include "sprites/object/186/animations.inc"
+.include "sprites/object/resistance/alouette/animations.inc"
+.include "sprites/object/resistance/kiss/animations.inc"
+.include "sprites/object/resistance/faucon/animations.inc"
+.include "sprites/object/resistance/hirondelle/animations.inc"
+.include "sprites/object/resistance/autruche/animations.inc"
+.include "sprites/object/resistance/rocinolle/animations.inc"
+.include "sprites/object/resistance/doigt/animations.inc"
+.include "sprites/object/resistance/cerveau/animations.inc"
+.include "sprites/object/resistance/hibou/animations.inc"
+.include "sprites/object/resistance/andrew/animations.inc"
+.include "sprites/object/resistance/menart/animations.inc"
+.include "sprites/object/resistance/perroquiet/animations.inc"
+.include "sprites/object/resistance/pic/animations.inc"
+.include "sprites/object/smoke/animations.inc"
+.include "sprites/object/resistance/operator/animations.inc"
+.include "sprites/object/resistance_base/202/animations.inc"
+.include "sprites/object/iceblock/animations.inc"
+.include "sprites/object/resistance_base/204/animations.inc"
+.include "sprites/object/mission_mugshot/first4/animations.inc"
+.include "sprites/object/mission_mugshot/middle4/animations.inc"
+.include "sprites/object/mission_mugshot/done/animations.inc"
+.include "sprites/object/mission_mugshot/later4/animations.inc"
+.include "sprites/object/number/animations.inc"
+.include "sprites/object/lever_switch/yellow/animations.inc"
+.include "sprites/object/menu/border/animations.inc"
+.include "sprites/object/enemy/pantheon_fist/animations.inc"
+.include "sprites/object/enemy/cattatank/animations.inc"
+.include "sprites/object/enemy/spearook/animations.inc"
+.include "sprites/object/215/animations.inc"
+.include "sprites/object/resistance_base/cat/216/animations.inc"
+.include "sprites/object/resistance_base/cat/217/animations.inc"
+.include "sprites/object/resistance_base/seagull/animations.inc"
+.include "sprites/object/enemy/shellcrawler/animations.inc"
+.include "sprites/object/enemy/cannon_hopper/animations.inc"
+.include "sprites/object/enemy/mettaur/animations.inc"
+.include "sprites/object/structural_steel/animations.inc"
+.include "sprites/object/light_switch/animations.inc"
+.include "sprites/object/rubble/animations.inc"
+.include "sprites/object/omega_white/body/animations.inc"
+.include "sprites/object/container/crashed/animations.inc"
+.include "sprites/object/subtank/animations.inc"
+.include "sprites/object/resistance_base/flying_fish/animations.inc"
+.include "sprites/object/resistance_base/plant/animations.inc"
+.include "sprites/object/ciel_minigame/232/animations.inc"
+.include "sprites/object/ciel_minigame/233/animations.inc"
+.include "sprites/object/ciel_minigame/234/animations.inc"
+.include "sprites/object/235/animations.inc"
+.include "sprites/object/spark/animations.inc"
+.include "sprites/object/rock_237/animations.inc"
+.include "sprites/object/238/animations.inc"
+.include "sprites/object/fish/angel_fish/animations.inc"
+.include "sprites/object/fish/sea_bream/animations.inc"
+.include "sprites/object/fish/crab/animations.inc"
+.include "sprites/object/fish/school/animations.inc"
+.include "sprites/object/243/animations.inc"
+.include "sprites/object/copy_x_minigame_slot/animations.inc"
+.include "sprites/object/boss_human/hellbat/animations.inc"
+.include "sprites/object/boss_human/childre/animations.inc"
+.include "sprites/object/boss_human/blazin/animations.inc"
+.include "sprites/object/boss_human/deathtanz/animations.inc"
+.include "sprites/object/boss_human/glacierle/animations.inc"
+.include "sprites/object/boss_human/cubit/animations.inc"
+.include "sprites/object/boss_human/tretista/animations.inc"
+.include "sprites/object/boss_human/volteel/animations.inc"
+.include "sprites/object/253/animations.inc"
+
+.balign 4

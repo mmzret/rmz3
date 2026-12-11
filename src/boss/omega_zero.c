@@ -1,69 +1,76 @@
 #include "boss.h"
-#include "collision.h"
+#include "entity_pool.h"
 #include "gfx.h"
 #include "global.h"
-#include "overworld.h"
+#include "graphics/object.h"
+#include "hitbox.h"
+#include "player.h"
 #include "projectile.h"
+#include "quake.h"
 #include "sound.h"
+#include "stagerun.h"
 #include "vfx.h"
+#include "vfx/after_image.h"
+#include "vfx/player.h"
+#include "vm.h"
 #include "weapon.h"
-#include "zero.h"
+#include "world_collision.h"
 
-struct BossOmegaZero {
-  OBJECT_HDR;
-  // props (48bytes, offset: 0xB4..)
-  s32 x;
-  s32 y;
-  void* vfx;
-  u8 oldMode_c0;
-  u8 unk_c1;
-  u16 unk_c2;
-  bool8 isRight;
-  u8 prevMode;
-  u8 unk_c6;
-  u8 unk_c7;
-  void* unk_c8;
-  void* unk_cc;
-  SoundID se;
-  u8 unk_d2;
-  u8 unk_d3;
-  u32 unk_d4;
-  u8 unk_d8[12];
-};
-static_assert(sizeof(struct BossOmegaZero) == sizeof(struct Boss));
+typedef struct BossOmegaZero {
+  HITBOX_ENTITY_HDR;          // 0x00
+  s32 centerX;                // 0xB4, 部屋の真ん中 (画面の境目) の x, ここから ±224px に押さえる
+  s32 floorY;                 // 0xB8, 立っている床の高さ
+  Entity* afterImages;        // 0xBC, 乱舞で飛び込むときの残像
+  Projectile* ryuenjinSaber;  // 0xC0, 龍炎刃で振り上げるセイバー
+  bool8 attackedFromRight;    // 0xC4, 最後に攻撃してきたものが右にいたか, OnHit で覚える
+  u8 prevMode;                // 0xC5, 前に選んだ技
+  u8 sameModeCount;           // 0xC6, 同じ技を続けて選んだ回数
+  u8 unk_c7[29];              // 0xC7, 使われていない
+} BossOmegaZero;
+static_assert(sizeof(BossOmegaZero) == sizeof(Boss));
 
-static const u8 sModes[48];
-static const u8 sInitModes[4];
-static const struct Collision sCollisions[6];
-static const Coords32 sExplosionCoords[2];
+typedef void (*BossOmegaZeroFunc)(BossOmegaZero*);
 
-void CreateOzChargeSaberRock(s32 x, u8 r1);
-void oz_080b3820(Coords32* c, bool8 isRight);
-void oz_080c3b44(struct Entity* p);
-void oz_080c3b9c(struct Entity* p);
-struct Projectile* CreateOmegaZeroSaber(struct Entity* e, u8 kind);
+static const u8 sModes[3][16];
+static const u8 sOmegaZeroInitModes[4];
+static const HitboxDef sOmegaZeroHitboxDefs[6];
+static const Coords32 sOmegaZeroExplosionCoords[2];
+
+void CreateOzChargeSaberRock(s32, u8);
+void CreateOmegaZeroChargeRays(BossOmegaZero* p);
+void CreateOmegaZeroChargeParticles(BossOmegaZero* p);
+Projectile* CreateOmegaZeroSaber(Entity* e, u8 kind);
+void CreateOmegaZeroCopy(Entity* e);
+void CreateOmegaZeroMessenkouSparkle(Entity* e);
+void CreateOmegaZeroMessenkouRing(Entity* e);
+void CreateMessenkou(Entity* e);
+void CreateDoubleChargeWave1(Entity* q);
+void CreateDoubleChargeWave2(Entity* q);
+void CreateDoubleChargeWave3(Entity* q);
+void CreateOmegaZeroRekkohaRing(Entity* e);
+void CreateRekkoha(Entity* e, u8 n);
+void CreateOzArcBlade(Entity* e, u8 n);
 
 static const BossFunc gOmegaZeroMainRoutine1[24];
 static const BossFunc gOmegaZeroMainRoutine2[24];
 
-static void OmegaZero_Init(struct BossOmegaZero* p);
-static void OmegaZero_Update(struct Boss* p);
-static void OmegaZero_Die(struct Boss* p);
+static void OmegaZero_Init(BossOmegaZero* p);
+static void OmegaZero_Update(BossOmegaZero* p);
+static void OmegaZero_Die(BossOmegaZero* p);
 
-// clang-format off
 const BossRoutine gOmegaZeroRoutine = {
-    [ENTITY_INIT] =      (void*)OmegaZero_Init,
-    [ENTITY_UPDATE] =    (void*)OmegaZero_Update,
-    [ENTITY_DIE] =       (void*)OmegaZero_Die,
+    [ENTITY_INIT] = (void*)OmegaZero_Init,
+    [ENTITY_UPDATE] = (void*)OmegaZero_Update,
+    [ENTITY_DIE] = (void*)OmegaZero_Die,
     [ENTITY_DISAPPEAR] = (void*)DeleteBoss,
-    [ENTITY_EXIT] =      (void*)DeleteEntity,
+    [ENTITY_EXIT] = (void*)DeleteEntity,
 };
-// clang-format on
 
-// 0x0805d5d0
-NON_MATCH static void calcNextOmegaZeroAction(struct BossOmegaZero* p) {
-#if MODERN
-  s32 d = abs((p->s).coord.x - (pZero2->s).coord.x);
+// Zero との距離に応じた表から次の技を選ぶ, 同じ技は 2 回まで, 乱舞は HP が 32 以下のときだけ
+static void OmegaZero_CalcNextAction(BossOmegaZero* p) {
+  s32 d;
+  u32 n;
+  d = abs(p->pos.x - pZero2->pos.x);
   if (d < PIXEL(80)) {
     d = 0;  // 近距離ルーチン
   } else if (d < PIXEL(120)) {
@@ -71,256 +78,216 @@ NON_MATCH static void calcNextOmegaZeroAction(struct BossOmegaZero* p) {
   } else {
     d = 2;  // 遠距離ルーチン
   }
-  d <<= 4;
 
-  while (TRUE) {
-    u32 rng = RANDOM(RNG_0202f388) & 0xF;
+  do {
+    n = RANDOM(gRng) & 0xF;
+  } while (((p->prevMode == sModes[d][n]) && (p->sameModeCount != 0)) || (((p->body).hp > 32) && (sModes[d][n] == 20)));
 
-    if (p->prevMode == sModes[d + rng]) {
-      if (p->unk_c6 != 0) continue;
-    }
-
-    if ((p->body).hp < 33 || (sModes[d + rng] != 20)) {
-      if (p->prevMode == sModes[d + rng]) {
-        p->unk_c6++;
-      } else {
-        p->prevMode = sModes[d + rng];
-        p->unk_c6 = 0;
-      }
-      (p->s).mode[1] = p->prevMode;
-      (p->s).mode[2] = 0;
-      return;
-    }
+  if (p->prevMode == sModes[d][n]) {
+    p->sameModeCount++;
+  } else {
+    p->prevMode = sModes[d][n];
+    p->sameModeCount = 0;
   }
-#else
-  INCCODE("asm/wip/calcNextOmegaZeroAction.inc");
-#endif
+  p->mode[1] = sModes[d][n], p->mode[2] = 0;
 }
 
-static void oz_0805d6a8(struct BossOmegaZero* p) {
-  {
-    s32 x = p->x - PIXEL(224);
-    if ((p->s).coord.x < x) {
-      (p->s).coord.x = x;
-    }
-  }
+static void OmegaZero_ClampX(BossOmegaZero* p) {
+  if (p->pos.x < p->centerX - PIXEL(224)) p->pos.x = p->centerX - PIXEL(224);
+  if (p->pos.x > p->centerX + PIXEL(224)) p->pos.x = p->centerX + PIXEL(224);
+}
 
-  {
-    s32 x = p->x + PIXEL(224);
-    if ((p->s).coord.x > x) {
-      (p->s).coord.x = x;
-    }
+// 0x0805D6D8
+static void OmegaZero_OnHit(HitboxBody* body, Coords32* c1, Coords32* c2) {
+  Entity* q = (Entity*)body->opponent->owner;
+  BossOmegaZero* p = (BossOmegaZero*)body->owner;
+
+  if (body->hitStatus & BODY_STATUS_WHITE) {
+    p->attackedFromRight = p->pos.x < q->pos.x;
   }
 }
 
-// 0x0805d6d8
-static void onCollision(struct Body* body, Coords32* c1, Coords32* c2) {
-  struct Entity* other = (struct Entity*)body->enemy->parent;
-  struct BossOmegaZero* self = (struct BossOmegaZero*)body->parent;
-
-  if (body->hitboxFlags & BODY_STATUS_WHITE) {
-    self->isRight = (self->s).coord.x < (other->coord).x;
-  }
-}
-
-static bool8 tryKillOmegaZero(struct BossOmegaZero* p) {
-  u32* status = &(p->body).status;
-
-  if (((*status & BODY_STATUS_DEAD) || ((p->body).hp == 0)) && !(gStageRun.missionStatus & MISSION_PLAYER_DEAD)) {
-    struct Entity* shadow = (struct Entity*)p->vfx;
-    if (shadow != NULL) {
-      shadow->work[1] = 1;
-      p->vfx = NULL;
+static bool8 OmegaZero_CheckDeath(BossOmegaZero* p) {
+  if ((((p->body).status & BODY_STATUS_DEAD) || ((p->body).hp == 0)) && !(gStageRun.missionStatus & MISSION_PLAYER_DEAD)) {
+    if (p->afterImages != NULL) {
+      p->afterImages->work[1] = 1;
+      p->afterImages = NULL;
     }
 
     SET_BOSS_ROUTINE(p, ENTITY_DIE);
-    if (*status & BODY_STATUS_SLASHED) {
-      (p->s).mode[1] = 1;
+    if ((p->body).status & BODY_STATUS_SLASHED) {
+      p->mode[1] = 1;
     } else {
-      (p->s).mode[1] = 0;
+      p->mode[1] = 0;
     }
-    OmegaZero_Die((void*)p);
+    OmegaZero_Die(p);
     return TRUE;
   }
 
   return FALSE;
 }
 
-NON_MATCH static void OmegaZero_Init(struct BossOmegaZero* p) {
-#if MODERN
-  struct Body* body;
-  void* fn;
-
+// 残差は palID の 4 を早めに r4 に置く位置と, prevMode |= 0xFF を ldrb/orr/strb のまま残す点
+// 試済: deathtanz と同じ u32 mask = 0xFF と SetBits8 なら prevMode は合う, u32 mode = ENTITY_UPDATE を SET_BOSS_ROUTINE に渡すと 4 の位置は合うが 1 の movs が先頭に出る
+NON_MATCH static void OmegaZero_Init(BossOmegaZero* p) {
+#ifdef NONMATCHING_C
   SET_BOSS_ROUTINE(p, ENTITY_UPDATE);
-  (p->s).mode[1] = sInitModes[(p->s).work[0]];
-  (p->s).flags |= FLIPABLE;
-  (p->s).flags |= DISPLAY;
-  InitNonAffineMotion(&p->s);
-  ResetDynamicMotion(&p->s);
-  ResetBossBody((void*)p, sCollisions, 96);
-  SET_BOSS_COLLISION_HANDLER(p, onCollision);
-  (p->s).palID = 4, (p->s).tileNum = 512;
-  if ((p->s).work[0] == 0) {
-    LOAD_STATIC_GRAPHIC(SM128_UNK);
-    LOAD_STATIC_GRAPHIC(SM237_ROCK);
-    p->x = (p->s).coord.x >> 8;
-    p->x = ((p->x / 240) * PIXEL(240));
-    p->y = FUN_08009f6c((p->s).coord.x, (p->s).coord.y);
-    p->vfx = NULL;
+  p->mode[1] = sOmegaZeroInitModes[p->work[0]];
+  p->flags |= FLIPABLE;
+  p->flags |= DISPLAY;
+  EnableSpriteAnimation_Normal(p);
+  SetSpriteTableChara(p);
+  ResetBossBody((void*)p, sOmegaZeroHitboxDefs, 96);
+  HitboxBody_SetOnHit(OmegaZero_OnHit, &p->body);
+  p->palID = 4, p->tileNum = 512;
+  if (p->work[0] == 0) {
+    LOAD_OBJECT_GRAPHIC(OM128_UNK);
+    LOAD_OBJECT_GRAPHIC(OM237_ROCK);
+    // FAKEMATCH(staged-store)
+    p->centerX = p->pos.x >> 8;
+    p->centerX = ((p->centerX / 240) * PIXEL(240));
+    p->floorY = Collision_FindFloorY(p->pos.x, p->pos.y);
+    p->afterImages = NULL;
     p->prevMode |= 0xFF;
-    p->unk_c6 = 0;
-    (p->s).coord.y = p->y;
-    LoadZeroPalette(NULL, 8);
+    p->sameModeCount = 0;
+    p->pos.y = p->floorY;
+    Player_LoadZeroPalette(NULL, 8);
     SetWeaponElement(2, 4);
   }
-  OmegaZero_Update((void*)p);
+  OmegaZero_Update(p);
 #else
-  INCCODE("asm/wip/OmegaZero_Init.inc");
+  INCFUNC("asm/func/OmegaZero_Init.inc");
 #endif
 }
 
-// --------------------------------------------
+static void nop_0805d950(BossOmegaZero* _);
+static void OmegaZero_TryMakeFlinch(BossOmegaZero* p);
+static void OmegaZero_Neutral(BossOmegaZero* p);
+static void OmegaZero_Intro(BossOmegaZero* p);
+static void OmegaZero_Dash(BossOmegaZero* p);
+static void OmegaZero_DoubleJump1(BossOmegaZero* p);
+static void OmegaZero_DoubleJump2(BossOmegaZero* p);
+static void OmegaZero_TripleSlash1(BossOmegaZero* p);
+static void OmegaZero_TripleSlash2(BossOmegaZero* p);
+static void OmegaZero_TripleSlash3(BossOmegaZero* p);
+static void OmegaZero_DoubleChargeWave1(BossOmegaZero* p);
+static void OmegaZero_DoubleChargeWave2(BossOmegaZero* p);
+static void OmegaZero_DoubleChargeWave3(BossOmegaZero* p);
+static void OmegaZero_Ryuenjin1(BossOmegaZero* p);
+static void OmegaZero_Ryuenjin2(BossOmegaZero* p);
+static void OmegaZero_Ryuenjin3(BossOmegaZero* p);
+static void OmegaZero_Messenkou(BossOmegaZero* p);
+static void OmegaZero_Rekkoha(BossOmegaZero* p);
+static void OmegaZero_ChargeSaber(BossOmegaZero* p);
+static void OmegaZero_ArcBlade1(BossOmegaZero* p);
+static void OmegaZero_ArcBlade2(BossOmegaZero* p);
+static void OmegaZero_Flinch(BossOmegaZero* p);
+static void OmegaZero_Ranbu1(BossOmegaZero* p);
+static void OmegaZero_Ranbu2(BossOmegaZero* p);
+static void OmegaZero_Ranbu3(BossOmegaZero* p);
+static void OmegaZero_Ranbu4(BossOmegaZero* p);
 
-static void nop_0805d950(struct Boss* _);
-static void tryMakeFlinch(struct Boss* p);
-static void ozNeutral(struct Boss* p);
-static void ozMode1(struct Boss* p);
-static void ozDash(struct Boss* p);
-static void ozDoubleJump1(struct Boss* p);
-static void ozDoubleJump2(struct BossOmegaZero* p);
-static void ozTripleSlash1(struct Boss* p);
-static void ozTripleSlash2(struct Boss* p);
-static void ozTripleSlash3(struct Boss* p);
-static void double_charge_wave_1(struct Boss* p);
-static void double_charge_wave_2(struct Boss* p);
-static void double_charge_wave_3(struct Boss* p);
-static void ozRyuenjin1(struct Boss* p);
-static void ozRyuenjin2(struct Boss* p);
-static void ozRyuenjin3(struct BossOmegaZero* p);
-static void messenkou(struct Boss* p);
-static void rekkoha(struct Boss* p);
-static void charge_saber(struct Boss* p);
-static void arc_blade_1(struct Boss* p);
-static void arc_blade_2(struct Boss* p);
-static void flinched(struct Boss* p);
-static void ozRanbu1(struct Boss* p);
-static void ozRanbu2(struct Boss* p);
-static void ozRanbu3(struct Boss* p);
-static void ozRanbu4(struct Boss* p);
-
-static void OmegaZero_Update(struct Boss* p) {
+static void OmegaZero_Update(BossOmegaZero* p) {
   // clang-format off
-  static const BossFunc sUpdates1[24] = {
-      tryMakeFlinch,
+  static const BossOmegaZeroFunc sOmegaZeroUpdates1[24] = {
+      OmegaZero_TryMakeFlinch,
       nop_0805d950,
       nop_0805d950,
       nop_0805d950,
-      tryMakeFlinch,
-      nop_0805d950,
-      nop_0805d950,
-      nop_0805d950,
-      nop_0805d950,
-      nop_0805d950,
-      nop_0805d950,
-      nop_0805d950,
-      nop_0805d950,
-      tryMakeFlinch,
+      OmegaZero_TryMakeFlinch,
       nop_0805d950,
       nop_0805d950,
       nop_0805d950,
       nop_0805d950,
       nop_0805d950,
       nop_0805d950,
-      tryMakeFlinch,
+      nop_0805d950,
+      nop_0805d950,
+      OmegaZero_TryMakeFlinch,
+      nop_0805d950,
+      nop_0805d950,
+      nop_0805d950,
+      nop_0805d950,
+      nop_0805d950,
+      nop_0805d950,
+      OmegaZero_TryMakeFlinch,
       nop_0805d950,
       nop_0805d950,
       nop_0805d950,
   };
-  static const BossFunc sUpdates2[24] = {
-      [0]  = (void*)ozNeutral,
-      [1]  = (void*)ozMode1,
-      [2]  = (void*)ozDash,
-      [3]  = (void*)ozDoubleJump1,
-      [4]  = (void*)ozDoubleJump2,
-      [5]  = (void*)ozTripleSlash1,
-      [6]  = (void*)ozTripleSlash2,
-      [7]  = (void*)ozTripleSlash3,
-      [8]  = (void*)double_charge_wave_1,
-      [9]  = (void*)double_charge_wave_2,
-      [10] = (void*)double_charge_wave_3,
-      [11] = (void*)ozRyuenjin1,
-      [12] = (void*)ozRyuenjin2,
-      [13] = (void*)ozRyuenjin3,
-      [14] = (void*)messenkou,
-      [15] = (void*)rekkoha,
-      [16] = (void*)charge_saber,
-      [17] = (void*)arc_blade_1,
-      [18] = (void*)arc_blade_2,
-      [19] = (void*)flinched,
-      [20] = (void*)ozRanbu1,
-      [21] = (void*)ozRanbu2,
-      [22] = (void*)ozRanbu3,
-      [23] = (void*)ozRanbu4,
+  static const BossOmegaZeroFunc sOmegaZeroUpdates2[24] = {
+      [0]  = OmegaZero_Neutral,
+      [1]  = OmegaZero_Intro,
+      [2]  = OmegaZero_Dash,
+      [3]  = OmegaZero_DoubleJump1,
+      [4]  = OmegaZero_DoubleJump2,
+      [5]  = OmegaZero_TripleSlash1,
+      [6]  = OmegaZero_TripleSlash2,
+      [7]  = OmegaZero_TripleSlash3,
+      [8]  = OmegaZero_DoubleChargeWave1,
+      [9]  = OmegaZero_DoubleChargeWave2,
+      [10] = OmegaZero_DoubleChargeWave3,
+      [11] = OmegaZero_Ryuenjin1,
+      [12] = OmegaZero_Ryuenjin2,
+      [13] = OmegaZero_Ryuenjin3,
+      [14] = OmegaZero_Messenkou,
+      [15] = OmegaZero_Rekkoha,
+      [16] = OmegaZero_ChargeSaber,
+      [17] = OmegaZero_ArcBlade1,
+      [18] = OmegaZero_ArcBlade2,
+      [19] = OmegaZero_Flinch,
+      [20] = OmegaZero_Ranbu1,
+      [21] = OmegaZero_Ranbu2,
+      [22] = OmegaZero_Ranbu3,
+      [23] = OmegaZero_Ranbu4,
   };
   // clang-format on
-  bool8 isDead = tryKillOmegaZero((void*)p);
-  if (!isDead) {
-    (sUpdates1[(p->s).mode[1]])(p);
-    (sUpdates2[(p->s).mode[1]])(p);
+  if (!OmegaZero_CheckDeath(p)) {
+    (sOmegaZeroUpdates1[p->mode[1]])(p);
+    (sOmegaZeroUpdates2[p->mode[1]])(p);
   }
 }
 
-static void ozDeath0(struct Boss* p);
-static void ozDeath1(struct Boss* p);
+static void OmegaZero_Death0(BossOmegaZero* p);
+static void OmegaZero_Death1(BossOmegaZero* p);
 
-static void OmegaZero_Die(struct Boss* p) {
-  static const BossFunc sDeads[2] = {
-      ozDeath0,
-      ozDeath1,
+static void OmegaZero_Die(BossOmegaZero* p) {
+  static const BossOmegaZeroFunc sOmegaZeroDeads[2] = {
+      OmegaZero_Death0,
+      OmegaZero_Death1,
   };
-  (sDeads[(p->s).mode[1]])(p);
-  return;
+  (sOmegaZeroDeads[p->mode[1]])(p);
 }
 
-static void nop_0805d950(struct Boss* _) {
-  // nop
-  return;
-}
+static void nop_0805d950(BossOmegaZero* _) {}
 
-// 0x0805d954
-static void tryMakeFlinch(struct Boss* p) {
+// 0x0805D954
+static void OmegaZero_TryMakeFlinch(BossOmegaZero* p) {
   if ((p->body).status & BODY_STATUS_WHITE) {
-    (p->s).mode[1] = 19;
-    (p->s).mode[2] = 0;
+    p->mode[1] = 19, p->mode[2] = 0;
   }
 }
 
 // 01 00 -- --
-static void ozNeutral(struct Boss* p) {
-  switch ((p->s).mode[2]) {
+static void OmegaZero_Neutral(BossOmegaZero* p) {
+  switch (p->mode[2]) {
     case 0: {
-      if ((u32)((pZero2->s).coord.x - (p->s).coord.x) + PIXEL(208) > PIXEL(416)) {
-        (p->s).work[2] = 8;
+      s32 dx = pZero2->pos.x - p->pos.x;
+      if (!((dx >= -PIXEL(208)) && (dx <= PIXEL(208)))) {
+        p->work[2] = 8;
       } else {
-        (p->s).work[2] = 24;
+        p->work[2] = 24;
       }
-      SetSpriteAnimation(p, MOTION(DM000_ZERO_NEUTRAL, 0));
-      (p->s).mode[2]++;
+      SetSpriteAnimation(p, MOTION(CM000_ZERO_NEUTRAL, 0));
+      p->mode[2]++;
       FALLTHROUGH;
     }
     case 1: {
-      bool8 xflip;
-      SetDDP(&p->body, &sCollisions[1]);
-      (p->s).spr.xflip = (p->s).coord.x < (pZero2->s).coord.x;
-      xflip = (p->s).spr.oam.xflip = (p->s).coord.x < (pZero2->s).coord.x;
-      if (xflip) {
-        (p->s).flags |= X_FLIP;
-      } else {
-        (p->s).flags &= ~X_FLIP;
-      }
-      (p->s).work[2]--;
-      if (!((pZero2->body).status & BODY_STATUS_DEAD) && ((pZero2->body).hp != 0) && ((p->s).work[2] == 0)) {
-        calcNextOmegaZeroAction((void*)p);
+      Hitbox_SetDefs(&p->body, &sOmegaZeroHitboxDefs[1]);
+      SET_FACING_2(p, p->pos.x < pZero2->pos.x);
+      p->work[2]--;
+      if (!((pZero2->body).status & BODY_STATUS_DEAD) && ((pZero2->body).hp != 0) && (p->work[2] == 0)) {
+        OmegaZero_CalcNextAction(p);
       }
       UpdateSpriteAnimation(p);
       break;
@@ -328,1007 +295,459 @@ static void ozNeutral(struct Boss* p) {
   }
 }
 
-// 01 01 xx --
-NAKED static void ozMode1(struct Boss* p) {
-  asm(".syntax unified\n\
-	push {r4, lr}\n\
-	adds r4, r0, #0\n\
-	ldrb r0, [r4, #0xe]\n\
-	cmp r0, #7\n\
-	bhi _0805DB2A\n\
-	lsls r0, r0, #2\n\
-	ldr r1, _0805DA68 @ =_0805DA6C\n\
-	adds r0, r0, r1\n\
-	ldr r0, [r0]\n\
-	mov pc, r0\n\
-	.align 2, 0\n\
-_0805DA68: .4byte _0805DA6C\n\
-_0805DA6C: @ jump table\n\
-	.4byte _0805DA8C @ case 0\n\
-	.4byte _0805DAA2 @ case 1\n\
-	.4byte _0805DAC0 @ case 2\n\
-	.4byte _0805DAE4 @ case 3\n\
-	.4byte _0805DAD0 @ case 4\n\
-	.4byte _0805DAE4 @ case 5\n\
-	.4byte _0805DB00 @ case 6\n\
-	.4byte _0805DB0E @ case 7\n\
-_0805DA8C:\n\
-	adds r1, r4, #0\n\
-	adds r1, #0x25\n\
-	movs r0, #0x18\n\
-	strb r0, [r1]\n\
-	ldr r1, _0805DABC @ =0x00003F02\n\
-	adds r0, r4, #0\n\
-	bl SetMotion\n\
-	ldrb r0, [r4, #0xe]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #0xe]\n\
-_0805DAA2:\n\
-	ldr r0, [r4, #0x18]\n\
-	ldrb r1, [r0, #9]\n\
-	movs r0, #1\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	beq _0805DAB4\n\
-	ldrb r0, [r4, #0xe]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #0xe]\n\
-_0805DAB4:\n\
-	adds r0, r4, #0\n\
-	bl UpdateEntityAnim\n\
-	b _0805DB2A\n\
-	.align 2, 0\n\
-_0805DABC: .4byte 0x00003F02\n\
-_0805DAC0:\n\
-	movs r0, #0xf3\n\
-	bl PlaySound\n\
-	ldr r1, _0805DACC @ =0x00003F03\n\
-	b _0805DAD8\n\
-	.align 2, 0\n\
-_0805DACC: .4byte 0x00003F03\n\
-_0805DAD0:\n\
-	adds r0, r4, #0\n\
-	bl oz_080c39a0\n\
-	ldr r1, _0805DAFC @ =0x00003F04\n\
-_0805DAD8:\n\
-	adds r0, r4, #0\n\
-	bl SetMotion\n\
-	ldrb r0, [r4, #0xe]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #0xe]\n\
-_0805DAE4:\n\
-	adds r0, r4, #0\n\
-	bl UpdateEntityAnim\n\
-	adds r0, r4, #0\n\
-	adds r0, #0x73\n\
-	ldrb r0, [r0]\n\
-	cmp r0, #3\n\
-	bne _0805DB2A\n\
-	ldrb r0, [r4, #0xe]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #0xe]\n\
-	b _0805DB2A\n\
-	.align 2, 0\n\
-_0805DAFC: .4byte 0x00003F04\n\
-_0805DB00:\n\
-	adds r0, r4, #0\n\
-	movs r1, #0\n\
-	bl SetMotion\n\
-	ldrb r0, [r4, #0xe]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #0xe]\n\
-_0805DB0E:\n\
-	ldr r0, _0805DB30 @ =gStageRun\n\
-	ldrb r0, [r0, #0x12]\n\
-	movs r2, #1\n\
-	adds r1, r2, #0\n\
-	ands r1, r0\n\
-	cmp r1, #0\n\
-	bne _0805DB24\n\
-	strb r1, [r4, #0xd]\n\
-	strb r2, [r4, #0xe]\n\
-	movs r0, #0x1e\n\
-	strb r0, [r4, #0x12]\n\
-_0805DB24:\n\
-	adds r0, r4, #0\n\
-	bl UpdateEntityAnim\n\
-_0805DB2A:\n\
-	pop {r4}\n\
-	pop {r0}\n\
-	bx r0\n\
-	.align 2, 0\n\
-_0805DB30: .4byte gStageRun\n\
- .syntax divided\n");
+// 01 01 xx --, スクリプトの合図で「我はメシアなり」と名乗り, 会話が終わったら戦闘を始める
+static void OmegaZero_Intro(BossOmegaZero* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      p->renderPrio = 24;
+      SetSpriteAnimation(p, MOTION(CM063_OMEGA_ZERO, 2));
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      if ((p->actor)->signals & BOSS_SIGNAL_INTRO) p->mode[2]++;
+      UpdateSpriteAnimation(p);
+      break;
+    }
+    case 2: {
+      PlaySound(SE_OMEGAZERO_MESHIA);
+      SetSpriteAnimation(p, MOTION(CM063_OMEGA_ZERO, 3));
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 3: {
+      UpdateSpriteAnimation(p);
+      if (IsSpriteAnimEnd(p)) p->mode[2]++;
+      break;
+    }
+    case 4: {
+      CreateOmegaZeroCopy((Entity*)p);
+      SetSpriteAnimation(p, MOTION(CM063_OMEGA_ZERO, 4));
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 5: {
+      UpdateSpriteAnimation(p);
+      if (IsSpriteAnimEnd(p)) p->mode[2]++;
+      break;
+    }
+    case 6: {
+      SetSpriteAnimation(p, MOTION(CM000_ZERO_NEUTRAL, 0));
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 7: {
+      if (!(gStageRun.vm.active & VM_ACTIVE)) {
+        p->mode[1] = 0, p->mode[2] = 1;
+        p->work[2] = 30;
+      }
+      UpdateSpriteAnimation(p);
+      break;
+    }
+  }
 }
 
-// 01 02 xx --
-NAKED static void ozDash(struct Boss* p) {
-  asm(".syntax unified\n\
-	push {r4, lr}\n\
-	adds r4, r0, #0\n\
-	ldrb r0, [r4, #0xe]\n\
-	cmp r0, #1\n\
-	beq _0805DBAE\n\
-	cmp r0, #1\n\
-	bgt _0805DB48\n\
-	cmp r0, #0\n\
-	beq _0805DB52\n\
-	b _0805DC40\n\
-_0805DB48:\n\
-	cmp r0, #2\n\
-	beq _0805DC00\n\
-	cmp r0, #3\n\
-	beq _0805DC2A\n\
-	b _0805DC40\n\
-_0805DB52:\n\
-	adds r0, r4, #0\n\
-	adds r0, #0x74\n\
-	ldr r1, _0805DBF8 @ =sCollisions+72\n\
-	bl SetDDP\n\
-	movs r0, #0xe9\n\
-	bl PlaySound\n\
-	ldr r0, _0805DBFC @ =0xFFFFFC80\n\
-	str r0, [r4, #0x5c]\n\
-	adds r2, r0, #0\n\
-	ldrb r1, [r4, #0xa]\n\
-	movs r0, #0x10\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	beq _0805DB76\n\
-	movs r2, #0xe0\n\
-	lsls r2, r2, #2\n\
-_0805DB76:\n\
-	str r2, [r4, #0x5c]\n\
-	movs r1, #0xc0\n\
-	lsls r1, r1, #2\n\
-	adds r0, r4, #0\n\
-	bl SetMotion\n\
-	adds r0, r4, #0\n\
-	adds r0, #0x54\n\
-	ldrb r2, [r4, #0xa]\n\
-	lsrs r2, r2, #4\n\
-	movs r1, #1\n\
-	ands r2, r1\n\
-	movs r1, #0\n\
-	bl CreateParticle\n\
-	adds r0, r4, #0\n\
-	bl CreateAfterImages\n\
-	adds r1, r4, #0\n\
-	adds r1, #0xbc\n\
-	str r0, [r1]\n\
-	movs r0, #0x1c\n\
-	strb r0, [r4, #0x12]\n\
-	movs r0, #3\n\
-	strb r0, [r4, #0x13]\n\
-	ldrb r0, [r4, #0xe]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #0xe]\n\
-_0805DBAE:\n\
-	ldrb r0, [r4, #0x13]\n\
-	subs r0, #1\n\
-	strb r0, [r4, #0x13]\n\
-	lsls r0, r0, #0x18\n\
-	cmp r0, #0\n\
-	bne _0805DBCE\n\
-	movs r0, #3\n\
-	strb r0, [r4, #0x13]\n\
-	adds r0, r4, #0\n\
-	adds r0, #0x54\n\
-	ldrb r2, [r4, #0xa]\n\
-	lsrs r2, r2, #4\n\
-	movs r1, #1\n\
-	ands r2, r1\n\
-	bl CreateParticle\n\
-_0805DBCE:\n\
-	ldr r0, [r4, #0x54]\n\
-	ldr r1, [r4, #0x5c]\n\
-	adds r0, r0, r1\n\
-	str r0, [r4, #0x54]\n\
-	adds r0, r4, #0\n\
-	bl oz_0805d6a8\n\
-	ldrb r0, [r4, #0x12]\n\
-	subs r0, #1\n\
-	strb r0, [r4, #0x12]\n\
-	lsls r0, r0, #0x18\n\
-	cmp r0, #0\n\
-	bne _0805DBEE\n\
-	ldrb r0, [r4, #0xe]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #0xe]\n\
-_0805DBEE:\n\
-	adds r0, r4, #0\n\
-	bl UpdateEntityAnim\n\
-	b _0805DC40\n\
-	.align 2, 0\n\
-_0805DBF8: .4byte sCollisions+72\n\
-_0805DBFC: .4byte 0xFFFFFC80\n\
-_0805DC00:\n\
-	adds r0, r4, #0\n\
-	adds r0, #0x74\n\
-	ldr r1, _0805DC48 @ =sCollisions+24\n\
-	bl SetDDP\n\
-	adds r3, r4, #0\n\
-	adds r3, #0xbc\n\
-	ldr r2, [r3]\n\
-	cmp r2, #0\n\
-	beq _0805DC1C\n\
-	movs r1, #0\n\
-	movs r0, #1\n\
-	strb r0, [r2, #0x11]\n\
-	str r1, [r3]\n\
-_0805DC1C:\n\
-	ldr r1, _0805DC4C @ =0x00000301\n\
-	adds r0, r4, #0\n\
-	bl SetMotion\n\
-	ldrb r0, [r4, #0xe]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #0xe]\n\
-_0805DC2A:\n\
-	adds r0, r4, #0\n\
-	bl UpdateEntityAnim\n\
-	adds r0, r4, #0\n\
-	adds r0, #0x73\n\
-	ldrb r0, [r0]\n\
-	cmp r0, #3\n\
-	bne _0805DC40\n\
-	movs r0, #0\n\
-	strb r0, [r4, #0xd]\n\
-	strb r0, [r4, #0xe]\n\
-_0805DC40:\n\
-	pop {r4}\n\
-	pop {r0}\n\
-	bx r0\n\
-	.align 2, 0\n\
-_0805DC48: .4byte sCollisions+24\n\
-_0805DC4C: .4byte 0x00000301\n\
- .syntax divided\n");
+// 01 02 xx --, 砂煙と残像を出しながら前へダッシュする
+static void OmegaZero_Dash(BossOmegaZero* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      Hitbox_SetDefs(&p->body, &sOmegaZeroHitboxDefs[3]);
+      PlaySound(SE_OMEGAZERO_VOICE_e9);
+      // FAKEMATCH(plus-minus-n)
+      VELOCITY(p)->x = -PIXEL(3.5);
+      VELOCITY(p)->x += (p->flags & X_FLIP) ? PIXEL(3.5) * 2 : 0;
+      SetSpriteAnimation(p, MOTION(CM003_ZERO_DASH, 0));
+      CreatePlayerVFX(&p->pos, PLAYER_VFX_DASH_START, (p->flags & X_FLIP) != 0);
+      p->afterImages = CreateAfterImages((Entity*)p);
+      p->work[2] = 28;
+      p->work[3] = 3;
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      p->work[3]--;
+      if (p->work[3] == 0) {
+        p->work[3] = 3;
+        CreatePlayerVFX(&p->pos, PLAYER_VFX_DASH_DUST, (p->flags & X_FLIP) != 0);
+      }
+      p->pos.x += VELOCITY(p)->x;
+      OmegaZero_ClampX(p);
+      p->work[2]--;
+      if (p->work[2] == 0) p->mode[2]++;
+      UpdateSpriteAnimation(p);
+      break;
+    }
+    case 2: {
+      Hitbox_SetDefs(&p->body, &sOmegaZeroHitboxDefs[1]);
+      if (p->afterImages != NULL) {
+        p->afterImages->work[1] = 1;
+        p->afterImages = NULL;
+      }
+      SetSpriteAnimation(p, MOTION(CM003_ZERO_DASH, 1));
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 3: {
+      UpdateSpriteAnimation(p);
+      if (IsSpriteAnimEnd(p)) p->mode[1] = 0, p->mode[2] = 0;
+      break;
+    }
+  }
 }
 
-// 01 03 xx --
-NAKED static void ozDoubleJump1(struct Boss* p) {
-  asm(".syntax unified\n\
-	push {r4, lr}\n\
-	adds r4, r0, #0\n\
-	ldrb r0, [r4, #0xe]\n\
-	cmp r0, #1\n\
-	beq _0805DC98\n\
-	cmp r0, #1\n\
-	bgt _0805DC64\n\
-	cmp r0, #0\n\
-	beq _0805DC6E\n\
-	b _0805DD12\n\
-_0805DC64:\n\
-	cmp r0, #2\n\
-	beq _0805DCD0\n\
-	cmp r0, #3\n\
-	beq _0805DCE4\n\
-	b _0805DD12\n\
-_0805DC6E:\n\
-	ldr r0, _0805DCC8 @ =0xFFFFFE00\n\
-	str r0, [r4, #0x5c]\n\
-	adds r2, r0, #0\n\
-	ldrb r1, [r4, #0xa]\n\
-	movs r0, #0x10\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	beq _0805DC82\n\
-	movs r2, #0x80\n\
-	lsls r2, r2, #2\n\
-_0805DC82:\n\
-	str r2, [r4, #0x5c]\n\
-	movs r1, #0x80\n\
-	lsls r1, r1, #3\n\
-	adds r0, r4, #0\n\
-	bl SetMotion\n\
-	ldr r0, _0805DCCC @ =0xFFFFFB00\n\
-	str r0, [r4, #0x60]\n\
-	ldrb r0, [r4, #0xe]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #0xe]\n\
-_0805DC98:\n\
-	ldr r0, [r4, #0x54]\n\
-	ldr r1, [r4, #0x5c]\n\
-	adds r0, r0, r1\n\
-	str r0, [r4, #0x54]\n\
-	adds r0, r4, #0\n\
-	bl oz_0805d6a8\n\
-	ldr r0, [r4, #0x60]\n\
-	adds r0, #0x40\n\
-	str r0, [r4, #0x60]\n\
-	cmp r0, #0\n\
-	ble _0805DCB6\n\
-	ldrb r0, [r4, #0xe]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #0xe]\n\
-_0805DCB6:\n\
-	ldr r0, [r4, #0x58]\n\
-	ldr r1, [r4, #0x60]\n\
-	adds r0, r0, r1\n\
-	str r0, [r4, #0x58]\n\
-	adds r0, r4, #0\n\
-	bl UpdateEntityAnim\n\
-	b _0805DD12\n\
-	.align 2, 0\n\
-_0805DCC8: .4byte 0xFFFFFE00\n\
-_0805DCCC: .4byte 0xFFFFFB00\n\
-_0805DCD0:\n\
-	movs r1, #0x80\n\
-	lsls r1, r1, #3\n\
-	adds r0, r4, #0\n\
-	bl SetMotion\n\
-	ldr r0, _0805DD18 @ =0xFFFFFC00\n\
-	str r0, [r4, #0x60]\n\
-	ldrb r0, [r4, #0xe]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #0xe]\n\
-_0805DCE4:\n\
-	ldr r0, [r4, #0x54]\n\
-	ldr r1, [r4, #0x5c]\n\
-	adds r0, r0, r1\n\
-	str r0, [r4, #0x54]\n\
-	adds r0, r4, #0\n\
-	bl oz_0805d6a8\n\
-	ldr r0, [r4, #0x60]\n\
-	adds r0, #0x40\n\
-	str r0, [r4, #0x60]\n\
-	cmp r0, #0\n\
-	ble _0805DD04\n\
-	movs r1, #0\n\
-	movs r0, #4\n\
-	strb r0, [r4, #0xd]\n\
-	strb r1, [r4, #0xe]\n\
-_0805DD04:\n\
-	ldr r0, [r4, #0x58]\n\
-	ldr r1, [r4, #0x60]\n\
-	adds r0, r0, r1\n\
-	str r0, [r4, #0x58]\n\
-	adds r0, r4, #0\n\
-	bl UpdateEntityAnim\n\
-_0805DD12:\n\
-	pop {r4}\n\
-	pop {r0}\n\
-	bx r0\n\
-	.align 2, 0\n\
-_0805DD18: .4byte 0xFFFFFC00\n\
- .syntax divided\n");
+// 01 03 xx --, 前へ 2 段ジャンプする
+static void OmegaZero_DoubleJump1(BossOmegaZero* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      // FAKEMATCH(plus-minus-n)
+      VELOCITY(p)->x = -PIXEL(2);
+      VELOCITY(p)->x += (p->flags & X_FLIP) ? PIXEL(2) * 2 : 0;
+      SetSpriteAnimation(p, MOTION(CM004_ZERO_AIR, 0));
+      VELOCITY(p)->y = -PIXEL(5);
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      p->pos.x += VELOCITY(p)->x;
+      OmegaZero_ClampX(p);
+      VELOCITY(p)->y += PIXEL(0.25);
+      if (VELOCITY(p)->y > 0) p->mode[2]++;
+      p->pos.y += VELOCITY(p)->y;
+      UpdateSpriteAnimation(p);
+      break;
+    }
+    case 2: {
+      SetSpriteAnimation(p, MOTION(CM004_ZERO_AIR, 0));
+      VELOCITY(p)->y = -PIXEL(4);
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 3: {
+      p->pos.x += VELOCITY(p)->x;
+      OmegaZero_ClampX(p);
+      VELOCITY(p)->y += PIXEL(0.25);
+      if (VELOCITY(p)->y > 0) p->mode[1] = 4, p->mode[2] = 0;
+      p->pos.y += VELOCITY(p)->y;
+      UpdateSpriteAnimation(p);
+      break;
+    }
+  }
 }
 
 // 01 04 xx --
-static void ozDoubleJump2(struct BossOmegaZero* p) {
-  switch ((p->s).mode[2]) {
+static void OmegaZero_DoubleJump2(BossOmegaZero* p) {
+  switch (p->mode[2]) {
     case 0: {
-      SetSpriteAnimation(p, MOTION(DM004_ZERO_AIR, 1));
-      (p->s).mode[2]++;
-      break;
+      SetSpriteAnimation(p, MOTION(CM004_ZERO_AIR, 1));
+      p->mode[2]++;
+      FALLTHROUGH;
     }
     case 1: {
+      p->pos.x += VELOCITY(p)->x;
+      OmegaZero_ClampX(p);
+
+      VELOCITY(p)->y += PIXEL(0.25);
+      if (VELOCITY(p)->y > PIXEL(7)) VELOCITY(p)->y = PIXEL(7);
+
+      p->pos.y += VELOCITY(p)->y;
+      if (p->pos.y >= p->floorY) {
+        p->pos.y = p->floorY;
+        p->mode[1] = 0, p->mode[2] = 0;
+      }
+      UpdateSpriteAnimation(p);
       break;
     }
-    default: {
-      return;
-    }
   }
-
-  (p->s).coord.x += (p->s).d.x;
-  oz_0805d6a8((void*)p);
-
-  (p->s).d.y += 0x40;
-  if (PIXEL(7) < (p->s).d.y) {
-    (p->s).d.y = PIXEL(7);
-  }
-
-  (p->s).coord.y += (p->s).d.y;
-  if ((p->s).coord.y >= p->y) {
-    (p->s).coord.y = p->y;
-    (p->s).mode[1] = 0, (p->s).mode[2] = 0;
-  }
-  UpdateSpriteAnimation(p);
 }
 
 // 01 05 xx --
-static void ozTripleSlash1(struct Boss* p) {
-  switch ((p->s).mode[2]) {
+static void OmegaZero_TripleSlash1(BossOmegaZero* p) {
+  switch (p->mode[2]) {
     case 0: {
       PlaySound(SE_OMEGAZERO_VOICE_ea);
-      CreateOmegaZeroSaber((struct Entity*)p, 0);
-      SetSpriteAnimation(p, MOTION(DM014_ZERO_SABER_TRIPLE1, 0));
-      (p->s).mode[2]++;
-      break;
+      CreateOmegaZeroSaber((Entity*)p, 0);
+      SetSpriteAnimation(p, MOTION(CM014_ZERO_SABER_TRIPLE1, 0));
+      p->mode[2]++;
+      FALLTHROUGH;
     }
     case 1: {
+      UpdateSpriteAnimation(p);
+      if (IsSpriteAnimEnd(p)) {
+        p->mode[1] = 6, p->mode[2] = 0;
+      }
       break;
     }
-    default: {
-      return;
-    }
-  }
-
-  UpdateSpriteAnimation(p);
-  if (IsSpriteAnimEnd(p)) {
-    (p->s).mode[1] = 6, (p->s).mode[2] = 0;
   }
 }
 
 // 01 06 xx --
-static void ozTripleSlash2(struct Boss* p) {
-  switch ((p->s).mode[2]) {
+static void OmegaZero_TripleSlash2(BossOmegaZero* p) {
+  switch (p->mode[2]) {
     case 0: {
       PlaySound(SE_OMEGAZERO_VOICE_eb);
-      CreateOmegaZeroSaber((struct Entity*)p, 1);
-      SetSpriteAnimation(p, MOTION(DM015_ZERO_SABER_TRIPLE2, 0));
-      (p->s).mode[2]++;
-      break;
+      CreateOmegaZeroSaber((Entity*)p, 1);
+      SetSpriteAnimation(p, MOTION(CM015_ZERO_SABER_TRIPLE2, 0));
+      p->mode[2]++;
+      FALLTHROUGH;
     }
     case 1: {
+      UpdateSpriteAnimation(p);
+      if (IsSpriteAnimEnd(p)) {
+        p->mode[1] = 7, p->mode[2] = 0;
+      }
       break;
     }
-    default: {
-      return;
-    }
-  }
-
-  UpdateSpriteAnimation(p);
-  if (IsSpriteAnimEnd(p)) {
-    (p->s).mode[1] = 7, (p->s).mode[2] = 0;
   }
 }
 
 // 01 07 xx --
-static void ozTripleSlash3(struct Boss* p) {
-  switch ((p->s).mode[2]) {
+static void OmegaZero_TripleSlash3(BossOmegaZero* p) {
+  switch (p->mode[2]) {
     case 0: {
       PlaySound(SE_OMEGAZERO_VOICE_ec);
-      CreateOmegaZeroSaber((struct Entity*)p, 2);
-      SetSpriteAnimation(p, MOTION(DM016_ZERO_SABER_TRIPLE3, 0));
-      (p->s).mode[2]++;
-      break;
+      CreateOmegaZeroSaber((Entity*)p, 2);
+      SetSpriteAnimation(p, MOTION(CM016_ZERO_SABER_TRIPLE3, 0));
+      p->mode[2]++;
+      FALLTHROUGH;
     }
     case 1: {
+      UpdateSpriteAnimation(p);
+      if (IsSpriteAnimEnd(p)) {
+        p->mode[1] = 0, p->mode[2] = 0;
+      }
       break;
     }
-    default: {
-      return;
-    }
-  }
-
-  UpdateSpriteAnimation(p);
-  if (IsSpriteAnimEnd(p)) {
-    (p->s).mode[1] = 0, (p->s).mode[2] = 0;
   }
 }
 
 // 01 08 xx --
-static void double_charge_wave_1(struct Boss* p) {
-  switch ((p->s).mode[2]) {
+static void OmegaZero_DoubleChargeWave1(BossOmegaZero* p) {
+  switch (p->mode[2]) {
     case 0: {
-      (p->s).work[2] = 24;
-      oz_080c3b44((void*)p);
-      oz_080c3b9c((void*)p);
-      (p->s).mode[2]++;
+      p->work[2] = 24;
+      CreateOmegaZeroChargeRays(p);
+      CreateOmegaZeroChargeParticles(p);
+      p->mode[2]++;
       FALLTHROUGH;
     }
     case 1: {
-      (p->s).work[2]--;
-      if ((p->s).work[2] == 0) {
-        (p->s).mode[2]++;
+      p->work[2]--;
+      if (p->work[2] == 0) {
+        p->mode[2]++;
       }
       UpdateSpriteAnimation(p);
       break;
     }
 
     case 2: {
-      SetSpriteAnimation(p, MOTION(DM008_ZERO_BUSTER, 3));
-      (p->s).mode[2]++;
+      SetSpriteAnimation(p, MOTION(CM008_ZERO_BUSTER, 3));
+      p->mode[2]++;
       FALLTHROUGH;
     }
     case 3: {
       UpdateSpriteAnimation(p);
       if (IsSpriteAnimEnd(p)) {
-        (p->s).mode[1] = 9, (p->s).mode[2] = 0;
+        p->mode[1] = 9, p->mode[2] = 0;
       }
       break;
     }
   }
 }
 
-// 0x0805dee8
-NAKED static void double_charge_wave_2(struct Boss* p) {
-  asm(".syntax unified\n\
-	push {r4, lr}\n\
-	adds r4, r0, #0\n\
-	ldrb r0, [r4, #0xe]\n\
-	cmp r0, #7\n\
-	bhi _0805DFAE\n\
-	lsls r0, r0, #2\n\
-	ldr r1, _0805DEFC @ =_0805DF00\n\
-	adds r0, r0, r1\n\
-	ldr r0, [r0]\n\
-	mov pc, r0\n\
-	.align 2, 0\n\
-_0805DEFC: .4byte _0805DF00\n\
-_0805DF00: @ jump table\n\
-	.4byte _0805DF20 @ case 0\n\
-	.4byte _0805DF6C @ case 1\n\
-	.4byte _0805DF2E @ case 2\n\
-	.4byte _0805DF38 @ case 3\n\
-	.4byte _0805DF52 @ case 4\n\
-	.4byte _0805DF6C @ case 5\n\
-	.4byte _0805DF88 @ case 6\n\
-	.4byte _0805DF96 @ case 7\n\
-_0805DF20:\n\
-	movs r0, #0xed\n\
-	bl PlaySound\n\
-	adds r0, r4, #0\n\
-	bl CreateDoubleChargeWave1\n\
-	b _0805DF5E\n\
-_0805DF2E:\n\
-	movs r0, #0xc\n\
-	strb r0, [r4, #0x12]\n\
-	ldrb r0, [r4, #0xe]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #0xe]\n\
-_0805DF38:\n\
-	ldrb r0, [r4, #0x12]\n\
-	subs r0, #1\n\
-	strb r0, [r4, #0x12]\n\
-	lsls r0, r0, #0x18\n\
-	cmp r0, #0\n\
-	bne _0805DF4A\n\
-	ldrb r0, [r4, #0xe]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #0xe]\n\
-_0805DF4A:\n\
-	adds r0, r4, #0\n\
-	bl UpdateEntityAnim\n\
-	b _0805DFAE\n\
-_0805DF52:\n\
-	movs r0, #0xed\n\
-	bl PlaySound\n\
-	adds r0, r4, #0\n\
-	bl CreateDoubleChargeWave2\n\
-_0805DF5E:\n\
-	ldr r1, _0805DF84 @ =0x00000804\n\
-	adds r0, r4, #0\n\
-	bl SetMotion\n\
-	ldrb r0, [r4, #0xe]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #0xe]\n\
-_0805DF6C:\n\
-	adds r0, r4, #0\n\
-	bl UpdateEntityAnim\n\
-	adds r0, r4, #0\n\
-	adds r0, #0x73\n\
-	ldrb r0, [r0]\n\
-	cmp r0, #3\n\
-	bne _0805DFAE\n\
-	ldrb r0, [r4, #0xe]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #0xe]\n\
-	b _0805DFAE\n\
-	.align 2, 0\n\
-_0805DF84: .4byte 0x00000804\n\
-_0805DF88:\n\
-	ldr r1, _0805DFB4 @ =0x00000802\n\
-	adds r0, r4, #0\n\
-	bl SetMotion\n\
-	ldrb r0, [r4, #0xe]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #0xe]\n\
-_0805DF96:\n\
-	adds r0, r4, #0\n\
-	bl UpdateEntityAnim\n\
-	adds r0, r4, #0\n\
-	adds r0, #0x73\n\
-	ldrb r0, [r0]\n\
-	cmp r0, #3\n\
-	bne _0805DFAE\n\
-	movs r1, #0\n\
-	movs r0, #0xa\n\
-	strb r0, [r4, #0xd]\n\
-	strb r1, [r4, #0xe]\n\
-_0805DFAE:\n\
-	pop {r4}\n\
-	pop {r0}\n\
-	bx r0\n\
-	.align 2, 0\n\
-_0805DFB4: .4byte 0x00000802\n\
- .syntax divided\n");
+// 01 09 xx --, チャージショットを 2 発撃つ
+static void OmegaZero_DoubleChargeWave2(BossOmegaZero* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      PlaySound(SE_OMEGAZERO_VOICE_ed);
+      CreateDoubleChargeWave1((Entity*)p);
+      SetSpriteAnimation(p, MOTION(CM008_ZERO_BUSTER, 4));
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      UpdateSpriteAnimation(p);
+      if (IsSpriteAnimEnd(p)) p->mode[2]++;
+      break;
+    }
+    case 2: {
+      p->work[2] = 12;
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 3: {
+      p->work[2]--;
+      if (p->work[2] == 0) p->mode[2]++;
+      UpdateSpriteAnimation(p);
+      break;
+    }
+    case 4: {
+      PlaySound(SE_OMEGAZERO_VOICE_ed);
+      CreateDoubleChargeWave2((Entity*)p);
+      SetSpriteAnimation(p, MOTION(CM008_ZERO_BUSTER, 4));
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 5: {
+      UpdateSpriteAnimation(p);
+      if (IsSpriteAnimEnd(p)) p->mode[2]++;
+      break;
+    }
+    case 6: {
+      SetSpriteAnimation(p, MOTION(CM008_ZERO_BUSTER, 2));
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 7: {
+      UpdateSpriteAnimation(p);
+      if (IsSpriteAnimEnd(p)) p->mode[1] = 10, p->mode[2] = 0;
+      break;
+    }
+  }
 }
 
-// 01 0A xx --
-NAKED static void double_charge_wave_3(struct Boss* p) {
-  asm(".syntax unified\n\
-	push {r4, lr}\n\
-	adds r4, r0, #0\n\
-	ldrb r0, [r4, #0xe]\n\
-	cmp r0, #1\n\
-	beq _0805DFE8\n\
-	cmp r0, #1\n\
-	bgt _0805DFCC\n\
-	cmp r0, #0\n\
-	beq _0805DFD6\n\
-	b _0805E060\n\
-_0805DFCC:\n\
-	cmp r0, #2\n\
-	beq _0805E002\n\
-	cmp r0, #3\n\
-	beq _0805E01C\n\
-	b _0805E060\n\
-_0805DFD6:\n\
-	adds r0, r4, #0\n\
-	movs r1, #0\n\
-	bl SetMotion\n\
-	movs r0, #0x18\n\
-	strb r0, [r4, #0x12]\n\
-	ldrb r0, [r4, #0xe]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #0xe]\n\
-_0805DFE8:\n\
-	ldrb r0, [r4, #0x12]\n\
-	subs r0, #1\n\
-	strb r0, [r4, #0x12]\n\
-	lsls r0, r0, #0x18\n\
-	cmp r0, #0\n\
-	bne _0805DFFA\n\
-	ldrb r0, [r4, #0xe]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #0xe]\n\
-_0805DFFA:\n\
-	adds r0, r4, #0\n\
-	bl UpdateEntityAnim\n\
-	b _0805E060\n\
-_0805E002:\n\
-	movs r0, #0xee\n\
-	bl PlaySound\n\
-	movs r1, #0x88\n\
-	lsls r1, r1, #5\n\
-	adds r0, r4, #0\n\
-	bl SetMotion\n\
-	movs r0, #0\n\
-	strb r0, [r4, #0x12]\n\
-	ldrb r0, [r4, #0xe]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #0xe]\n\
-_0805E01C:\n\
-	adds r0, r4, #0\n\
-	bl UpdateEntityAnim\n\
-	adds r0, r4, #0\n\
-	adds r0, #0x71\n\
-	movs r1, #0\n\
-	ldrsb r1, [r0, r1]\n\
-	cmp r1, #1\n\
-	bne _0805E03E\n\
-	ldrb r0, [r4, #0x12]\n\
-	cmp r0, #0\n\
-	bne _0805E03E\n\
-	strb r1, [r4, #0x12]\n\
-	adds r0, r4, #0\n\
-	movs r1, #3\n\
-	bl CreateOmegaZeroSaber\n\
-_0805E03E:\n\
-	ldr r0, [r4, #0x70]\n\
-	ldr r1, _0805E068 @ =0x00FFFF00\n\
-	ands r0, r1\n\
-	ldr r1, _0805E06C @ =0x00010300\n\
-	cmp r0, r1\n\
-	bne _0805E050\n\
-	adds r0, r4, #0\n\
-	bl CreateDoubleChargeWave3\n\
-_0805E050:\n\
-	adds r0, r4, #0\n\
-	adds r0, #0x73\n\
-	ldrb r0, [r0]\n\
-	cmp r0, #3\n\
-	bne _0805E060\n\
-	movs r0, #0\n\
-	strb r0, [r4, #0xd]\n\
-	strb r0, [r4, #0xe]\n\
-_0805E060:\n\
-	pop {r4}\n\
-	pop {r0}\n\
-	bx r0\n\
-	.align 2, 0\n\
-_0805E068: .4byte 0x00FFFF00\n\
-_0805E06C: .4byte 0x00010300\n\
- .syntax divided\n");
+// 01 0A xx --, 斬り上げで三日月の衝撃波を飛ばす
+static void OmegaZero_DoubleChargeWave3(BossOmegaZero* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      SetSpriteAnimation(p, MOTION(CM000_ZERO_NEUTRAL, 0));
+      p->work[2] = 24;
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      p->work[2]--;
+      if (p->work[2] == 0) p->mode[2]++;
+      UpdateSpriteAnimation(p);
+      break;
+    }
+    case 2: {
+      PlaySound(SE_OMEGAZERO_CHARGE_SABER);
+      SetSpriteAnimation(p, MOTION(CM017_ZERO_SABER_SLASH_UP, 0));
+      p->work[2] = 0;
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 3: {
+      UpdateSpriteAnimation(p);
+      if ((p->motion.cmdIdx == 1) && (p->work[2] == 0)) {
+        p->work[2] = 1;
+        CreateOmegaZeroSaber((Entity*)p, 3);
+      }
+      if (p->motion.cmdIdx == 3 && p->motion.duration == 1) CreateDoubleChargeWave3((Entity*)p);
+      if (IsSpriteAnimEnd(p)) p->mode[1] = 0, p->mode[2] = 0;
+      break;
+    }
+  }
 }
 
-// 01 0B xx --
-NAKED static void ozRyuenjin1(struct Boss* p) {
-  asm(".syntax unified\n\
-	push {r4, lr}\n\
-	adds r4, r0, #0\n\
-	ldrb r0, [r4, #0xe]\n\
-	cmp r0, #1\n\
-	beq _0805E0EC\n\
-	cmp r0, #1\n\
-	bgt _0805E084\n\
-	cmp r0, #0\n\
-	beq _0805E090\n\
-	b _0805E1AE\n\
-_0805E084:\n\
-	cmp r0, #2\n\
-	beq _0805E15C\n\
-	cmp r0, #3\n\
-	bne _0805E08E\n\
-	b _0805E196\n\
-_0805E08E:\n\
-	b _0805E1AE\n\
-_0805E090:\n\
-	adds r0, r4, #0\n\
-	adds r0, #0x74\n\
-	ldr r1, _0805E14C @ =sCollisions+72\n\
-	bl SetDDP\n\
-	movs r0, #0xe9\n\
-	bl PlaySound\n\
-	ldr r0, _0805E150 @ =0xFFFFFC80\n\
-	str r0, [r4, #0x5c]\n\
-	adds r2, r0, #0\n\
-	ldrb r1, [r4, #0xa]\n\
-	movs r0, #0x10\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	beq _0805E0B4\n\
-	movs r2, #0xe0\n\
-	lsls r2, r2, #2\n\
-_0805E0B4:\n\
-	str r2, [r4, #0x5c]\n\
-	movs r1, #0xc0\n\
-	lsls r1, r1, #2\n\
-	adds r0, r4, #0\n\
-	bl SetMotion\n\
-	adds r0, r4, #0\n\
-	adds r0, #0x54\n\
-	ldrb r2, [r4, #0xa]\n\
-	lsrs r2, r2, #4\n\
-	movs r1, #1\n\
-	ands r2, r1\n\
-	movs r1, #0\n\
-	bl CreateParticle\n\
-	adds r0, r4, #0\n\
-	bl CreateAfterImages\n\
-	adds r1, r4, #0\n\
-	adds r1, #0xbc\n\
-	str r0, [r1]\n\
-	movs r0, #0x1c\n\
-	strb r0, [r4, #0x12]\n\
-	movs r0, #3\n\
-	strb r0, [r4, #0x13]\n\
-	ldrb r0, [r4, #0xe]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #0xe]\n\
-_0805E0EC:\n\
-	ldrb r0, [r4, #0x13]\n\
-	subs r0, #1\n\
-	strb r0, [r4, #0x13]\n\
-	lsls r0, r0, #0x18\n\
-	cmp r0, #0\n\
-	bne _0805E10C\n\
-	movs r0, #3\n\
-	strb r0, [r4, #0x13]\n\
-	adds r0, r4, #0\n\
-	adds r0, #0x54\n\
-	ldrb r2, [r4, #0xa]\n\
-	lsrs r2, r2, #4\n\
-	movs r1, #1\n\
-	ands r2, r1\n\
-	bl CreateParticle\n\
-_0805E10C:\n\
-	ldr r0, [r4, #0x54]\n\
-	ldr r1, [r4, #0x5c]\n\
-	adds r0, r0, r1\n\
-	str r0, [r4, #0x54]\n\
-	adds r0, r4, #0\n\
-	bl oz_0805d6a8\n\
-	ldrb r0, [r4, #0x12]\n\
-	subs r0, #1\n\
-	strb r0, [r4, #0x12]\n\
-	lsls r0, r0, #0x18\n\
-	cmp r0, #0\n\
-	beq _0805E13C\n\
-	ldr r0, _0805E154 @ =pZero2\n\
-	ldr r0, [r0]\n\
-	ldr r0, [r0, #0x54]\n\
-	ldr r1, [r4, #0x54]\n\
-	subs r0, r0, r1\n\
-	movs r1, #0xc0\n\
-	lsls r1, r1, #5\n\
-	adds r0, r0, r1\n\
-	ldr r1, _0805E158 @ =0x00002FFF\n\
-	cmp r0, r1\n\
-	bhi _0805E142\n\
-_0805E13C:\n\
-	ldrb r0, [r4, #0xe]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #0xe]\n\
-_0805E142:\n\
-	adds r0, r4, #0\n\
-	bl UpdateEntityAnim\n\
-	b _0805E1AE\n\
-	.align 2, 0\n\
-_0805E14C: .4byte sCollisions+72\n\
-_0805E150: .4byte 0xFFFFFC80\n\
-_0805E154: .4byte pZero2\n\
-_0805E158: .4byte 0x00002FFF\n\
-_0805E15C:\n\
-	adds r0, r4, #0\n\
-	adds r0, #0x74\n\
-	ldr r1, _0805E1B4 @ =sCollisions+24\n\
-	bl SetDDP\n\
-	adds r0, r4, #0\n\
-	movs r1, #4\n\
-	bl CreateOmegaZeroSaber\n\
-	movs r0, #0xef\n\
-	bl PlaySound\n\
-	adds r3, r4, #0\n\
-	adds r3, #0xbc\n\
-	ldr r2, [r3]\n\
-	cmp r2, #0\n\
-	beq _0805E186\n\
-	movs r1, #0\n\
-	movs r0, #1\n\
-	strb r0, [r2, #0x11]\n\
-	str r1, [r3]\n\
-_0805E186:\n\
-	movs r1, #0x90\n\
-	lsls r1, r1, #5\n\
-	adds r0, r4, #0\n\
-	bl SetMotion\n\
-	ldrb r0, [r4, #0xe]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #0xe]\n\
-_0805E196:\n\
-	adds r0, r4, #0\n\
-	bl UpdateEntityAnim\n\
-	adds r0, r4, #0\n\
-	adds r0, #0x73\n\
-	ldrb r0, [r0]\n\
-	cmp r0, #3\n\
-	bne _0805E1AE\n\
-	movs r1, #0\n\
-	movs r0, #0xc\n\
-	strb r0, [r4, #0xd]\n\
-	strb r1, [r4, #0xe]\n\
-_0805E1AE:\n\
-	pop {r4}\n\
-	pop {r0}\n\
-	bx r0\n\
-	.align 2, 0\n\
-_0805E1B4: .4byte sCollisions+24\n\
- .syntax divided\n");
+// 01 0B xx --, Zero の近くまでダッシュして龍炎刃を構える
+static void OmegaZero_Ryuenjin1(BossOmegaZero* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      Hitbox_SetDefs(&p->body, &sOmegaZeroHitboxDefs[3]);
+      PlaySound(SE_OMEGAZERO_VOICE_e9);
+      // FAKEMATCH(plus-minus-n)
+      VELOCITY(p)->x = -PIXEL(3.5);
+      VELOCITY(p)->x += (p->flags & X_FLIP) ? PIXEL(3.5) * 2 : 0;
+      SetSpriteAnimation(p, MOTION(CM003_ZERO_DASH, 0));
+      CreatePlayerVFX(&p->pos, PLAYER_VFX_DASH_START, (p->flags & X_FLIP) != 0);
+      p->afterImages = CreateAfterImages((Entity*)p);
+      p->work[2] = 28;
+      p->work[3] = 3;
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      p->work[3]--;
+      if (p->work[3] == 0) {
+        p->work[3] = 3;
+        CreatePlayerVFX(&p->pos, PLAYER_VFX_DASH_DUST, (p->flags & X_FLIP) != 0);
+      }
+      p->pos.x += VELOCITY(p)->x;
+      OmegaZero_ClampX(p);
+      p->work[2]--;
+      if ((p->work[2] == 0) || (((pZero2->pos.x - p->pos.x) >= -PIXEL(24)) && ((pZero2->pos.x - p->pos.x) < PIXEL(24)))) p->mode[2]++;
+      UpdateSpriteAnimation(p);
+      break;
+    }
+    case 2: {
+      Hitbox_SetDefs(&p->body, &sOmegaZeroHitboxDefs[1]);
+      CreateOmegaZeroSaber((Entity*)p, 4);
+      PlaySound(SE_OMEGAZERO_RYUENJIN);
+      if (p->afterImages != NULL) {
+        p->afterImages->work[1] = 1;
+        p->afterImages = NULL;
+      }
+      SetSpriteAnimation(p, MOTION(CM018_ZERO_SABER_TENRETSUJIN, 0));
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 3: {
+      UpdateSpriteAnimation(p);
+      if (IsSpriteAnimEnd(p)) p->mode[1] = 12, p->mode[2] = 0;
+      break;
+    }
+  }
 }
 
 /*
-  01 0C xx --
+  01 0C xx --, 龍炎刃で斬り上げながら跳び, 頂点でセイバーを消す
   Jump up
 */
-NAKED static void ozRyuenjin2(struct Boss* p) {
-  asm(".syntax unified\n\
-	push {r4, lr}\n\
-	adds r4, r0, #0\n\
-	ldrb r0, [r4, #0xe]\n\
-	cmp r0, #0\n\
-	beq _0805E1C8\n\
-	cmp r0, #1\n\
-	beq _0805E1FE\n\
-	b _0805E26A\n\
-_0805E1C8:\n\
-	adds r0, r4, #0\n\
-	movs r1, #5\n\
-	bl CreateOmegaZeroSaber\n\
-	adds r1, r4, #0\n\
-	adds r1, #0xc0\n\
-	str r0, [r1]\n\
-	ldr r0, _0805E270 @ =0xFFFFFF00\n\
-	str r0, [r4, #0x5c]\n\
-	adds r2, r0, #0\n\
-	ldrb r1, [r4, #0xa]\n\
-	movs r0, #0x10\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	beq _0805E1EA\n\
-	movs r2, #0x80\n\
-	lsls r2, r2, #1\n\
-_0805E1EA:\n\
-	str r2, [r4, #0x5c]\n\
-	ldr r0, _0805E274 @ =0xFFFFFA00\n\
-	str r0, [r4, #0x60]\n\
-	ldr r1, _0805E278 @ =0x00001201\n\
-	adds r0, r4, #0\n\
-	bl SetMotion\n\
-	ldrb r0, [r4, #0xe]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #0xe]\n\
-_0805E1FE:\n\
-	ldr r0, [r4, #0x54]\n\
-	ldr r1, [r4, #0x5c]\n\
-	adds r0, r0, r1\n\
-	str r0, [r4, #0x54]\n\
-	adds r0, r4, #0\n\
-	bl oz_0805d6a8\n\
-	ldr r1, [r4, #0x60]\n\
-	adds r1, #0x40\n\
-	str r1, [r4, #0x60]\n\
-	ldr r0, [r4, #0x58]\n\
-	adds r0, r0, r1\n\
-	str r0, [r4, #0x58]\n\
-	cmp r1, #0\n\
-	ble _0805E264\n\
-	adds r0, r4, #0\n\
-	adds r0, #0xc0\n\
-	ldr r3, [r0]\n\
-	cmp r3, #0\n\
-	beq _0805E25C\n\
-	ldrb r1, [r3, #0xa]\n\
-	movs r0, #0xfe\n\
-	ands r0, r1\n\
-	movs r2, #0\n\
-	movs r1, #0xfd\n\
-	ands r0, r1\n\
-	strb r0, [r3, #0xa]\n\
-	adds r0, r3, #0\n\
-	adds r0, #0x8c\n\
-	str r2, [r0]\n\
-	adds r0, #4\n\
-	str r2, [r0]\n\
-	adds r0, #4\n\
-	strb r2, [r0]\n\
-	ldrb r1, [r3, #0xa]\n\
-	movs r0, #0xfb\n\
-	ands r0, r1\n\
-	strb r0, [r3, #0xa]\n\
-	ldr r1, _0805E27C @ =gProjectileFnTable\n\
-	ldrb r0, [r3, #9]\n\
-	lsls r0, r0, #2\n\
-	adds r0, r0, r1\n\
-	movs r1, #3\n\
-	str r1, [r3, #0xc]\n\
-	ldr r0, [r0]\n\
-	ldr r0, [r0, #0xc]\n\
-	str r0, [r3, #0x14]\n\
-_0805E25C:\n\
-	movs r1, #0\n\
-	movs r0, #0xd\n\
-	strb r0, [r4, #0xd]\n\
-	strb r1, [r4, #0xe]\n\
-_0805E264:\n\
-	adds r0, r4, #0\n\
-	bl UpdateEntityAnim\n\
-_0805E26A:\n\
-	pop {r4}\n\
-	pop {r0}\n\
-	bx r0\n\
-	.align 2, 0\n\
-_0805E270: .4byte 0xFFFFFF00\n\
-_0805E274: .4byte 0xFFFFFA00\n\
-_0805E278: .4byte 0x00001201\n\
-_0805E27C: .4byte gProjectileFnTable\n\
- .syntax divided\n");
+static void OmegaZero_Ryuenjin2(BossOmegaZero* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      p->ryuenjinSaber = CreateOmegaZeroSaber((Entity*)p, 5);
+      // FAKEMATCH(plus-minus-n)
+      VELOCITY(p)->x = -PIXEL(1);
+      VELOCITY(p)->x += (p->flags & X_FLIP) ? PIXEL(1) * 2 : 0;
+      VELOCITY(p)->y = -PIXEL(6);
+      SetSpriteAnimation(p, MOTION(CM018_ZERO_SABER_TENRETSUJIN, 1));
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      p->pos.x += VELOCITY(p)->x;
+      OmegaZero_ClampX(p);
+      VELOCITY(p)->y += PIXEL(0.25);
+      p->pos.y += VELOCITY(p)->y;
+      if (VELOCITY(p)->y > 0) {
+        Projectile* saber = p->ryuenjinSaber;
+        if (saber != NULL) {
+          saber->flags &= ~DISPLAY;
+          saber->flags &= ~FLIPABLE;
+          EXIT_BODY(saber);
+          SET_PROJECTILE_ROUTINE(saber, ENTITY_DISAPPEAR);
+        }
+        p->mode[1] = 13, p->mode[2] = 0;
+      }
+      UpdateSpriteAnimation(p);
+      break;
+    }
+  }
 }
 
 /*
   01 0D xx --
   Fall down
 */
-static void ozRyuenjin3(struct BossOmegaZero* p) {
-  switch ((p->s).mode[2]) {
+static void OmegaZero_Ryuenjin3(BossOmegaZero* p) {
+  switch (p->mode[2]) {
     case 0: {
-      CreateOmegaZeroSaber((struct Entity*)p, 6);
-      SetSpriteAnimation(p, MOTION(DM018_ZERO_SABER_TENRETSUJIN, 2));
-      (p->s).mode[2]++;
+      CreateOmegaZeroSaber((Entity*)p, 6);
+      SetSpriteAnimation(p, MOTION(CM018_ZERO_SABER_TENRETSUJIN, 2));
+      p->mode[2]++;
       FALLTHROUGH;
     }
     case 1: {
-      (p->s).coord.x += (p->s).d.x;
-      oz_0805d6a8((void*)p);
-      (p->s).d.y += PIXEL(1) / 4;
-      if ((p->s).d.y > PIXEL(7)) {
-        (p->s).d.y = PIXEL(7);
-      }
-      (p->s).coord.y += (p->s).d.y;
-      if ((p->s).coord.y >= p->y) {
-        (p->s).coord.y = p->y;
-        (p->s).mode[1] = 0, (p->s).mode[2] = 0;
+      p->pos.x += VELOCITY(p)->x;
+      OmegaZero_ClampX(p);
+      VELOCITY(p)->y += PIXEL(0.25);
+      if (VELOCITY(p)->y > PIXEL(7)) VELOCITY(p)->y = PIXEL(7);
+      p->pos.y += VELOCITY(p)->y;
+      if (p->pos.y >= p->floorY) {
+        p->pos.y = p->floorY;
+        p->mode[1] = 0, p->mode[2] = 0;
       }
       UpdateSpriteAnimation(p);
       break;
@@ -1340,1010 +759,445 @@ static void ozRyuenjin3(struct BossOmegaZero* p) {
   01 0E xx --
   滅閃光
 */
-NAKED static void messenkou(struct Boss* p) {
-  asm(".syntax unified\n\
-	push {r4, r5, lr}\n\
-	adds r4, r0, #0\n\
-	ldrb r5, [r4, #0xe]\n\
-	cmp r5, #1\n\
-	beq _0805E32A\n\
-	cmp r5, #1\n\
-	bgt _0805E304\n\
-	cmp r5, #0\n\
-	beq _0805E30E\n\
-	b _0805E392\n\
-_0805E304:\n\
-	cmp r5, #2\n\
-	beq _0805E36E\n\
-	cmp r5, #3\n\
-	beq _0805E37C\n\
-	b _0805E392\n\
-_0805E30E:\n\
-	adds r0, r4, #0\n\
-	bl FUN_080c39e8\n\
-	movs r0, #0x1e\n\
-	strb r0, [r4, #0x12]\n\
-	strb r5, [r4, #0x13]\n\
-	movs r1, #0xfc\n\
-	lsls r1, r1, #6\n\
-	adds r0, r4, #0\n\
-	bl SetMotion\n\
-	ldrb r0, [r4, #0xe]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #0xe]\n\
-_0805E32A:\n\
-	ldrb r0, [r4, #0x12]\n\
-	subs r0, #1\n\
-	strb r0, [r4, #0x12]\n\
-	lsls r0, r0, #0x18\n\
-	cmp r0, #0\n\
-	bne _0805E33C\n\
-	ldrb r0, [r4, #0xe]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #0xe]\n\
-_0805E33C:\n\
-	ldrb r0, [r4, #0x13]\n\
-	cmp r0, #0\n\
-	bne _0805E366\n\
-	adds r0, r4, #0\n\
-	adds r0, #0x71\n\
-	ldrb r0, [r0]\n\
-	lsls r0, r0, #0x18\n\
-	asrs r0, r0, #0x18\n\
-	cmp r0, #3\n\
-	bne _0805E366\n\
-	movs r0, #0xf1\n\
-	bl PlaySound\n\
-	adds r0, r4, #0\n\
-	bl ozMessenkou2\n\
-	adds r0, r4, #0\n\
-	bl CreateMessenkou\n\
-	movs r0, #1\n\
-	strb r0, [r4, #0x13]\n\
-_0805E366:\n\
-	adds r0, r4, #0\n\
-	bl UpdateEntityAnim\n\
-	b _0805E392\n\
-_0805E36E:\n\
-	ldr r1, _0805E398 @ =0x00003F01\n\
-	adds r0, r4, #0\n\
-	bl SetMotion\n\
-	ldrb r0, [r4, #0xe]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #0xe]\n\
-_0805E37C:\n\
-	adds r0, r4, #0\n\
-	bl UpdateEntityAnim\n\
-	adds r0, r4, #0\n\
-	adds r0, #0x73\n\
-	ldrb r0, [r0]\n\
-	cmp r0, #3\n\
-	bne _0805E392\n\
-	movs r0, #0\n\
-	strb r0, [r4, #0xd]\n\
-	strb r0, [r4, #0xe]\n\
-_0805E392:\n\
-	pop {r4, r5}\n\
-	pop {r0}\n\
-	bx r0\n\
-	.align 2, 0\n\
-_0805E398: .4byte 0x00003F01\n\
- .syntax divided\n");
+static void OmegaZero_Messenkou(BossOmegaZero* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      CreateOmegaZeroMessenkouSparkle((Entity*)p);
+      p->work[2] = 30;
+      p->work[3] = 0;
+      SetSpriteAnimation(p, MOTION(CM063_OMEGA_ZERO, 0));
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      p->work[2]--;
+      if (p->work[2] == 0) p->mode[2]++;
+      if ((p->work[3] == 0) && (p->motion.cmdIdx == 3)) {
+        PlaySound(SE_OMEGAZERO_MESSENKOU);
+        CreateOmegaZeroMessenkouRing((Entity*)p);
+        CreateMessenkou((Entity*)p);
+        p->work[3] = 1;
+      }
+      UpdateSpriteAnimation(p);
+      break;
+    }
+    case 2: {
+      SetSpriteAnimation(p, MOTION(CM063_OMEGA_ZERO, 1));
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 3: {
+      UpdateSpriteAnimation(p);
+      if (IsSpriteAnimEnd(p)) p->mode[1] = 0, p->mode[2] = 0;
+      break;
+    }
+  }
 }
 
 /*
   01 0F xx --
   裂光覇
 */
-NAKED static void rekkoha(struct Boss* p) {
-  asm(".syntax unified\n\
-	push {r4, r5, lr}\n\
-	adds r5, r0, #0\n\
-	ldrb r4, [r5, #0xe]\n\
-	cmp r4, #1\n\
-	beq _0805E3D6\n\
-	cmp r4, #1\n\
-	bgt _0805E3B0\n\
-	cmp r4, #0\n\
-	beq _0805E3BA\n\
-	b _0805E454\n\
-_0805E3B0:\n\
-	cmp r4, #2\n\
-	beq _0805E430\n\
-	cmp r4, #3\n\
-	beq _0805E43E\n\
-	b _0805E454\n\
-_0805E3BA:\n\
-	adds r0, r5, #0\n\
-	bl oz_Rekkoha_080c3a5c\n\
-	movs r0, #0x5a\n\
-	strb r0, [r5, #0x12]\n\
-	strb r4, [r5, #0x13]\n\
-	movs r1, #0xfc\n\
-	lsls r1, r1, #6\n\
-	adds r0, r5, #0\n\
-	bl SetMotion\n\
-	ldrb r0, [r5, #0xe]\n\
-	adds r0, #1\n\
-	strb r0, [r5, #0xe]\n\
-_0805E3D6:\n\
-	ldrb r0, [r5, #0x12]\n\
-	subs r0, #1\n\
-	strb r0, [r5, #0x12]\n\
-	lsls r0, r0, #0x18\n\
-	cmp r0, #0\n\
-	bne _0805E3E8\n\
-	ldrb r0, [r5, #0xe]\n\
-	adds r0, #1\n\
-	strb r0, [r5, #0xe]\n\
-_0805E3E8:\n\
-	ldrb r0, [r5, #0x13]\n\
-	cmp r0, #0\n\
-	bne _0805E422\n\
-	adds r0, r5, #0\n\
-	adds r0, #0x71\n\
-	ldrb r0, [r0]\n\
-	lsls r0, r0, #0x18\n\
-	asrs r0, r0, #0x18\n\
-	cmp r0, #3\n\
-	bne _0805E422\n\
-	adds r0, r5, #0\n\
-	adds r0, #0x74\n\
-	ldr r1, _0805E42C @ =0x083651A4\n\
-	bl SetDDP\n\
-	movs r0, #0xf0\n\
-	bl PlaySound\n\
-	movs r4, #0\n\
-_0805E40E:\n\
-	lsls r1, r4, #0x18\n\
-	lsrs r1, r1, #0x18\n\
-	adds r0, r5, #0\n\
-	bl CreateRekkoha\n\
-	adds r4, #1\n\
-	cmp r4, #4\n\
-	ble _0805E40E\n\
-	movs r0, #1\n\
-	strb r0, [r5, #0x13]\n\
-_0805E422:\n\
-	adds r0, r5, #0\n\
-	bl UpdateEntityAnim\n\
-	b _0805E454\n\
-	.align 2, 0\n\
-_0805E42C: .4byte sCollisions+(24*5)\n\
-_0805E430:\n\
-	ldr r1, _0805E45C @ =0x00003F01\n\
-	adds r0, r5, #0\n\
-	bl SetMotion\n\
-	ldrb r0, [r5, #0xe]\n\
-	adds r0, #1\n\
-	strb r0, [r5, #0xe]\n\
-_0805E43E:\n\
-	adds r0, r5, #0\n\
-	bl UpdateEntityAnim\n\
-	adds r0, r5, #0\n\
-	adds r0, #0x73\n\
-	ldrb r0, [r0]\n\
-	cmp r0, #3\n\
-	bne _0805E454\n\
-	movs r0, #0\n\
-	strb r0, [r5, #0xd]\n\
-	strb r0, [r5, #0xe]\n\
-_0805E454:\n\
-	pop {r4, r5}\n\
-	pop {r0}\n\
-	bx r0\n\
-	.align 2, 0\n\
-_0805E45C: .4byte 0x00003F01\n\
- .syntax divided\n");
+static void OmegaZero_Rekkoha(BossOmegaZero* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      CreateOmegaZeroRekkohaRing((Entity*)p);
+      p->work[2] = 90;
+      p->work[3] = 0;
+      SetSpriteAnimation(p, MOTION(CM063_OMEGA_ZERO, 0));
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      p->work[2]--;
+      if (p->work[2] == 0) p->mode[2]++;
+      if ((p->work[3] == 0) && (p->motion.cmdIdx == 3)) {
+        s32 i;
+        Hitbox_SetDefs(&p->body, &sOmegaZeroHitboxDefs[5]);
+        PlaySound(SE_OMEGAZERO_REKKOHA);
+        for (i = 0; i < 5; i++) CreateRekkoha((Entity*)p, i);
+        p->work[3] = 1;
+      }
+      UpdateSpriteAnimation(p);
+      break;
+    }
+    case 2: {
+      SetSpriteAnimation(p, MOTION(CM063_OMEGA_ZERO, 1));
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 3: {
+      UpdateSpriteAnimation(p);
+      if (IsSpriteAnimEnd(p)) p->mode[1] = 0, p->mode[2] = 0;
+      break;
+    }
+  }
 }
 
 // 01 10 xx --
-static void charge_saber(struct Boss* p) {
-  switch ((p->s).mode[2]) {
+static void OmegaZero_ChargeSaber(BossOmegaZero* p) {
+  switch (p->mode[2]) {
     case 0: {
-      (p->s).work[2] = 24;
-      oz_080c3b44((void*)p);
-      oz_080c3b9c((void*)p);
-      (p->s).mode[2]++;
+      p->work[2] = 24;
+      CreateOmegaZeroChargeRays(p);
+      CreateOmegaZeroChargeParticles(p);
+      p->mode[2]++;
       FALLTHROUGH;
     }
     case 1: {
-      (p->s).work[2]--;
-      if ((p->s).work[2] == 0) {
-        (p->s).mode[2]++;
+      p->work[2]--;
+      if (p->work[2] == 0) {
+        p->mode[2]++;
       }
       UpdateSpriteAnimation(p);
       break;
     }
     case 2: {
-      (p->s).work[2] = 0;
+      p->work[2] = 0;
       PlaySound(SE_OMEGAZERO_CHARGE_SABER);
-      CreateOmegaZeroSaber((struct Entity*)p, 7);
-      SetSpriteAnimation(p, MOTION(DM020_ZERO_SABER_CHARGE, 0));
-      (p->s).mode[2]++;
+      CreateOmegaZeroSaber((Entity*)p, 7);
+      SetSpriteAnimation(p, MOTION(CM020_ZERO_SABER_CHARGE, 0));
+      p->mode[2]++;
       FALLTHROUGH;
     }
     case 3: {
       UpdateSpriteAnimation(p);
-      if ((*(u32*)&(p->s).motion.id & 0xffff00) == 0x10300) {
-        s32 x = (p->s).coord.x - PIXEL(48);
-        if ((p->s).flags & X_FLIP) {
-          x = (p->s).coord.x + PIXEL(48);
+      if (p->motion.cmdIdx == 3 && p->motion.duration == 1) {
+        s32 x = p->pos.x - PIXEL(48);
+        if (p->flags & X_FLIP) {
+          x = p->pos.x + PIXEL(48);
         }
         CreateOzChargeSaberRock(x, 0);
-        oz_080b3820(&(p->s).coord, (p->s).flags >> 4 & 1);
-        AppendQuake(3, &(p->s).coord);
+        CreateChargeSaberImpact(&p->pos, (p->flags & X_FLIP) != 0);
+        AppendQuake(3, &p->pos);
       }
       if (IsSpriteAnimEnd(p)) {
-        (p->s).mode[1] = 0, (p->s).mode[2] = 0;
+        p->mode[1] = 0, p->mode[2] = 0;
       }
       break;
     }
   }
 }
 
-// 01 11 xx --
-NAKED static void arc_blade_1(struct Boss* p) {
-  asm(".syntax unified\n\
-	push {r4, lr}\n\
-	adds r4, r0, #0\n\
-	ldrb r0, [r4, #0xe]\n\
-	cmp r0, #1\n\
-	beq _0805E584\n\
-	cmp r0, #1\n\
-	bgt _0805E550\n\
-	cmp r0, #0\n\
-	beq _0805E55A\n\
-	b _0805E5FE\n\
-_0805E550:\n\
-	cmp r0, #2\n\
-	beq _0805E5BC\n\
-	cmp r0, #3\n\
-	beq _0805E5D0\n\
-	b _0805E5FE\n\
-_0805E55A:\n\
-	ldr r0, _0805E5B4 @ =0xFFFFFE00\n\
-	str r0, [r4, #0x5c]\n\
-	adds r2, r0, #0\n\
-	ldrb r1, [r4, #0xa]\n\
-	movs r0, #0x10\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	beq _0805E56E\n\
-	movs r2, #0x80\n\
-	lsls r2, r2, #2\n\
-_0805E56E:\n\
-	str r2, [r4, #0x5c]\n\
-	movs r1, #0x80\n\
-	lsls r1, r1, #3\n\
-	adds r0, r4, #0\n\
-	bl SetMotion\n\
-	ldr r0, _0805E5B8 @ =0xFFFFFB00\n\
-	str r0, [r4, #0x60]\n\
-	ldrb r0, [r4, #0xe]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #0xe]\n\
-_0805E584:\n\
-	ldr r0, [r4, #0x54]\n\
-	ldr r1, [r4, #0x5c]\n\
-	adds r0, r0, r1\n\
-	str r0, [r4, #0x54]\n\
-	adds r0, r4, #0\n\
-	bl oz_0805d6a8\n\
-	ldr r0, [r4, #0x60]\n\
-	adds r0, #0x40\n\
-	str r0, [r4, #0x60]\n\
-	cmp r0, #0\n\
-	ble _0805E5A2\n\
-	ldrb r0, [r4, #0xe]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #0xe]\n\
-_0805E5A2:\n\
-	ldr r0, [r4, #0x58]\n\
-	ldr r1, [r4, #0x60]\n\
-	adds r0, r0, r1\n\
-	str r0, [r4, #0x58]\n\
-	adds r0, r4, #0\n\
-	bl UpdateEntityAnim\n\
-	b _0805E5FE\n\
-	.align 2, 0\n\
-_0805E5B4: .4byte 0xFFFFFE00\n\
-_0805E5B8: .4byte 0xFFFFFB00\n\
-_0805E5BC:\n\
-	movs r1, #0x80\n\
-	lsls r1, r1, #3\n\
-	adds r0, r4, #0\n\
-	bl SetMotion\n\
-	ldr r0, _0805E604 @ =0xFFFFFC00\n\
-	str r0, [r4, #0x60]\n\
-	ldrb r0, [r4, #0xe]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #0xe]\n\
-_0805E5D0:\n\
-	ldr r0, [r4, #0x54]\n\
-	ldr r1, [r4, #0x5c]\n\
-	adds r0, r0, r1\n\
-	str r0, [r4, #0x54]\n\
-	adds r0, r4, #0\n\
-	bl oz_0805d6a8\n\
-	ldr r0, [r4, #0x60]\n\
-	adds r0, #0x40\n\
-	str r0, [r4, #0x60]\n\
-	cmp r0, #0\n\
-	ble _0805E5F0\n\
-	movs r1, #0\n\
-	movs r0, #0x12\n\
-	strb r0, [r4, #0xd]\n\
-	strb r1, [r4, #0xe]\n\
-_0805E5F0:\n\
-	ldr r0, [r4, #0x58]\n\
-	ldr r1, [r4, #0x60]\n\
-	adds r0, r0, r1\n\
-	str r0, [r4, #0x58]\n\
-	adds r0, r4, #0\n\
-	bl UpdateEntityAnim\n\
-_0805E5FE:\n\
-	pop {r4}\n\
-	pop {r0}\n\
-	bx r0\n\
-	.align 2, 0\n\
-_0805E604: .4byte 0xFFFFFC00\n\
- .syntax divided\n");
+// 01 11 xx --, 前へ 2 段ジャンプしてアークブレードに移る
+static void OmegaZero_ArcBlade1(BossOmegaZero* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      // FAKEMATCH(plus-minus-n)
+      VELOCITY(p)->x = -PIXEL(2);
+      VELOCITY(p)->x += (p->flags & X_FLIP) ? PIXEL(2) * 2 : 0;
+      SetSpriteAnimation(p, MOTION(CM004_ZERO_AIR, 0));
+      VELOCITY(p)->y = -PIXEL(5);
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      p->pos.x += VELOCITY(p)->x;
+      OmegaZero_ClampX(p);
+      VELOCITY(p)->y += PIXEL(0.25);
+      if (VELOCITY(p)->y > 0) p->mode[2]++;
+      p->pos.y += VELOCITY(p)->y;
+      UpdateSpriteAnimation(p);
+      break;
+    }
+    case 2: {
+      SetSpriteAnimation(p, MOTION(CM004_ZERO_AIR, 0));
+      VELOCITY(p)->y = -PIXEL(4);
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 3: {
+      p->pos.x += VELOCITY(p)->x;
+      OmegaZero_ClampX(p);
+      VELOCITY(p)->y += PIXEL(0.25);
+      if (VELOCITY(p)->y > 0) p->mode[1] = 18, p->mode[2] = 0;
+      p->pos.y += VELOCITY(p)->y;
+      UpdateSpriteAnimation(p);
+      break;
+    }
+  }
 }
 
-// 01 12 xx --
-NAKED static void arc_blade_2(struct Boss* p) {
-  asm(".syntax unified\n\
-	push {r4, r5, lr}\n\
-	adds r4, r0, #0\n\
-	ldrb r5, [r4, #0xe]\n\
-	cmp r5, #1\n\
-	beq _0805E648\n\
-	cmp r5, #1\n\
-	bgt _0805E61C\n\
-	cmp r5, #0\n\
-	beq _0805E626\n\
-	b _0805E6C2\n\
-_0805E61C:\n\
-	cmp r5, #2\n\
-	beq _0805E684\n\
-	cmp r5, #3\n\
-	beq _0805E69E\n\
-	b _0805E6C2\n\
-_0805E626:\n\
-	movs r0, #0xee\n\
-	bl PlaySound\n\
-	strb r5, [r4, #0x12]\n\
-	strb r5, [r4, #0x13]\n\
-	adds r0, r4, #0\n\
-	movs r1, #8\n\
-	bl CreateOmegaZeroSaber\n\
-	movs r1, #0xd0\n\
-	lsls r1, r1, #5\n\
-	adds r0, r4, #0\n\
-	bl SetMotion\n\
-	ldrb r0, [r4, #0xe]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #0xe]\n\
-_0805E648:\n\
-	ldrb r0, [r4, #0x12]\n\
-	cmp r0, #0\n\
-	bne _0805E666\n\
-	ldrb r0, [r4, #0x13]\n\
-	cmp r0, #6\n\
-	bhi _0805E666\n\
-	adds r1, r0, #0\n\
-	adds r0, r4, #0\n\
-	bl CreateOzArcBlade\n\
-	movs r0, #2\n\
-	strb r0, [r4, #0x12]\n\
-	ldrb r0, [r4, #0x13]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #0x13]\n\
-_0805E666:\n\
-	ldrb r0, [r4, #0x12]\n\
-	subs r0, #1\n\
-	strb r0, [r4, #0x12]\n\
-	adds r0, r4, #0\n\
-	bl UpdateEntityAnim\n\
-	adds r0, r4, #0\n\
-	adds r0, #0x73\n\
-	ldrb r0, [r0]\n\
-	cmp r0, #3\n\
-	bne _0805E6C2\n\
-	ldrb r0, [r4, #0xe]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #0xe]\n\
-	b _0805E6C2\n\
-_0805E684:\n\
-	movs r0, #0\n\
-	str r0, [r4, #0x5c]\n\
-	adds r0, r4, #0\n\
-	movs r1, #9\n\
-	bl CreateOmegaZeroSaber\n\
-	ldr r1, _0805E6C8 @ =0x00001901\n\
-	adds r0, r4, #0\n\
-	bl SetMotion\n\
-	ldrb r0, [r4, #0xe]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #0xe]\n\
-_0805E69E:\n\
-	ldr r0, [r4, #0x60]\n\
-	adds r0, #0x40\n\
-	str r0, [r4, #0x60]\n\
-	ldr r1, [r4, #0x58]\n\
-	adds r1, r1, r0\n\
-	str r1, [r4, #0x58]\n\
-	adds r0, r4, #0\n\
-	bl UpdateEntityAnim\n\
-	adds r0, r4, #0\n\
-	adds r0, #0x73\n\
-	ldrb r0, [r0]\n\
-	cmp r0, #3\n\
-	bne _0805E6C2\n\
-	movs r1, #0\n\
-	movs r0, #4\n\
-	strb r0, [r4, #0xd]\n\
-	strb r1, [r4, #0xe]\n\
-_0805E6C2:\n\
-	pop {r4, r5}\n\
-	pop {r0}\n\
-	bx r0\n\
-	.align 2, 0\n\
-_0805E6C8: .4byte 0x00001901\n\
- .syntax divided\n");
+// 01 12 xx --, 空中で回転しながら 7 方向に三日月の衝撃波を飛ばし, 落ちる
+static void OmegaZero_ArcBlade2(BossOmegaZero* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      PlaySound(SE_OMEGAZERO_CHARGE_SABER);
+      p->work[2] = 0;
+      p->work[3] = 0;
+      CreateOmegaZeroSaber((Entity*)p, 8);
+      SetSpriteAnimation(p, MOTION(CM026_ZERO_SABER_AIR_ROLLING, 0));
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      if ((p->work[2] == 0) && (p->work[3] < 7)) {
+        CreateOzArcBlade((Entity*)p, p->work[3]);
+        p->work[2] = 2;
+        p->work[3]++;
+      }
+      p->work[2]--;
+      UpdateSpriteAnimation(p);
+      if (IsSpriteAnimEnd(p)) p->mode[2]++;
+      break;
+    }
+    case 2: {
+      VELOCITY(p)->x = 0;
+      CreateOmegaZeroSaber((Entity*)p, 9);
+      SetSpriteAnimation(p, MOTION(CM025_ZERO_SABER_AIR, 1));
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 3: {
+      VELOCITY(p)->y += PIXEL(0.25);
+      p->pos.y += VELOCITY(p)->y;
+      UpdateSpriteAnimation(p);
+      if (IsSpriteAnimEnd(p)) p->mode[1] = 4, p->mode[2] = 0;
+      break;
+    }
+  }
 }
 
-// 0x0805e6cc
-NAKED static void flinched(struct Boss* p) {
-  asm(".syntax unified\n\
-	push {r4, r5, lr}\n\
-	adds r4, r0, #0\n\
-	ldrb r5, [r4, #0xe]\n\
-	cmp r5, #1\n\
-	beq _0805E714\n\
-	cmp r5, #1\n\
-	bgt _0805E6E0\n\
-	cmp r5, #0\n\
-	beq _0805E6EA\n\
-	b _0805E794\n\
-_0805E6E0:\n\
-	cmp r5, #2\n\
-	beq _0805E754\n\
-	cmp r5, #3\n\
-	beq _0805E77A\n\
-	b _0805E794\n\
-_0805E6EA:\n\
-	movs r0, #0xf2\n\
-	bl PlaySound\n\
-	movs r1, #0xc8\n\
-	lsls r1, r1, #6\n\
-	adds r0, r4, #0\n\
-	bl SetMotion\n\
-	movs r1, #0x80\n\
-	lsls r1, r1, #1\n\
-	str r1, [r4, #0x5c]\n\
-	adds r0, r4, #0\n\
-	adds r0, #0xc4\n\
-	ldrb r0, [r0]\n\
-	lsls r0, r0, #9\n\
-	subs r1, r1, r0\n\
-	str r1, [r4, #0x5c]\n\
-	str r5, [r4, #0x60]\n\
-	ldrb r0, [r4, #0xe]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #0xe]\n\
-_0805E714:\n\
-	ldr r0, [r4, #0x60]\n\
-	adds r0, #0x40\n\
-	str r0, [r4, #0x60]\n\
-	movs r1, #0xe0\n\
-	lsls r1, r1, #3\n\
-	cmp r0, r1\n\
-	ble _0805E724\n\
-	str r1, [r4, #0x60]\n\
-_0805E724:\n\
-	ldr r0, [r4, #0x58]\n\
-	ldr r1, [r4, #0x60]\n\
-	adds r0, r0, r1\n\
-	str r0, [r4, #0x58]\n\
-	adds r1, r4, #0\n\
-	adds r1, #0xb8\n\
-	ldr r1, [r1]\n\
-	cmp r0, r1\n\
-	ble _0805E73E\n\
-	str r1, [r4, #0x58]\n\
-	ldrb r0, [r4, #0xe]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #0xe]\n\
-_0805E73E:\n\
-	ldr r0, [r4, #0x54]\n\
-	ldr r1, [r4, #0x5c]\n\
-	adds r0, r0, r1\n\
-	str r0, [r4, #0x54]\n\
-	adds r0, r4, #0\n\
-	bl oz_0805d6a8\n\
-	adds r0, r4, #0\n\
-	bl UpdateEntityAnim\n\
-	b _0805E794\n\
-_0805E754:\n\
-	ldr r0, [r4, #0x54]\n\
-	ldr r1, [r4, #0x5c]\n\
-	adds r0, r0, r1\n\
-	str r0, [r4, #0x54]\n\
-	adds r0, r4, #0\n\
-	bl oz_0805d6a8\n\
-	adds r0, r4, #0\n\
-	bl UpdateEntityAnim\n\
-	adds r0, r4, #0\n\
-	adds r0, #0x73\n\
-	ldrb r0, [r0]\n\
-	cmp r0, #3\n\
-	bne _0805E794\n\
-	ldrb r0, [r4, #0xe]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #0xe]\n\
-	b _0805E794\n\
-_0805E77A:\n\
-	adds r0, r4, #0\n\
-	movs r1, #0\n\
-	bl SetMotion\n\
-	adds r0, r4, #0\n\
-	bl UpdateEntityAnim\n\
-	movs r0, #0\n\
-	strb r0, [r4, #0xd]\n\
-	movs r0, #1\n\
-	strb r0, [r4, #0xe]\n\
-	movs r0, #0xa\n\
-	strb r0, [r4, #0x12]\n\
-_0805E794:\n\
-	pop {r4, r5}\n\
-	pop {r0}\n\
-	bx r0\n\
- .syntax divided\n");
+// 攻撃を受けて後ろへ弾かれ, 床に降りたら Neutral に戻る
+static void OmegaZero_Flinch(BossOmegaZero* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      PlaySound(SE_OMEGAZERO_DAMAGE_f2);
+      SetSpriteAnimation(p, MOTION(CM050_ZERO_STUN, 0));
+      // FAKEMATCH(plus-minus-n)
+      VELOCITY(p)->x = PIXEL(1);
+      VELOCITY(p)->x -= p->attackedFromRight * PIXEL(2);
+      VELOCITY(p)->y = 0;
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      VELOCITY(p)->y += PIXEL(0.25);
+      if (VELOCITY(p)->y > PIXEL(7)) VELOCITY(p)->y = PIXEL(7);
+      p->pos.y += VELOCITY(p)->y;
+      if (p->pos.y > p->floorY) {
+        p->pos.y = p->floorY;
+        p->mode[2]++;
+      }
+      p->pos.x += VELOCITY(p)->x;
+      OmegaZero_ClampX(p);
+      UpdateSpriteAnimation(p);
+      break;
+    }
+    case 2: {
+      p->pos.x += VELOCITY(p)->x;
+      OmegaZero_ClampX(p);
+      UpdateSpriteAnimation(p);
+      if (IsSpriteAnimEnd(p)) p->mode[2]++;
+      break;
+    }
+    case 3: {
+      SetSpriteAnimation(p, MOTION(CM000_ZERO_NEUTRAL, 0));
+      UpdateSpriteAnimation(p);
+      p->mode[1] = 0, p->mode[2] = 1;
+      p->work[2] = 10;
+      break;
+    }
+  }
 }
 
-// 01 14 xx --
-NAKED static void ozRanbu1(struct Boss* p) {
-  asm(".syntax unified\n\
-	push {r4, r5, lr}\n\
-	adds r4, r0, #0\n\
-	ldrb r0, [r4, #0xe]\n\
-	cmp r0, #0\n\
-	beq _0805E7AC\n\
-	cmp r0, #1\n\
-	beq _0805E7E2\n\
-	b _0805E862\n\
-_0805E7AC:\n\
-	adds r0, r4, #0\n\
-	bl CreateAfterImages\n\
-	adds r1, r4, #0\n\
-	adds r1, #0xbc\n\
-	str r0, [r1]\n\
-	movs r1, #0x80\n\
-	lsls r1, r1, #3\n\
-	adds r0, r4, #0\n\
-	bl SetMotion\n\
-	ldr r0, _0805E868 @ =0xFFFFFB80\n\
-	str r0, [r4, #0x5c]\n\
-	adds r2, r0, #0\n\
-	ldrb r1, [r4, #0xa]\n\
-	movs r0, #0x10\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	beq _0805E7D6\n\
-	movs r2, #0x90\n\
-	lsls r2, r2, #3\n\
-_0805E7D6:\n\
-	str r2, [r4, #0x5c]\n\
-	ldr r0, _0805E86C @ =0xFFFFFF00\n\
-	str r0, [r4, #0x60]\n\
-	ldrb r0, [r4, #0xe]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #0xe]\n\
-_0805E7E2:\n\
-	ldr r0, [r4, #0x54]\n\
-	ldr r1, [r4, #0x5c]\n\
-	adds r0, r0, r1\n\
-	str r0, [r4, #0x54]\n\
-	adds r0, r4, #0\n\
-	bl oz_0805d6a8\n\
-	ldr r0, [r4, #0x60]\n\
-	adds r0, #0x10\n\
-	str r0, [r4, #0x60]\n\
-	movs r1, #0xe0\n\
-	lsls r1, r1, #3\n\
-	cmp r0, r1\n\
-	ble _0805E800\n\
-	str r1, [r4, #0x60]\n\
-_0805E800:\n\
-	ldr r1, [r4, #0x58]\n\
-	ldr r0, [r4, #0x60]\n\
-	adds r1, r1, r0\n\
-	str r1, [r4, #0x58]\n\
-	adds r0, r4, #0\n\
-	adds r0, #0xb8\n\
-	ldr r2, [r0]\n\
-	adds r5, r0, #0\n\
-	cmp r1, r2\n\
-	ble _0805E830\n\
-	adds r3, r4, #0\n\
-	adds r3, #0xbc\n\
-	ldr r2, [r3]\n\
-	cmp r2, #0\n\
-	beq _0805E826\n\
-	movs r1, #0\n\
-	movs r0, #1\n\
-	strb r0, [r2, #0x11]\n\
-	str r1, [r3]\n\
-_0805E826:\n\
-	ldr r0, [r5]\n\
-	str r0, [r4, #0x58]\n\
-	movs r0, #0\n\
-	strb r0, [r4, #0xd]\n\
-	strb r0, [r4, #0xe]\n\
-_0805E830:\n\
-	adds r0, r4, #0\n\
-	adds r0, #0x8c\n\
-	ldr r0, [r0]\n\
-	movs r1, #4\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	beq _0805E85C\n\
-	adds r3, r4, #0\n\
-	adds r3, #0xbc\n\
-	ldr r2, [r3]\n\
-	cmp r2, #0\n\
-	beq _0805E850\n\
-	movs r1, #0\n\
-	movs r0, #1\n\
-	strb r0, [r2, #0x11]\n\
-	str r1, [r3]\n\
-_0805E850:\n\
-	ldr r0, [r5]\n\
-	str r0, [r4, #0x58]\n\
-	movs r1, #0\n\
-	movs r0, #0x15\n\
-	strb r0, [r4, #0xd]\n\
-	strb r1, [r4, #0xe]\n\
-_0805E85C:\n\
-	adds r0, r4, #0\n\
-	bl UpdateEntityAnim\n\
-_0805E862:\n\
-	pop {r4, r5}\n\
-	pop {r0}\n\
-	bx r0\n\
-	.align 2, 0\n\
-_0805E868: .4byte 0xFFFFFB80\n\
-_0805E86C: .4byte 0xFFFFFF00\n\
- .syntax divided\n");
+// 01 14 xx --, 残像を出しながら Zero へ飛び込み, 当たったら乱舞の連撃に移る
+static void OmegaZero_Ranbu1(BossOmegaZero* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      p->afterImages = CreateAfterImages((Entity*)p);
+      SetSpriteAnimation(p, MOTION(CM004_ZERO_AIR, 0));
+      // FAKEMATCH(plus-minus-n)
+      VELOCITY(p)->x = -PIXEL(4.5);
+      VELOCITY(p)->x += (p->flags & X_FLIP) ? PIXEL(4.5) * 2 : 0;
+      VELOCITY(p)->y = -PIXEL(1);
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      p->pos.x += VELOCITY(p)->x;
+      OmegaZero_ClampX(p);
+      VELOCITY(p)->y += PIXEL(0.063);
+      if (VELOCITY(p)->y > PIXEL(7)) VELOCITY(p)->y = PIXEL(7);
+      p->pos.y += VELOCITY(p)->y;
+      if (p->pos.y > p->floorY) {
+        if (p->afterImages != NULL) {
+          p->afterImages->work[1] = 1;
+          p->afterImages = NULL;
+        }
+        p->pos.y = p->floorY;
+        p->mode[1] = 0, p->mode[2] = 0;
+      }
+      if ((p->body).status & BODY_STATUS_HIT) {
+        if (p->afterImages != NULL) {
+          p->afterImages->work[1] = 1;
+          p->afterImages = NULL;
+        }
+        p->pos.y = p->floorY;
+        p->mode[1] = 21, p->mode[2] = 0;
+      }
+      UpdateSpriteAnimation(p);
+      break;
+    }
+  }
 }
 
-// 01 15 xx --
-NAKED static void ozRanbu2(struct Boss* p) {
-  asm(".syntax unified\n\
-	push {r4, r5, lr}\n\
-	adds r4, r0, #0\n\
-	ldrb r0, [r4, #0xe]\n\
-	cmp r0, #1\n\
-	beq _0805E918\n\
-	cmp r0, #1\n\
-	bgt _0805E884\n\
-	cmp r0, #0\n\
-	beq _0805E88E\n\
-	b _0805E978\n\
-_0805E884:\n\
-	cmp r0, #2\n\
-	beq _0805E93C\n\
-	cmp r0, #3\n\
-	beq _0805E95A\n\
-	b _0805E978\n\
-_0805E88E:\n\
-	movs r0, #0xea\n\
-	bl PlaySound\n\
-	adds r0, r4, #0\n\
-	movs r1, #0xa\n\
-	bl CreateOmegaZeroSaber\n\
-	movs r1, #0xe0\n\
-	lsls r1, r1, #4\n\
-	adds r0, r4, #0\n\
-	bl SetMotion\n\
-	ldr r0, _0805E8EC @ =pZero2\n\
-	ldr r0, [r0]\n\
-	ldr r1, [r0, #0x54]\n\
-	str r1, [r4, #0x64]\n\
-	movs r2, #0\n\
-	ldr r0, [r4, #0x54]\n\
-	cmp r0, r1\n\
-	bge _0805E8B8\n\
-	movs r2, #1\n\
-_0805E8B8:\n\
-	adds r5, r2, #0\n\
-	movs r3, #1\n\
-	adds r1, r5, #0\n\
-	ands r1, r3\n\
-	adds r0, r4, #0\n\
-	adds r0, #0x4c\n\
-	strb r1, [r0]\n\
-	movs r0, #0x4a\n\
-	adds r0, r0, r4\n\
-	mov ip, r0\n\
-	lsls r1, r1, #4\n\
-	ldrb r2, [r0]\n\
-	movs r0, #0x11\n\
-	rsbs r0, r0, #0\n\
-	ands r0, r2\n\
-	orrs r0, r1\n\
-	mov r1, ip\n\
-	strb r0, [r1]\n\
-	adds r0, r5, #0\n\
-	ands r0, r3\n\
-	cmp r0, #0\n\
-	beq _0805E8F0\n\
-	ldrb r0, [r4, #0xa]\n\
-	movs r1, #0x10\n\
-	orrs r0, r1\n\
-	b _0805E8F6\n\
-	.align 2, 0\n\
-_0805E8EC: .4byte pZero2\n\
-_0805E8F0:\n\
-	ldrb r1, [r4, #0xa]\n\
-	movs r0, #0xef\n\
-	ands r0, r1\n\
-_0805E8F6:\n\
-	strb r0, [r4, #0xa]\n\
-	ldr r1, [r4, #0x64]\n\
-	movs r0, #0xc0\n\
-	lsls r0, r0, #5\n\
-	adds r1, r1, r0\n\
-	lsls r0, r5, #1\n\
-	adds r0, r0, r5\n\
-	lsls r0, r0, #0xc\n\
-	subs r1, r1, r0\n\
-	str r1, [r4, #0x54]\n\
-	ldr r0, _0805E938 @ =pZero2\n\
-	ldr r0, [r0]\n\
-	ldr r0, [r0, #0x58]\n\
-	str r0, [r4, #0x68]\n\
-	ldrb r0, [r4, #0xe]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #0xe]\n\
-_0805E918:\n\
-	adds r0, r4, #0\n\
-	bl FUN_0801779c\n\
-	adds r0, r4, #0\n\
-	bl UpdateEntityAnim\n\
-	adds r0, r4, #0\n\
-	adds r0, #0x73\n\
-	ldrb r0, [r0]\n\
-	cmp r0, #3\n\
-	bne _0805E978\n\
-	ldrb r0, [r4, #0xe]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #0xe]\n\
-	b _0805E978\n\
-	.align 2, 0\n\
-_0805E938: .4byte pZero2\n\
-_0805E93C:\n\
-	movs r0, #0xeb\n\
-	bl PlaySound\n\
-	adds r0, r4, #0\n\
-	movs r1, #0xb\n\
-	bl CreateOmegaZeroSaber\n\
-	movs r1, #0xf0\n\
-	lsls r1, r1, #4\n\
-	adds r0, r4, #0\n\
-	bl SetMotion\n\
-	ldrb r0, [r4, #0xe]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #0xe]\n\
-_0805E95A:\n\
-	adds r0, r4, #0\n\
-	bl FUN_0801779c\n\
-	adds r0, r4, #0\n\
-	bl UpdateEntityAnim\n\
-	adds r0, r4, #0\n\
-	adds r0, #0x73\n\
-	ldrb r0, [r0]\n\
-	cmp r0, #3\n\
-	bne _0805E978\n\
-	movs r1, #0\n\
-	movs r0, #0x16\n\
-	strb r0, [r4, #0xd]\n\
-	strb r1, [r4, #0xe]\n\
-_0805E978:\n\
-	ldr r0, _0805E98C @ =pZero2\n\
-	ldr r1, [r0]\n\
-	ldr r0, [r4, #0x64]\n\
-	str r0, [r1, #0x54]\n\
-	ldr r0, [r4, #0x68]\n\
-	str r0, [r1, #0x58]\n\
-	pop {r4, r5}\n\
-	pop {r0}\n\
-	bx r0\n\
-	.align 2, 0\n\
-_0805E98C: .4byte pZero2\n\
- .syntax divided\n");
+// 01 15 xx --, 捕まえた Zero の向こう側へ回り込んで 2 回斬る
+static void OmegaZero_Ranbu2(BossOmegaZero* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      bool8 right;
+      s32 x;
+      PlaySound(SE_OMEGAZERO_VOICE_ea);
+      CreateOmegaZeroSaber((Entity*)p, 10);
+      SetSpriteAnimation(p, MOTION(CM014_ZERO_SABER_TRIPLE1, 0));
+      UNK_COORD(p)->x = pZero2->pos.x;
+      right = p->pos.x < UNK_COORD(p)->x;
+      SET_FACING_2(p, right);
+      x = UNK_COORD(p)->x + PIXEL(24);
+      p->pos.x = x - right * PIXEL(48);
+      UNK_COORD(p)->y = pZero2->pos.y;
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      _FUN_0801779c(p);
+      UpdateSpriteAnimation(p);
+      if (IsSpriteAnimEnd(p)) p->mode[2]++;
+      break;
+    }
+    case 2: {
+      PlaySound(SE_OMEGAZERO_VOICE_eb);
+      CreateOmegaZeroSaber((Entity*)p, 11);
+      SetSpriteAnimation(p, MOTION(CM015_ZERO_SABER_TRIPLE2, 0));
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 3: {
+      _FUN_0801779c(p);
+      UpdateSpriteAnimation(p);
+      if (IsSpriteAnimEnd(p)) p->mode[1] = 22, p->mode[2] = 0;
+      break;
+    }
+  }
+
+  pZero2->pos.x = UNK_COORD(p)->x;
+  pZero2->pos.y = UNK_COORD(p)->y;
 }
 
-// 01 16 xx --
-NAKED static void ozRanbu3(struct Boss* p) {
-  asm(".syntax unified\n\
-	push {r4, r5, lr}\n\
-	adds r4, r0, #0\n\
-	ldrb r5, [r4, #0xe]\n\
-	cmp r5, #1\n\
-	beq _0805E9C6\n\
-	cmp r5, #1\n\
-	bgt _0805E9A4\n\
-	cmp r5, #0\n\
-	beq _0805E9AE\n\
-	b _0805EA3C\n\
-_0805E9A4:\n\
-	cmp r5, #2\n\
-	beq _0805EA00\n\
-	cmp r5, #3\n\
-	beq _0805EA1E\n\
-	b _0805EA3C\n\
-_0805E9AE:\n\
-	movs r0, #0xee\n\
-	bl PlaySound\n\
-	movs r1, #0x88\n\
-	lsls r1, r1, #5\n\
-	adds r0, r4, #0\n\
-	bl SetMotion\n\
-	strb r5, [r4, #0x12]\n\
-	ldrb r0, [r4, #0xe]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #0xe]\n\
-_0805E9C6:\n\
-	adds r0, r4, #0\n\
-	bl FUN_0801779c\n\
-	adds r0, r4, #0\n\
-	bl UpdateEntityAnim\n\
-	adds r0, r4, #0\n\
-	adds r0, #0x71\n\
-	movs r1, #0\n\
-	ldrsb r1, [r0, r1]\n\
-	cmp r1, #1\n\
-	bne _0805E9EE\n\
-	ldrb r0, [r4, #0x12]\n\
-	cmp r0, #0\n\
-	bne _0805E9EE\n\
-	strb r1, [r4, #0x12]\n\
-	adds r0, r4, #0\n\
-	movs r1, #0xc\n\
-	bl CreateOmegaZeroSaber\n\
-_0805E9EE:\n\
-	adds r0, r4, #0\n\
-	adds r0, #0x73\n\
-	ldrb r0, [r0]\n\
-	cmp r0, #3\n\
-	bne _0805EA3C\n\
-	ldrb r0, [r4, #0xe]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #0xe]\n\
-	b _0805EA3C\n\
-_0805EA00:\n\
-	movs r0, #0xeb\n\
-	bl PlaySound\n\
-	adds r0, r4, #0\n\
-	movs r1, #0xd\n\
-	bl CreateOmegaZeroSaber\n\
-	movs r1, #0xf0\n\
-	lsls r1, r1, #4\n\
-	adds r0, r4, #0\n\
-	bl SetMotion\n\
-	ldrb r0, [r4, #0xe]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #0xe]\n\
-_0805EA1E:\n\
-	adds r0, r4, #0\n\
-	bl FUN_0801779c\n\
-	adds r0, r4, #0\n\
-	bl UpdateEntityAnim\n\
-	adds r0, r4, #0\n\
-	adds r0, #0x73\n\
-	ldrb r0, [r0]\n\
-	cmp r0, #3\n\
-	bne _0805EA3C\n\
-	movs r1, #0\n\
-	movs r0, #0x17\n\
-	strb r0, [r4, #0xd]\n\
-	strb r1, [r4, #0xe]\n\
-_0805EA3C:\n\
-	ldr r0, _0805EA50 @ =pZero2\n\
-	ldr r1, [r0]\n\
-	ldr r0, [r4, #0x64]\n\
-	str r0, [r1, #0x54]\n\
-	ldr r0, [r4, #0x68]\n\
-	str r0, [r1, #0x58]\n\
-	pop {r4, r5}\n\
-	pop {r0}\n\
-	bx r0\n\
-	.align 2, 0\n\
-_0805EA50: .4byte pZero2\n\
- .syntax divided\n");
+// 01 16 xx --, 乱舞の斬り上げと横斬り, その間 Zero を捕まえた位置に留める
+static void OmegaZero_Ranbu3(BossOmegaZero* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      PlaySound(SE_OMEGAZERO_CHARGE_SABER);
+      SetSpriteAnimation(p, MOTION(CM017_ZERO_SABER_SLASH_UP, 0));
+      p->work[2] = 0;
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      _FUN_0801779c(p);
+      UpdateSpriteAnimation(p);
+      if ((p->motion.cmdIdx == 1) && (p->work[2] == 0)) {
+        p->work[2] = 1;
+        CreateOmegaZeroSaber((Entity*)p, 12);
+      }
+      if (IsSpriteAnimEnd(p)) p->mode[2]++;
+      break;
+    }
+    case 2: {
+      PlaySound(SE_OMEGAZERO_VOICE_eb);
+      CreateOmegaZeroSaber((Entity*)p, 13);
+      SetSpriteAnimation(p, MOTION(CM015_ZERO_SABER_TRIPLE2, 0));
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 3: {
+      _FUN_0801779c(p);
+      UpdateSpriteAnimation(p);
+      if (IsSpriteAnimEnd(p)) p->mode[1] = 23, p->mode[2] = 0;
+      break;
+    }
+  }
+
+  pZero2->pos.x = UNK_COORD(p)->x;
+  pZero2->pos.y = UNK_COORD(p)->y;
 }
 
 // 01 17 xx --
-static void ozRanbu4(struct Boss* p) {
-  switch ((p->s).mode[2]) {
+static void OmegaZero_Ranbu4(BossOmegaZero* p) {
+  switch (p->mode[2]) {
     case 0: {
       PlaySound(SE_OMEGAZERO_VOICE_ec);
-      CreateOmegaZeroSaber((struct Entity*)p, 14);
-      SetSpriteAnimation(p, MOTION(DM016_ZERO_SABER_TRIPLE3, 0));
-      (p->s).mode[2]++;
+      CreateOmegaZeroSaber((Entity*)p, 14);
+      SetSpriteAnimation(p, MOTION(CM016_ZERO_SABER_TRIPLE3, 0));
+      p->mode[2]++;
       FALLTHROUGH;
     }
     case 1: {
-      FUN_0801779c(&p->s);
+      _FUN_0801779c(p);
       UpdateSpriteAnimation(p);
-      if (IsSpriteAnimEnd(p)) (p->s).mode[2]++;
+      if (IsSpriteAnimEnd(p)) p->mode[2]++;
       break;
     }
 
     case 2: {
       PlaySound(SE_OMEGAZERO_CHARGE_SABER);
-      SetSpriteAnimation(p, MOTION(DM017_ZERO_SABER_SLASH_UP, 0));
-      (p->s).work[2] = 0;
-      (p->s).mode[2]++;
+      SetSpriteAnimation(p, MOTION(CM017_ZERO_SABER_SLASH_UP, 0));
+      p->work[2] = 0;
+      p->mode[2]++;
       FALLTHROUGH;
     }
     case 3: {
-      FUN_0801779c(&p->s);
+      _FUN_0801779c(p);
       UpdateSpriteAnimation(p);
-      if (((p->s).motion.cmdIdx == 1) && ((p->s).work[2] == 0)) {
-        (p->s).work[2] = 1;
-        CreateOmegaZeroSaber((struct Entity*)p, 15);
+      if ((p->motion.cmdIdx == 1) && (p->work[2] == 0)) {
+        p->work[2] = 1;
+        CreateOmegaZeroSaber((Entity*)p, 15);
       }
       if (IsSpriteAnimEnd(p)) {
-        (p->s).mode[1] = 11, (p->s).mode[2] = 0;
+        p->mode[1] = 11, p->mode[2] = 0;
       }
-      break;
-    }
-
-    default: {
       break;
     }
   }
 
-  (pZero2->s).coord.x = (p->s).unk_coord.x;
-  (pZero2->s).coord.y = (p->s).unk_coord.y;
+  pZero2->pos.x = UNK_COORD(p)->x;
+  pZero2->pos.y = UNK_COORD(p)->y;
 }
 
 // 02 00 xx --
-static void ozDeath0(struct Boss* p) {
-  switch ((p->s).mode[2]) {
+static void OmegaZero_Death0(BossOmegaZero* p) {
+  switch (p->mode[2]) {
     case 0: {
       EXIT_BODY(p);
       if ((gStageRun.missionStatus & MISSION_STAY) && !(gStageRun.vm.active & VM_ACTIVE)) {
         gStageRun.missionStatus &= ~MISSION_STAY;
         gStageRun.missionStatus |= MISSION_SUCCESS;
       }
-      (p->s).work[2] = 80;
-      SetSpriteAnimation(p, MOTION(DM050_ZERO_STUN, 1));
-      (p->s).mode[2]++;
+      p->work[2] = 80;
+      SetSpriteAnimation(p, MOTION(CM050_ZERO_STUN, 1));
+      p->mode[2]++;
       FALLTHROUGH;
     }
     case 1: {
       UpdateSpriteAnimation(p);
-      (p->s).work[2]--;
-      if ((p->s).scriptEntity->flags & (1 << 7)) {
-        (p->s).mode[2]++;
+      p->work[2]--;
+      if (p->actor->signals & BOSS_SIGNAL_DEATH) {
+        p->mode[2]++;
       }
       break;
     }
 
     case 2: {
-      (p->s).unk_2c = CreateBossExplosion((struct Entity*)p, (Coords32*)sExplosionCoords);
-      (p->s).mode[2]++;
+      p->link = CreateBossExplosion((Entity*)p, (Coords32*)sOmegaZeroExplosionCoords);
+      p->mode[2]++;
       FALLTHROUGH;
     }
     case 3: {
-      if (((p->s).unk_2c)->mode[0] >= 2) {
+      if ((p->link)->mode[0] >= 2) {
         gStageRun.vm.active |= VM_FLAG1;
-        (p->s).mode[2]++;
+        p->mode[2]++;
       }
       break;
     }
@@ -2355,37 +1209,37 @@ static void ozDeath0(struct Boss* p) {
 }
 
 // 02 01 xx --
-static void ozDeath1(struct Boss* p) {
-  switch ((p->s).mode[2]) {
+static void OmegaZero_Death1(BossOmegaZero* p) {
+  switch (p->mode[2]) {
     case 0: {
       EXIT_BODY(p);
       if ((gStageRun.missionStatus & MISSION_STAY) && !(gStageRun.vm.active & VM_ACTIVE)) {
         gStageRun.missionStatus &= ~MISSION_STAY;
         gStageRun.missionStatus |= MISSION_SUCCESS;
       }
-      (p->s).work[2] = 80;
-      SetSpriteAnimation(p, MOTION(DM050_ZERO_STUN, 1));
-      (p->s).mode[2]++;
+      p->work[2] = 80;
+      SetSpriteAnimation(p, MOTION(CM050_ZERO_STUN, 1));
+      p->mode[2]++;
       FALLTHROUGH;
     }
     case 1: {
       UpdateSpriteAnimation(p);
-      (p->s).work[2]--;
-      if ((p->s).scriptEntity->flags & (1 << 7)) {
-        (p->s).mode[2]++;
+      p->work[2]--;
+      if (p->actor->signals & BOSS_SIGNAL_DEATH) {
+        p->mode[2]++;
       }
       break;
     }
 
     case 2: {
-      (p->s).unk_2c = CreateBossExplosion((struct Entity*)p, (Coords32*)&sExplosionCoords[1]);
-      (p->s).mode[2]++;
+      p->link = CreateBossExplosion((Entity*)p, (Coords32*)&sOmegaZeroExplosionCoords[1]);
+      p->mode[2]++;
       FALLTHROUGH;
     }
     case 3: {
-      if (((p->s).unk_2c)->mode[0] >= 2) {
+      if ((p->link)->mode[0] >= 2) {
         gStageRun.vm.active |= VM_FLAG1;
-        (p->s).mode[2]++;
+        p->mode[2]++;
       }
       break;
     }
@@ -2396,88 +1250,79 @@ static void ozDeath1(struct Boss* p) {
   }
 }
 
-// 0x0836512c
-static const struct Collision sCollisions[6] = {
+static const HitboxDef sOmegaZeroHitboxDefs[6] = {
     {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      LAYER(0xFFFFFFFF),
-      hitzone : 0,
-      hardness : HARDNESS_B3,
-      remaining : 0,
-      range : {PIXEL(0), PIXEL(0), PIXEL(8), PIXEL(8)},
-    },
-
-    // --------------------------------------------
+     kind : HITBOX_HURT,
+     faction : FACTION_ENEMY,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 0,
+     hardness : HARDNESS_B3,
+     remaining : 0,
+     range : {PIXEL(0), PIXEL(0), PIXEL(8), PIXEL(8)},
+     },
 
     {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {-PIXEL(1), -PIXEL(14), PIXEL(16), PIXEL(30)},
-    },
+     kind : HITBOX_ATTACK,
+     faction : FACTION_ENEMY,
+     role : ROLE_BOSS,
+     damage : 3,
+     remaining : 1,
+     layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+     range : {-PIXEL(1), -PIXEL(14), PIXEL(16), PIXEL(30)},
+     },
     {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      LAYER(0xFFFFFFFF),
-      hitzone : 5,
-      hardness : HARDNESS_B3,
-      remaining : 0,
-      range : {-PIXEL(1), -PIXEL(14), PIXEL(16), PIXEL(30)},
-    },
-
-    // --------------------------------------------
+     kind : HITBOX_HURT,
+     faction : FACTION_ENEMY,
+     role : ROLE_BOSS,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 5,
+     hardness : HARDNESS_B3,
+     remaining : 0,
+     range : {-PIXEL(1), -PIXEL(14), PIXEL(16), PIXEL(30)},
+     },
 
     {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {-PIXEL(2), -PIXEL(10), PIXEL(26), PIXEL(22)},
-    },
+     kind : HITBOX_ATTACK,
+     faction : FACTION_ENEMY,
+     role : ROLE_BOSS,
+     damage : 3,
+     remaining : 1,
+     layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+     range : {-PIXEL(2), -PIXEL(10), PIXEL(26), PIXEL(22)},
+     },
     {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      LAYER(0xFFFFFFFF),
-      hitzone : 5,
-      hardness : HARDNESS_B3,
-      remaining : 0,
-      range : {-PIXEL(2), -PIXEL(10), PIXEL(26), PIXEL(22)},
-    },
-
-    // --------------------------------------------
+     kind : HITBOX_HURT,
+     faction : FACTION_ENEMY,
+     role : ROLE_BOSS,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 5,
+     hardness : HARDNESS_B3,
+     remaining : 0,
+     range : {-PIXEL(2), -PIXEL(10), PIXEL(26), PIXEL(22)},
+     },
 
     {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      remaining : 0,
-      layer : 0x00000001,
-      range : {-PIXEL(1), -PIXEL(14), PIXEL(16), PIXEL(30)},
-    },
-};
+     kind : HITBOX_ATTACK,
+     faction : FACTION_ENEMY,
+     role : ROLE_BOSS,
+     damage : 3,
+     remaining : 0,
+     layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+     range : {-PIXEL(1), -PIXEL(14), PIXEL(16), PIXEL(30)},
+     },
+};  // 0x0836512C
 
 // clang-format off
-static const u8 sModes[16 * 3] = {
-    /* range short */   5, 5, 5, 5, 5, 5, 11, 11, 15, 15, 15, 15, 16, 16, 16, 16,
-    /* range middle */  8, 8, 8, 8, 11, 11, 20, 20, 14, 14, 14, 14, 17, 17, 17, 17,
-    /* range long */    2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 11, 11, 11, 11,
-}; // 0x083651bc
+static const u8 sModes[3][16] = {
+    /* range short */  {5, 5, 5, 5, 5, 5, 11, 11, 15, 15, 15, 15, 16, 16, 16, 16},
+    /* range middle */ {8, 8, 8, 8, 11, 11, 20, 20, 14, 14, 14, 14, 17, 17, 17, 17},
+    /* range long */   {2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 11, 11, 11, 11},
+}; // 0x083651BC
 // clang-format on
 
-// 0x083651ec
-static const u8 sInitModes[4] = {1, 0, 0, 0};
+static const u8 sOmegaZeroInitModes[4] = {1, 0, 0, 0};  // 0x083651EC
 
-// 0x083651f0
-static const Coords32 sExplosionCoords[2] = {
+static const Coords32 sOmegaZeroExplosionCoords[2] = {
     {PIXEL(0), -PIXEL(28)},
     {PIXEL(0), -PIXEL(28)},
-};
+};  // 0x083651F0

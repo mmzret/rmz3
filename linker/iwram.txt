@@ -1,6 +1,0 @@
-		src/system.o (iwram_data);
-		src/palette.o (iwram_data);
-		src/gpu_regs.o (iwram_data);
-		src/collision.o (iwram_data);
-		src/entity_manager.o (iwram_data);
-		src/iwram.o (iwram_data);

@@ -1,271 +1,203 @@
+#include "widget/cursor_triangle.h"
+
 #include "game.h"
 #include "global.h"
 #include "widget.h"
+#include "widget_id.h"
 
 // 三角形のカーソル (▲, ▼, ▶)
 // ▲, ▼ は　(セルヴォに話しかけて行う)ディスク解析のメニューでスクロールできることを示すために使用されている
 // ▶ は　サイバーエルフのリストのカーソルとして使用されている
 
-static void MenuCursor_Init(struct Widget* p);
-static void MenuCursor_Update(struct Widget* p);
-static void MenuCursor_Die(struct Widget* p);
+static void TriangleCursor_Init(Widget*);
+static void TriangleCursor_Update(Widget*);
+static void TriangleCursor_Die(Widget*);
 
-// clang-format off
-const WidgetRoutine gMenuCursorRoutine = {
-    [ENTITY_INIT] =      (void*)MenuCursor_Init,
-    [ENTITY_UPDATE] =    (void*)MenuCursor_Update,
-    [ENTITY_DIE] =       (void*)MenuCursor_Die,
+const WidgetRoutine gTriangleCursorRoutine = {
+    [ENTITY_INIT] = (void*)TriangleCursor_Init,
+    [ENTITY_UPDATE] = (void*)TriangleCursor_Update,
+    [ENTITY_DIE] = (void*)TriangleCursor_Die,
     [ENTITY_DISAPPEAR] = (void*)DeleteWidget,
-    [ENTITY_EXIT] =      (void*)DeleteEntity,
+    [ENTITY_EXIT] = (void*)DeleteEntity,
 };
-// clang-format on
 
-// ------------------------------------------------------------------------------------------------------------------------------------
-
-// 0x080e7564
-struct Entity* CreateTriangleCursor(struct GameState* g, u8 kind) {
-  struct Entity* p = AllocEntityLast(gWidgetHeaderPtr);
+// 0x080E7564
+Entity* CreateTriangleCursor(GameState* g, u8 kind) {
+  Widget* p = AllocEntityLast(gWidgetHeaderPtr);
   if (p != NULL) {
-    INIT_WIDGET_ROUTINE(p, 8);
-    p->unk_28 = (void*)g;
+    INIT_WIDGET_ROUTINE(p, WIDGET_TRIANGLE_CURSOR);
+    p->owner = (void*)g;
     p->work[0] = kind, p->work[1] = 0;
   }
-  return p;
+  return (Entity*)p;
 }
 
-// --------------------------------------------
+static void TriangleCursor_InitElfUp(Widget*);
+static void TriangleCursor_InitElfDown(Widget*);
+static void TriangleCursor_InitElfList(Widget*);
+static void TriangleCursor_InitDiskUp(Widget*);
+static void TriangleCursor_InitDiskDown(Widget*);
+static void TriangleCursor_InitElfConfirm(Widget*);
 
-static void FUN_080e76b4(struct Widget* p);
-static void FUN_080e76dc(struct Widget* p);
-static void FUN_080e7704(struct Widget* p);
-static void FUN_080e7720(struct Widget* p);
-static void FUN_080e7748(struct Widget* p);
-static void FUN_080e7770(struct Widget* p);
-
-static void MenuCursor_Init(struct Widget* p) {
-  // clang-format off
-  static const WidgetFunc sInitializers[6] = {
-      FUN_080e76b4,
-      FUN_080e76dc,
-      FUN_080e7704,
-      FUN_080e7720,
-      FUN_080e7748,
-      FUN_080e7770,
+static void TriangleCursor_Init(Widget* p) {
+  static const WidgetFunc sTriangleCursorInitializers[6] = {
+      [TRIANGLE_CURSOR_ELF_UP] = TriangleCursor_InitElfUp,
+      [TRIANGLE_CURSOR_ELF_DOWN] = TriangleCursor_InitElfDown,
+      [TRIANGLE_CURSOR_ELF_LIST] = TriangleCursor_InitElfList,
+      [TRIANGLE_CURSOR_DISK_UP] = TriangleCursor_InitDiskUp,
+      [TRIANGLE_CURSOR_DISK_DOWN] = TriangleCursor_InitDiskDown,
+      [TRIANGLE_CURSOR_ELF_CONFIRM] = TriangleCursor_InitElfConfirm,
   };
-  // clang-format on
   SET_WIDGET_ROUTINE(p, ENTITY_UPDATE);
-  InitNonAffineMotion(&p->s);
-  (p->s).flags |= DISPLAY;
-  (p->s).flags |= FLIPABLE;
-  (p->s).spr.xflip = FALSE, (p->s).spr.oam.xflip = FALSE;
-  (p->s).flags &= ~X_FLIP;
-  (sInitializers[(p->s).work[0]])(p);
-  MenuCursor_Update(p);
+  EnableSpriteAnimation_Normal(p);
+  p->flags |= DISPLAY;
+  p->flags |= FLIPABLE;
+  SET_FACING_2(p, FALSE);
+  (sTriangleCursorInitializers[p->work[0]])(p);
+  TriangleCursor_Update(p);
 }
 
-// --------------------------------------------
+static void TriangleCursor_UpdateElfUp(Widget*);
+static void TriangleCursor_UpdateElfDown(Widget*);
+static void TriangleCursor_UpdateElfList(Widget*);
+static void TriangleCursor_UpdateDiskUp(Widget*);
+static void TriangleCursor_UpdateDiskDown(Widget*);
+static void TriangleCursor_UpdateElfConfirm(Widget*);
 
-static void FUN_080e778c(struct Widget* w);
-static void FUN_080e77c0(struct Widget* w);
-static void FUN_080e77f4(struct Widget* w);
-static void FUN_080e786c(struct Widget* w);
-static void FUN_080e789c(struct Widget* w);
-static void FUN_080e78cc(struct Widget* w);
-
-// clang-format off
-static const WidgetFunc sUpdates[6] = {
-    FUN_080e778c,
-    FUN_080e77c0,
-    FUN_080e77f4,
-    FUN_080e786c,
-    FUN_080e789c,
-    FUN_080e78cc,
+static const WidgetFunc sTriangleCursorUpdates[6] = {
+    [TRIANGLE_CURSOR_ELF_UP] = TriangleCursor_UpdateElfUp,
+    [TRIANGLE_CURSOR_ELF_DOWN] = TriangleCursor_UpdateElfDown,
+    [TRIANGLE_CURSOR_ELF_LIST] = TriangleCursor_UpdateElfList,
+    [TRIANGLE_CURSOR_DISK_UP] = TriangleCursor_UpdateDiskUp,
+    [TRIANGLE_CURSOR_DISK_DOWN] = TriangleCursor_UpdateDiskDown,
+    [TRIANGLE_CURSOR_ELF_CONFIRM] = TriangleCursor_UpdateElfConfirm,
 };
-// clang-format on
 
-NAKED static void MenuCursor_Update(struct Widget* w) {
-  asm(".syntax unified\n\
-	push {r4, lr}\n\
-	adds r4, r0, #0\n\
-	ldr r2, [r4, #0x28]\n\
-	ldrb r0, [r4, #0x10]\n\
-	cmp r0, #2\n\
-	bls _080E762C\n\
-	cmp r0, #5\n\
-	bne _080E7648\n\
-_080E762C:\n\
-	ldr r1, _080E7644 @ =0x00000DFC\n\
-	adds r0, r2, r1\n\
-	ldrb r1, [r0, #0xf]\n\
-	movs r0, #0xfc\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	bne _080E7652\n\
-	ldrb r0, [r2, #3]\n\
-	cmp r0, #0\n\
-	bne _080E767C\n\
-	b _080E7652\n\
-	.align 2, 0\n\
-_080E7644: .4byte 0x00000DFC\n\
-_080E7648:\n\
-	ldr r1, _080E7674 @ =0x00000DCC\n\
-	adds r0, r2, r1\n\
-	ldrb r0, [r0, #0xd]\n\
-	cmp r0, #0\n\
-	beq _080E767C\n\
-_080E7652:\n\
-	ldrb r1, [r4, #0xa]\n\
-	movs r0, #0xfe\n\
-	ands r0, r1\n\
-	movs r1, #0xfd\n\
-	ands r0, r1\n\
-	strb r0, [r4, #0xa]\n\
-	ldr r1, _080E7678 @ =gWidgetFnTable\n\
-	ldrb r0, [r4, #9]\n\
-	lsls r0, r0, #2\n\
-	adds r0, r0, r1\n\
-	movs r1, #3\n\
-	str r1, [r4, #0xc]\n\
-	ldr r0, [r0]\n\
-	ldr r0, [r0, #0xc]\n\
-	str r0, [r4, #0x14]\n\
-	b _080E7692\n\
-	.align 2, 0\n\
-_080E7674: .4byte 0x00000DCC\n\
-_080E7678: .4byte gWidgetFnTable\n\
-_080E767C:\n\
-	ldr r0, _080E7698 @ =0x08372134\n\
-	ldrb r1, [r4, #0x10]\n\
-	lsls r1, r1, #2\n\
-	adds r1, r1, r0\n\
-	ldr r1, [r1]\n\
-	adds r0, r4, #0\n\
-	bl _call_via_r1\n\
-	adds r0, r4, #0\n\
-	bl UpdateEntityAnim\n\
-_080E7692:\n\
-	pop {r4}\n\
-	pop {r0}\n\
-	bx r0\n\
-	.align 2, 0\n\
-_080E7698: .4byte sUpdates\n\
- .syntax divided\n");
+static void TriangleCursor_Update(Widget* p) {
+  GameState* g = (GameState*)p->owner;
+  if (p->work[0] <= TRIANGLE_CURSOR_ELF_LIST || p->work[0] == TRIANGLE_CURSOR_ELF_CONFIRM) {
+    if (ELF_MENU->flags.closing || g->mode[3] == 0) {
+      p->flags &= ~DISPLAY;
+      p->flags &= ~FLIPABLE;
+      SET_WIDGET_ROUTINE(p, ENTITY_DISAPPEAR);
+      return;
+    }
+  } else if (DEX_STATE(g)->exiting) {
+    p->flags &= ~DISPLAY;
+    p->flags &= ~FLIPABLE;
+    SET_WIDGET_ROUTINE(p, ENTITY_DISAPPEAR);
+    return;
+  }
+  sTriangleCursorUpdates[p->work[0]](p);
+  UpdateSpriteAnimation(p);
 }
 
-// --------------------------------------------
+static void TriangleCursor_Die(Widget* p) { SET_WIDGET_ROUTINE(p, ENTITY_EXIT); }
 
-static void MenuCursor_Die(struct Widget* w) { SET_WIDGET_ROUTINE(w, ENTITY_EXIT); }
-
-// --------------------------------------------
-
-static void FUN_080e76b4(struct Widget* w) {
-  InitNonAffineMotion(&w->s);
-  SetSpriteAnimation(w, MOTION(SM083_ELF_MENU_ICON, 10));  // ▲
-  (w->s).coord.x = PIXEL(356);
-  (w->s).coord.y = PIXEL(6);
+static void TriangleCursor_InitElfUp(Widget* p) {
+  EnableSpriteAnimation_Normal(p);
+  SetSpriteAnimation(p, MOTION(OM083_ELF_MENU_ICON, 10));  // ▲
+  p->pos.x = PIXEL(356);
+  p->pos.y = PIXEL(6);
 }
 
-static void FUN_080e76dc(struct Widget* w) {
-  InitNonAffineMotion(&w->s);
-  SetSpriteAnimation(w, MOTION(SM083_ELF_MENU_ICON, 12));  // ▼
-  (w->s).coord.x = PIXEL(356);
-  (w->s).coord.y = PIXEL(122);
+static void TriangleCursor_InitElfDown(Widget* p) {
+  EnableSpriteAnimation_Normal(p);
+  SetSpriteAnimation(p, MOTION(OM083_ELF_MENU_ICON, 12));  // ▼
+  p->pos.x = PIXEL(356);
+  p->pos.y = PIXEL(122);
 }
 
-static void FUN_080e7704(struct Widget* w) {
-  InitNonAffineMotion(&w->s);
-  SetSpriteAnimation(w, MOTION(SM083_ELF_MENU_ICON, 14));  // ▶
+static void TriangleCursor_InitElfList(Widget* p) {
+  EnableSpriteAnimation_Normal(p);
+  SetSpriteAnimation(p, MOTION(OM083_ELF_MENU_ICON, 14));  // ▶
 }
 
-static void FUN_080e7720(struct Widget* w) {
-  InitNonAffineMotion(&w->s);
-  SetSpriteAnimation(w, MOTION(SM083_ELF_MENU_ICON, 10));  // ▲
-  (w->s).coord.x = PIXEL(114);
-  (w->s).coord.y = PIXEL(14);
+static void TriangleCursor_InitDiskUp(Widget* p) {
+  EnableSpriteAnimation_Normal(p);
+  SetSpriteAnimation(p, MOTION(OM083_ELF_MENU_ICON, 10));  // ▲
+  p->pos.x = PIXEL(114);
+  p->pos.y = PIXEL(14);
 }
 
-static void FUN_080e7748(struct Widget* w) {
-  InitNonAffineMotion(&w->s);
-  SetSpriteAnimation(w, MOTION(SM083_ELF_MENU_ICON, 12));  // ▼
-  (w->s).coord.x = PIXEL(114);
-  (w->s).coord.y = PIXEL(128);
+static void TriangleCursor_InitDiskDown(Widget* p) {
+  EnableSpriteAnimation_Normal(p);
+  SetSpriteAnimation(p, MOTION(OM083_ELF_MENU_ICON, 12));  // ▼
+  p->pos.x = PIXEL(114);
+  p->pos.y = PIXEL(128);
 }
 
-static void FUN_080e7770(struct Widget* w) {
-  InitNonAffineMotion(&w->s);
-  SetSpriteAnimation(w, MOTION(SM083_ELF_MENU_ICON, 14));  // ▶
+static void TriangleCursor_InitElfConfirm(Widget* p) {
+  EnableSpriteAnimation_Normal(p);
+  SetSpriteAnimation(p, MOTION(OM083_ELF_MENU_ICON, 14));  // ▶
 }
 
-// --------------------------------------------
-
-static void FUN_080e778c(struct Widget* w) {
-  struct GameState* g = (struct GameState*)(w->s).unk_28;
-  if ((g->mode[3] == 3) && ((&((g->sceneState).menu).elf)->unk_f & (1 << 0))) {
-    (w->s).flags |= DISPLAY;
+static void TriangleCursor_UpdateElfUp(Widget* p) {
+  GameState* g = (GameState*)p->owner;
+  if ((g->mode[3] == 3) && (&((g->scene).menu).elf)->flags.moreAbove) {
+    p->flags |= DISPLAY;
   } else {
-    (w->s).flags &= ~DISPLAY;
+    p->flags &= ~DISPLAY;
   }
 }
 
-static void FUN_080e77c0(struct Widget* w) {
-  struct GameState* g = (struct GameState*)(w->s).unk_28;
-  if ((g->mode[3] == 3) && ((&((g->sceneState).menu).elf)->unk_f & (1 << 1))) {
-    (w->s).flags |= DISPLAY;
+static void TriangleCursor_UpdateElfDown(Widget* p) {
+  GameState* g = (GameState*)p->owner;
+  if ((g->mode[3] == 3) && (&((g->scene).menu).elf)->flags.moreBelow) {
+    p->flags |= DISPLAY;
   } else {
-    (w->s).flags &= ~DISPLAY;
+    p->flags &= ~DISPLAY;
   }
 }
 
-static void FUN_080e77f4(struct Widget* w) {
-  struct GameState* g = (struct GameState*)(w->s).unk_28;
+static void TriangleCursor_UpdateElfList(Widget* p) {
+  GameState* g = (GameState*)p->owner;
   if (g->mode[3] == 2) {
-    (w->s).flags |= DISPLAY;
-    (w->s).coord.x = PIXEL(10);
-    (w->s).coord.y = PIXEL(9);
-    (w->s).coord.x = ((&((g->sceneState).menu).elf)->tab * PIXEL(16)) + PIXEL(10);
+    p->flags |= DISPLAY;
+    p->pos.x = PIXEL(10), p->pos.y = PIXEL(9);
+    p->pos.x = ((&((g->scene).menu).elf)->tab * PIXEL(16)) + PIXEL(10);
   } else if (g->mode[3] == 3) {
-    (w->s).flags |= DISPLAY;
-    (w->s).coord.x = PIXEL(8);
-    (w->s).coord.y = PIXEL(23);
-    (w->s).coord.y = ((&((g->sceneState).menu).elf)->cursor * PIXEL(16)) + PIXEL(23);
+    p->flags |= DISPLAY;
+    p->pos.x = PIXEL(8), p->pos.y = PIXEL(23);
+    p->pos.y = ((&((g->scene).menu).elf)->cursor * PIXEL(16)) + PIXEL(23);
   } else {
-    (w->s).flags &= ~DISPLAY;
+    p->flags &= ~DISPLAY;
   }
-  (w->s).coord.x += PIXEL(256);
+  p->pos.x += PIXEL(256);
 }
 
-static void FUN_080e786c(struct Widget* w) {
-  struct GameState* g = (struct GameState*)(w->s).unk_28;
-  if ((g->mode[2] == 0) && (&(g->sceneState).menu)->unk_0b != 0) {
-    (w->s).flags |= DISPLAY;
+static void TriangleCursor_UpdateDiskUp(Widget* p) {
+  GameState* g = (GameState*)p->owner;
+  if ((g->mode[2] == 0) && DEX_STATE(g)->topRow != 0) {
+    p->flags |= DISPLAY;
   } else {
-    (w->s).flags &= ~DISPLAY;
-  }
-}
-
-static void FUN_080e789c(struct Widget* w) {
-  struct GameState* g = (struct GameState*)(w->s).unk_28;
-  if ((g->mode[2] == 0) && (&(g->sceneState).menu)->unk_0b != 30) {
-    (w->s).flags |= DISPLAY;
-  } else {
-    (w->s).flags &= ~DISPLAY;
+    p->flags &= ~DISPLAY;
   }
 }
 
-static void FUN_080e78cc(struct Widget* w) {
-  struct GameState* g = (struct GameState*)(w->s).unk_28;
-  if ((&(g->sceneState).menu)->unk_4b != 2) {
-    (w->s).flags &= ~DISPLAY;
-    (w->s).flags &= ~FLIPABLE;
-    SET_WIDGET_ROUTINE(w, ENTITY_DISAPPEAR);
+static void TriangleCursor_UpdateDiskDown(Widget* p) {
+  GameState* g = (GameState*)p->owner;
+  if ((g->mode[2] == 0) && DEX_STATE(g)->topRow != 30) {
+    p->flags |= DISPLAY;
+  } else {
+    p->flags &= ~DISPLAY;
+  }
+}
+
+static void TriangleCursor_UpdateElfConfirm(Widget* p) {
+  GameState* g = (GameState*)p->owner;
+  if ((&(g->scene).menu)->step != 2) {
+    p->flags &= ~DISPLAY;
+    p->flags &= ~FLIPABLE;
+    SET_WIDGET_ROUTINE(p, ENTITY_DISAPPEAR);
     return;
   }
 
-  if ((&(g->sceneState).menu.elf)->unk_e != 0) {
-    (w->s).coord.x = PIXEL(185);
+  if ((&(g->scene).menu.elf)->confirmChoice != 0) {
+    p->pos.x = PIXEL(185);
   } else {
-    (w->s).coord.x = PIXEL(145);
+    p->pos.x = PIXEL(145);
   }
-  (w->s).coord.y = PIXEL(112);
-  (w->s).coord.x += PIXEL(256);
+  p->pos.y = PIXEL(112);
+  p->pos.x += PIXEL(256);
 }

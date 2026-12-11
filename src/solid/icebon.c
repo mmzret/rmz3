@@ -1,311 +1,355 @@
-#include "collision.h"
 #include "element.h"
+#include "enemy.h"
+#include "entity_pool.h"
 #include "global.h"
-#include "overworld.h"
-#include "physics.h"
+#include "hitbox.h"
+#include "mod.h"
+#include "player.h"
+#include "progress.h"
+#include "random.h"
+#include "score.h"
 #include "solid.h"
+#include "sound.h"
+#include "system_data.h"
+#include "vfx.h"
+#include "vfx/battle.h"
+#include "vfx/bubble.h"
+#include "world.h"
 
-static const Coords32 Coord_0836fc80;
-static const struct Rect sSize;
+static const Coords32 sIcebonEffectOffset;
+static const Rect sIcebonSize;
+static const u8 sIcebonInitModes[2];
+static const MotionID sIcebonMotions[4];
 
-struct IcebonObject {
-  OBJECT_HDR;
-  // props (16bytes, offset: 0xB4..)
-  void* elfx;
-  u8 unk_04[12];
-};
-static_assert(sizeof(struct IcebonObject) == sizeof(struct Solid));
+void FUN_080b83d4(Entity* e, Coords32* c, Coords32* dc, s32 y, MotionID* motions, u8 frame);
+void CreateIcebonIceCube(Entity* e, u8 n);
+void CreateIcebonIceMakingMist(s32 x, s32 y);
 
-static const SolidFunc sIcebonDeathSeq[2];
-const struct Collision sIcebonCollisions[3];
+typedef struct Icebon {
+  HITBOX_ENTITY_HDR;
+  void* elfx;     // 0xB4
+  u8 unk_04[12];  // 0xB8
+} Icebon;
+static_assert(sizeof(Icebon) == sizeof(Solid));
 
-static void Icebon_Init(struct Solid* p);
-static void Icebon_Update(struct Solid* p);
-static void Icebon_Die(struct Solid* p);
+typedef void (*IcebonFunc)(Icebon*);
 
-// clang-format off
+static const SolidFunc sIcebonDies[2];
+const HitboxDef sIcebonHitboxDefs[3];
+
+static void Icebon_Init(Icebon* p);
+static void Icebon_Update(Icebon* p);
+static void Icebon_Die(Icebon* p);
+
 const SolidRoutine gIcebonRoutine = {
-    [ENTITY_INIT] =      (SolidFunc)Icebon_Init,
-    [ENTITY_UPDATE] =    (SolidFunc)Icebon_Update,
-    [ENTITY_DIE] =       (SolidFunc)Icebon_Die,
+    [ENTITY_INIT] = (SolidFunc)Icebon_Init,
+    [ENTITY_UPDATE] = (SolidFunc)Icebon_Update,
+    [ENTITY_DIE] = (SolidFunc)Icebon_Die,
     [ENTITY_DISAPPEAR] = (SolidFunc)DeleteSolid,
-    [ENTITY_EXIT] =      (SolidFunc)DeleteEntity,
+    [ENTITY_EXIT] = (SolidFunc)DeleteEntity,
 };
-// clang-format on
 
-void nop_080c9e90(struct Body* _ UNUSED) { return; }
+void Icebon_OnHit(HitboxBody* _) { return; }
 
-// 0x080c9e94
-static void CreateElementEffect(struct IcebonObject* p) {
+// 0x080C9E94
+static void Icebon_CreateElementEffect(Icebon* p) {
   if ((p->elfx == NULL) && ((p->body).status & BODY_STATUS_WHITE)) {
-    if ((((p->s).coord.y - PIXEL(15)) <= gOverworld.sea) || ((p->body).elemented != ELEMENT_FLAME)) {
-      p->elfx = (void*)ApplyElementEffect(0, (Object*)p, &Coord_0836fc80);
+    if (((p->pos.y - PIXEL(15)) <= gWorld.sea) || ((p->body).hitElement != ELEMENT_FLAME)) {
+      p->elfx = Element_ApplyEffect(0, (HitboxEntity*)p, &sIcebonEffectOffset);
       if (p->elfx != NULL) {
-        (p->s).mode[1] = 0, (p->s).mode[2] = 0;
+        p->mode[1] = 0, p->mode[2] = 0;
       }
     }
   }
 }
 
-static bool8 tryKillIcebon(Object* p) {
+static bool8 Icebon_TryKill(Icebon* p) {
   if ((p->body).status & BODY_STATUS_DEAD) {
     SET_SOLID_ROUTINE(p, ENTITY_DIE);
     if ((p->body).status & BODY_STATUS_SLASHED) {
-      (p->s).mode[1] = 1;
+      p->mode[1] = 1;
     } else {
-      (p->s).mode[1] = 0;
+      p->mode[1] = 0;
     }
-    Icebon_Die((struct Solid*)p);
+    Icebon_Die(p);
     return TRUE;
   }
   return FALSE;
 }
 
-// --------------------------------------------
-
-NAKED static void Icebon_Init(struct Solid* p) {
-  asm(".syntax unified\n\
-	push {r4, r5, r6, lr}\n\
-	adds r6, r0, #0\n\
-	ldrb r1, [r6, #0xb]\n\
-	movs r0, #8\n\
-	orrs r0, r1\n\
-	strb r0, [r6, #0xb]\n\
-	ldr r0, _080C9FC0 @ =sSize\n\
-	str r0, [r6, #0x30]\n\
-	movs r2, #1\n\
-	strh r2, [r6, #0x26]\n\
-	ldr r1, _080C9FC4 @ =gSolidFnTable\n\
-	ldrb r0, [r6, #9]\n\
-	lsls r0, r0, #2\n\
-	adds r0, r0, r1\n\
-	str r2, [r6, #0xc]\n\
-	ldr r0, [r0]\n\
-	ldr r0, [r0, #4]\n\
-	str r0, [r6, #0x14]\n\
-	ldr r1, _080C9FC8 @ =u8_ARRAY_0836fc90\n\
-	ldrb r0, [r6, #0x10]\n\
-	adds r0, r0, r1\n\
-	ldrb r0, [r0]\n\
-	strb r0, [r6, #0xd]\n\
-	ldrb r0, [r6, #0xa]\n\
-	movs r1, #2\n\
-	orrs r0, r1\n\
-	movs r1, #1\n\
-	movs r4, #0\n\
-	orrs r0, r1\n\
-	strb r0, [r6, #0xa]\n\
-	adds r0, r6, #0\n\
-	bl InitNonAffineMotion\n\
-	ldr r0, _080C9FCC @ =gSystemSavedata\n\
-	ldrb r1, [r0, #0x13]\n\
-	movs r0, #0x20\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	beq _080C9FD8\n\
-	ldr r0, _080C9FD0 @ =gCurStory\n\
-	ldrb r1, [r0, #4]\n\
-	movs r0, #0x40\n\
-	ands r0, r1\n\
-	lsls r0, r0, #0x18\n\
-	lsrs r5, r0, #0x18\n\
-	cmp r5, #0\n\
-	bne _080C9FD8\n\
-	ldrb r0, [r6, #0xa]\n\
-	movs r1, #4\n\
-	orrs r0, r1\n\
-	strb r0, [r6, #0xa]\n\
-	adds r4, r6, #0\n\
-	adds r4, #0x74\n\
-	ldr r1, _080C9FD4 @ =sIcebonCollisions\n\
-	adds r2, r6, #0\n\
-	adds r2, #0x54\n\
-	adds r0, r4, #0\n\
-	movs r3, #0xc\n\
-	b _080C9FF0\n\
-	.align 2, 0\n\
-_080C9FC0: .4byte sSize\n\
-_080C9FC4: .4byte gSolidFnTable\n\
-_080C9FC8: .4byte u8_ARRAY_0836fc90\n\
-_080C9FCC: .4byte gSystemSavedata\n\
-_080C9FD0: .4byte gCurStory\n\
-_080C9FD4: .4byte sIcebonCollisions\n\
-_080C9FD8:\n\
-	ldrb r1, [r6, #0xa]\n\
-	movs r0, #4\n\
-	movs r5, #0\n\
-	orrs r0, r1\n\
-	strb r0, [r6, #0xa]\n\
-	adds r4, r6, #0\n\
-	adds r4, #0x74\n\
-	ldr r1, _080CA024 @ =sIcebonCollisions\n\
-	adds r2, r6, #0\n\
-	adds r2, #0x54\n\
-	adds r0, r4, #0\n\
-	movs r3, #8\n\
-_080C9FF0:\n\
-	bl InitBody\n\
-	str r6, [r4, #0x2c]\n\
-	str r5, [r4, #0x24]\n\
-	ldr r0, _080CA028 @ =nop_080c9e90\n\
-	str r0, [r4, #0x24]\n\
-	adds r0, r6, #0\n\
-	adds r0, #0xb4\n\
-	movs r4, #0\n\
-	str r4, [r0]\n\
-	ldr r0, [r6, #0x54]\n\
-	ldr r1, [r6, #0x58]\n\
-	bl FUN_0800a05c\n\
-	str r0, [r6, #0x58]\n\
-	movs r0, #0x40\n\
-	strb r0, [r6, #0x12]\n\
-	strb r4, [r6, #0x13]\n\
-	str r4, [r6, #0x60]\n\
-	adds r0, r6, #0\n\
-	bl Icebon_Update\n\
-	pop {r4, r5, r6}\n\
-	pop {r0}\n\
-	bx r0\n\
-	.align 2, 0\n\
-_080CA024: .4byte sIcebonCollisions\n\
-_080CA028: .4byte nop_080c9e90\n\
- .syntax divided\n");
+static void Icebon_Init(Icebon* p) {
+  p->flags2 |= ENTI_PHYSICS;
+  p->size = &sIcebonSize;
+  p->physicsAttr = SHAPE_BLOCK;
+  SET_SOLID_ROUTINE(p, ENTITY_UPDATE);
+  p->mode[1] = sIcebonInitModes[p->work[0]];
+  p->flags |= FLIPABLE;
+  p->flags |= DISPLAY;
+  EnableSpriteAnimation_Normal(p);
+  if (FLAG(gSystemSaveData.flags, MOD_ICEBON) && !FLAG(gRunProgress.progress.flags, DEMO_PLAY)) {
+    INIT_BODY(p, sIcebonHitboxDefs, 12, NULL);
+  } else {
+    INIT_BODY(p, sIcebonHitboxDefs, 8, NULL);
+  }
+  HitboxBody_SetOnHit(Icebon_OnHit, &p->body);
+  p->elfx = NULL;
+  p->pos.y = Collision_FindFloorYTilesOnly(p->pos.x, p->pos.y);
+  p->work[2] = 64;
+  p->work[3] = 0;
+  VELOCITY(p)->y = 0;
+  Icebon_Update(p);
 }
 
-// --------------------------------------------
+static void Icebon_PreUpdateMode0(Icebon* p);
+static void Icebon_PreUpdateNop(Icebon* _);
 
-static void icebon_080ca0b8(struct IcebonObject* p);
-static void nop_080ca0b4(void* _ UNUSED);
+static void Icebon_Mode0(Icebon* p);
+static void Icebon_Mode1(Icebon* p);
+static void Icebon_Mode2(Icebon* p);
 
-static void icebon_080ca0e0(Object* p);
-static void icebon_080ca104(Object* p);
-void icebon_080ca154(struct Solid* p);
-
-static void Icebon_Update(struct Solid* p) {
-  static const SolidFunc sUpdates1[3] = {
-      (SolidFunc)icebon_080ca0b8,
-      (SolidFunc)nop_080ca0b4,
-      (SolidFunc)nop_080ca0b4,
+static void Icebon_Update(Icebon* p) {
+  static const IcebonFunc sIcebonPreUpdates[3] = {
+      Icebon_PreUpdateMode0,
+      Icebon_PreUpdateNop,
+      Icebon_PreUpdateNop,
   };
-  static const SolidFunc sUpdates2[3] = {
-      (SolidFunc)icebon_080ca0e0,
-      (SolidFunc)icebon_080ca104,
-      (SolidFunc)icebon_080ca154,
+  static const IcebonFunc sIcebonModes[3] = {
+      Icebon_Mode0,
+      Icebon_Mode1,
+      Icebon_Mode2,
   };
 
-  if (!tryKillIcebon((Object*)p)) {
+  if (!Icebon_TryKill(p)) {
     s32 delta;
 
-    CreateElementEffect((void*)p);
-    (sUpdates1[(p->s).mode[1]])((void*)p);
-    (sUpdates2[(p->s).mode[1]])((void*)p);
-    (p->s).d.y += PIXEL(1) / 4;
-    if ((p->s).d.y > PIXEL(7)) {
-      (p->s).d.y = PIXEL(7);
+    Icebon_CreateElementEffect(p);
+    (sIcebonPreUpdates[p->mode[1]])(p);
+    (sIcebonModes[p->mode[1]])(p);
+    VELOCITY(p)->y += PIXEL(1) / 4;
+    if (VELOCITY(p)->y > PIXEL(7)) {
+      VELOCITY(p)->y = PIXEL(7);
     }
-    (p->s).coord.y += (p->s).d.y;
+    p->pos.y += VELOCITY(p)->y;
 
-    delta = PushoutToUp2((p->s).coord.x, (p->s).coord.y);
+    delta = Collision_PushOutUpTilesOnly(p->pos.x, p->pos.y);
     if (delta < 0) {
-      (p->s).d.y = 0;
-      (p->s).coord.y = (p->s).coord.y + delta;
+      VELOCITY(p)->y = 0;
+      p->pos.y = p->pos.y + delta;
     }
   }
 }
 
-// --------------------------------------------
+static void Icebon_DieNormal(Icebon* p);
+static void Icebon_DieSlashed(Icebon* p);
 
-void icebonDeath0(struct Solid* p);
-void icebonDeath1(struct Solid* p);
-
-static void Icebon_Die(struct Solid* p) {
-  static const SolidFunc sIcebonDeathSeq[2] = {
-      (SolidFunc)icebonDeath0,
-      (SolidFunc)icebonDeath1,
+static void Icebon_Die(Icebon* p) {
+  static const IcebonFunc sIcebonDies[2] = {
+      Icebon_DieNormal,
+      Icebon_DieSlashed,
   };
-  (sIcebonDeathSeq[(p->s).mode[1]])(p);
+  (sIcebonDies[p->mode[1]])(p);
 }
 
-// --------------------------------------------
+static void Icebon_PreUpdateNop(Icebon* _) { return; }
 
-static void nop_080ca0b4(void* _ UNUSED) { return; }
-
-static void icebon_080ca0b8(struct IcebonObject* p) {
-  if ((p->elfx == NULL) || isKilled(p->elfx)) {
+static void Icebon_PreUpdateMode0(Icebon* p) {
+  if ((p->elfx == NULL) || Element_IsEffectDone(p->elfx)) {
     p->elfx = NULL;
-    (p->s).mode[1] = 1, (p->s).mode[2] = 0;
+    p->mode[1] = 1, p->mode[2] = 0;
   }
 }
 
-static void icebon_080ca0e0(Object* p) {
-  if ((p->s).mode[2] == 0) {
-    SetDDP(&p->body, &sIcebonCollisions[2]);
-    (p->s).mode[2]++;
+static void Icebon_Mode0(Icebon* p) {
+  if (p->mode[2] == 0) {
+    Hitbox_SetDefs(&p->body, &sIcebonHitboxDefs[2]);
+    p->mode[2]++;
   }
 }
 
-static void icebon_080ca104(Object* p) {
-  switch ((p->s).mode[2]) {
+static void Icebon_Mode1(Icebon* p) {
+  switch (p->mode[2]) {
     case 0: {
-      SetDDP(&p->body, &sIcebonCollisions[1]);
-      SetSpriteAnimation(p, MOTION(SM016_ICEBON, 0));
-      (p->s).mode[2]++;
+      Hitbox_SetDefs(&p->body, &sIcebonHitboxDefs[1]);
+      SetSpriteAnimation(p, MOTION(OM016_ICEBON, 0));
+      p->mode[2]++;
       FALLTHROUGH;
     }
     case 1: {
       UpdateSpriteAnimation(p);
-      if (--(p->s).work[2] == 0) {
-        (p->s).mode[1] = 2, (p->s).mode[2] = 0;
+      if (--p->work[2] == 0) {
+        p->mode[1] = 2, p->mode[2] = 0;
       }
       break;
     }
   }
 }
 
-INCASM("asm/solid/icebon.inc");
+// 氷の粒を吹き出し, 海面より上にいれば氷の塊を作る
+// 残差は氷の粒の x を入れる局所の Coords32 が目標ではスタックに置かれる (こちらはレジスタに載る) のみ
+// 試済: Coords32 を関数の先頭で宣言, スカラーにして2文で代入 (悪化)
+NON_MATCH static void Icebon_Mode2(Icebon* p) {
+#ifdef NONMATCHING_C
+  switch (p->mode[2]) {
+    case 0: {
+      PlaySound(SE_UNK_106);
+      SetSpriteAnimation(p, MOTION(OM016_ICEBON, 0));
+      UpdateSpriteAnimation(p);
+      p->work[2] = 0;
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      p->work[2]++;
+      if (p->work[2] % 12 == 0) {
+        Coords32 c;
+        c.x = p->pos.x;
+        c.x -= PIXEL(4);
+        CreateIcebonIceMakingMist(c.x + (RANDOM(gRng) & 0x7FF), p->pos.y - PIXEL(21));
+      }
+      if (p->work[2] > 43) {
+        if (p->pos.y - PIXEL(52) > gWorld.sea) {
+          CreateIcebonIceCube((Entity*)p, p->work[3] == 2);
+          p->work[3]++;
+          p->work[3] %= 3;
+        }
+        p->mode[2]++;
+      }
+      break;
+    }
+    case 2: {
+      p->work[2] = 30;
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 3: {
+      if (p->work[2] % 12 == 0) {
+        s32 x = p->pos.x - PIXEL(4);
+        CreateIcebonIceMakingMist(x + (RANDOM(gRng) & 0x7FF), p->pos.y - PIXEL(21));
+      }
+      if (--p->work[2] == 0) {
+        p->work[2] = 225;
+        p->mode[1] = 1;
+        p->mode[2] = 0;
+      }
+      break;
+    }
+  }
+#else
+  INCFUNC("asm/func/Icebon_Mode2.inc");
+#endif
+}
 
-// 0x0836fc38
-const struct Collision sIcebonCollisions[3] = {
+// 爆発して破片を飛ばし, アイテムとディスクを落として消える, 水中なら泡も出す
+static void Icebon_DieNormal(Icebon* p) {
+  Coords32 c;
+  s32 i;
+
+  p->flags2 &= ~ENTI_PHYSICS;
+  EXIT_BODY(p);
+  p->flags &= ~DISPLAY;
+  if (p->pos.y - PIXEL(15) > gWorld.sea) {
+    // 水中なら泡を出す
+    for (i = 0; i < 5; i++) {
+      if ((RANDOM(gRng) & 1) == 0) {
+        // IDIOM(plus-minus-n)
+        CreateBubble(p->pos.x + JITTER(gRng, PIXEL(14)), (p->pos.y - PIXEL(15)) + JITTER(gRng, PIXEL(15)), 0);
+      } else {
+        // IDIOM(plus-minus-n)
+        CreateBubble(p->pos.x + JITTER(gRng, PIXEL(14)), (p->pos.y - PIXEL(15)) + JITTER(gRng, PIXEL(15)), 1);
+      }
+    }
+    c.x = p->pos.x;
+    c.y = p->pos.y - PIXEL(16);
+    CreateBattleVFX(BATTLE_VFX_EXPLOSION, &c);
+    PlaySound(SE_UNK_31);
+  } else {
+    c.x = p->pos.x;
+    c.y = p->pos.y - PIXEL(16);
+    CreateBattleVFX(BATTLE_VFX_EXPLOSION, &c);
+    PlaySound(SE_ENEMY_EXPLODE);
+  }
+  FUN_080b81a0((Entity*)p, &c, (MotionID*)sIcebonMotions, 3);
+  TryDropItem(3, &p->pos);
+  if (gScore.enemyCount < 9999) gScore.enemyCount++;
+  DropEnemyDisk(p, &p->pos);
+  SET_SOLID_ROUTINE(p, ENTITY_EXIT);
+}
+
+// 斬られたら破片を飛ばしながら滑っていき, しばらくして通常の倒され方に移る
+static void Icebon_DieSlashed(Icebon* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      Coords32 c;
+      bool8 isRight;
+      p->flags2 &= ~ENTI_PHYSICS;
+      isRight = (pZero2->pos.x - p->pos.x > 0);
+      SetSpriteAnimation(p, MOTION(OM016_ICEBON, 1));
+      EXIT_BODY(p);
+      c.x = p->pos.x;
+      c.y = p->pos.y;
+      CreateScaledBattleVFX(BATTLE_VFX_OIL, &c, Q8(2), isRight);
+      {
+        // 破片を飛ばす速さ, ゼロと反対の向きへ飛ばす
+        s32 speed = PIXEL(0.5);
+        c.x = speed - isRight * PIXEL(1);
+        c.y = 0;
+      }
+      FUN_080b83d4((Entity*)p, &p->pos, &c, 0, (MotionID*)&sIcebonMotions[3], 24);
+      p->work[2] = 24;
+      VELOCITY(p)->x = c.x / 3;
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      p->pos.x += VELOCITY(p)->x;
+      UpdateSpriteAnimation(p);
+      if (--p->work[2] == 0) {
+        Icebon_DieNormal(p);
+      }
+      break;
+    }
+  }
+}
+
+const HitboxDef sIcebonHitboxDefs[3] = {
     {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      LAYER(0xFFFFFFFF),
-      hitzone : 0x00,
-      hardness : HARDNESS_B3,
-      remaining : 0,
-      range : {PIXEL(0), PIXEL(0), PIXEL(8), PIXEL(8)},
-    },
+     kind : HITBOX_HURT,
+     faction : FACTION_ENEMY,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 0x00,
+     hardness : HARDNESS_B3,
+     remaining : 0,
+     range : {PIXEL(0), PIXEL(0), PIXEL(8), PIXEL(8)},
+     },
     {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      damage : 2,
-      hitzone : 0x00,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {PIXEL(0), -PIXEL(16), PIXEL(32), PIXEL(32)},
-    },
+     kind : HITBOX_ATTACK,
+     faction : FACTION_ENEMY,
+     damage : 2,
+     hitzone : 0x00,
+     remaining : 1,
+     layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+     range : {PIXEL(0), -PIXEL(16), PIXEL(32), PIXEL(32)},
+     },
     {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      LAYER(0xFFFFFFFF),
-      hitzone : 0x04,
-      hardness : HARDNESS_B3,
-      remaining : 0,
-      range : {PIXEL(0), -PIXEL(16), PIXEL(32), PIXEL(32)},
-    },
-};
+     kind : HITBOX_HURT,
+     faction : FACTION_ENEMY,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 0x04,
+     hardness : HARDNESS_B3,
+     remaining : 0,
+     range : {PIXEL(0), -PIXEL(16), PIXEL(32), PIXEL(32)},
+     },
+};  // 0x0836FC38
 
-static const Coords32 Coord_0836fc80 = {PIXEL(0), -PIXEL(16)};
+static const Coords32 sIcebonEffectOffset = {PIXEL(0), -PIXEL(16)};
 
-// 0x0836fc88
-static const struct Rect sSize = {PIXEL(0), -PIXEL(16), PIXEL(24), PIXEL(32)};
+static const Rect sIcebonSize = {PIXEL(0), -PIXEL(16), PIXEL(24), PIXEL(32)};  // 0x0836FC88
 
-const u8 u8_ARRAY_0836fc90[2] = {1, 0};
+static const u8 sIcebonInitModes[2] = {1, 0};
 
-// 0x0836FC92
-static const motion_t motion_t_ARRAY_0836fc92[4] = {
-    MOTION(SM016_ICEBON, 3),
-    MOTION(SM016_ICEBON, 4),
-    MOTION(SM016_ICEBON, 5),
-    MOTION(SM016_ICEBON, 2),
-};
+static const MotionID sIcebonMotions[4] = {
+    MOTION(OM016_ICEBON, 3),
+    MOTION(OM016_ICEBON, 4),
+    MOTION(OM016_ICEBON, 5),
+    MOTION(OM016_ICEBON, 2),
+};  // 0x0836FC92

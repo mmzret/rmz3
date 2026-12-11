@@ -1,7 +1,10 @@
+#include "palette.h"
+
 #include "gfx.h"
 #include "global.h"
+#include "graphic.h"
 
-IWRAM_DATA ALIGNED(16) struct PaletteManager gPaletteManager = {};
+PaletteManager gPaletteManager;
 
 void InitPaletteManager(void) {
   DmaFill32(3, 0, &gPaletteManager, PLTT_SIZE);
@@ -15,11 +18,11 @@ static void FadeBlack(u32* src, u32* dst, u32 lv, u32* mask);
 static void FadeWhite(u32* src, u32* dst, u32* fades, u32* mask);
 static void FadeColor(u32* src, u32* dst, u32* fades, u32* mask);
 
-// 0x08003b24
+// 0x08003B24
 void FlushPalette(void) {
   u32 mask[3];
   u32 fadeval[6];  // [R1, G1, B1, R2, G2, B2]
-  struct PaletteManager* pman = &gPaletteManager;
+  PaletteManager* pman = &gPaletteManager;
 
   // mask for ((RGB555 << 16) | RGB555)
   mask[0] = (0x1F << 16) | 0x1F;                  // Red
@@ -64,7 +67,7 @@ void FlushPalette(void) {
   }
 
   {
-    struct PaletteManager* pman = &gPaletteManager;
+    PaletteManager* pman = &gPaletteManager;
     if (pman->unk_406 != 0) {
       DmaFill16(3, 0xFFFF, PLTT + pman->unk_404, pman->unk_406);
       pman->unk_406 = 0;
@@ -76,11 +79,11 @@ void FlushPalette(void) {
 }
 
 /**
- * @fn void LoadPalette(struct Palette* p, u32 r1)
+ * @fn void LoadPalette(Palette* p, u32 ofs)
  * @brief Palette構造体の示すパレットを gPaletteManager.buf に転送する
- * @note 0x08003c98
+ * @note 0x08003C98
  */
-void LoadPalette(const struct Palette* p, u32 ofs) {
+void LoadPalette(const Palette* p, u32 ofs) {
   if (p->size != 0) {
     ofs += (p->dst << 5);
     if (p->lz77) {
@@ -92,117 +95,19 @@ void LoadPalette(const struct Palette* p, u32 ofs) {
 }
 
 /**
- * @note 0x08003cf0
+ * @brief パレット 512 色ぶんの R, G, B をそれぞれ lv/32 倍に暗くして dst に書き込む
+ * @note 0x08003CF0
+ * @note 手書きのアセンブリ, ループ末尾の subs の結果を cmp なしで bpl が使い, dst を lr に退避しているので agbcc では一致しない
+ * @param src 元のパレット, 1 つの u32 に RGB555 の色が 2 つ入っている (256 要素)
+ * @param dst 書き込み先のパレット, src と同じ形式
+ * @param lv 明るさ (0: 真っ黒 .. 0x1F: ほぼ元の色)
+ * @param mask u32 の中の 2 色ぶんの成分を取り出すマスク, [0] = R, [1] = G, [2] = B
  */
-WIP static void FadeBlack(u32* src, u32* dst, u32 lv, u32* mask) {
-#ifdef ALWAYS_FALSE
-  // 画面が黄色くなるので、コードがおかしい
-  s32 i;
-  for (i = 0; i < 256; i++) {
-    u32 c = *src;
-    u32 r = (((c & mask[0]) * lv) >> 5) & mask[0];
-    u32 g = (((c & mask[1]) * lv) >> 5) & mask[1];
-    u32 b = (((c & mask[2]) * lv) >> 5) & mask[2];
-    *dst = r | g | b;
-    src++;
-    dst++;
-  }
-#else
-  INCCODE("asm/wip/FadeBlack.inc");
-#endif
-}
+NAKED static void FadeBlack(u32* src, u32* dst, u32 lv, u32* mask) { INCFUNC("asm/func/FadeBlack.inc"); }
 
-NAKED static void FadeWhite(u32* src, u32* dst, u32* fades, u32* mask) {
-  asm(".syntax unified\n\
-	push {r4, r5, r6, r7}\n\
-	ldr r4, [r2]\n\
-	movs r7, #0xff\n\
-_08003D3A:\n\
-	push {r0, r1, r7}\n\
-	ldr r1, [r0]\n\
-	ldr r5, [r2, #4]\n\
-	ldr r0, [r3]\n\
-	ands r0, r1\n\
-	muls r0, r4, r0\n\
-	lsrs r0, r0, #5\n\
-	adds r0, r0, r5\n\
-	ldr r6, [r3]\n\
-	ands r6, r0\n\
-	lsls r5, r5, #5\n\
-	ldr r0, [r3, #4]\n\
-	ands r0, r1\n\
-	muls r0, r4, r0\n\
-	lsrs r0, r0, #5\n\
-	adds r0, r0, r5\n\
-	ldr r7, [r3, #4]\n\
-	ands r7, r0\n\
-	orrs r6, r7\n\
-	lsls r5, r5, #5\n\
-	ldr r0, [r3, #8]\n\
-	ands r0, r1\n\
-	lsrs r0, r0, #5\n\
-	muls r0, r4, r0\n\
-	ldr r7, [r3, #8]\n\
-	adds r0, r0, r5\n\
-	ands r7, r0\n\
-	orrs r6, r7\n\
-	pop {r0, r1, r7}\n\
-	str r6, [r1]\n\
-	adds r0, #4\n\
-	adds r1, #4\n\
-	subs r7, #1\n\
-	bpl _08003D3A\n\
-	pop {r4, r5, r6, r7}\n\
-	bx lr\n\
-	.align 2, 0\n\
- .syntax divided\n");
-}
+// 手書きのアセンブリ, ループ内で push {r0, r1, r7} し, subs の結果を cmp なしで bpl が使うので agbcc では一致しない
+NAKED static void FadeWhite(u32* src, u32* dst, u32* fades, u32* mask) { INCFUNC("asm/func/FadeWhite.inc"); }
 
-// 0x08003d84
-NAKED static void FadeColor(u32* src, u32* dst, u32* fades, u32* mask) {
-  asm(".syntax unified\n\
-	push {r4, r5, r6, r7}\n\
-	movs r7, #0xff\n\
-_08003D88:\n\
-	push {r0, r1, r7}\n\
-	ldr r1, [r0]\n\
-	ldr r4, [r2]\n\
-	ldr r5, [r2, #0xc]\n\
-	ldr r0, [r3]\n\
-	ands r0, r1\n\
-	muls r0, r4, r0\n\
-	lsrs r0, r0, #5\n\
-	adds r0, r0, r5\n\
-	ldr r6, [r3]\n\
-	ands r6, r0\n\
-	ldr r4, [r2, #4]\n\
-	ldr r5, [r2, #0x10]\n\
-	ldr r0, [r3, #4]\n\
-	ands r0, r1\n\
-	muls r0, r4, r0\n\
-	lsrs r0, r0, #5\n\
-	adds r0, r0, r5\n\
-	ldr r7, [r3, #4]\n\
-	ands r7, r0\n\
-	orrs r6, r7\n\
-	ldr r4, [r2, #8]\n\
-	ldr r5, [r2, #0x14]\n\
-	ldr r0, [r3, #8]\n\
-	ands r0, r1\n\
-	lsrs r0, r0, #5\n\
-	muls r0, r4, r0\n\
-	ldr r7, [r3, #8]\n\
-	adds r0, r0, r5\n\
-	ands r7, r0\n\
-	orrs r6, r7\n\
-	pop {r0, r1, r7}\n\
-	str r6, [r1]\n\
-	adds r0, #4\n\
-	adds r1, #4\n\
-	subs r7, #1\n\
-	bpl _08003D88\n\
-	pop {r4, r5, r6, r7}\n\
-	bx lr\n\
-	.align 2, 0\n\
-	 .syntax divided\n");
-}
+// 0x08003D84
+// 手書きのアセンブリ, ループ内で push {r0, r1, r7} し, subs の結果を cmp なしで bpl が使うので agbcc では一致しない
+NAKED static void FadeColor(u32* src, u32* dst, u32* fades, u32* mask) { INCFUNC("asm/func/FadeColor.inc"); }

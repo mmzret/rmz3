@@ -1,7 +1,14 @@
-#include "collision.h"
+#include "entity_pool.h"
 #include "global.h"
-#include "overworld.h"
+#include "graphics/object.h"
+#include "hitbox.h"
+#include "motion.h"
+#include "palette_animation.h"
+#include "player.h"
+#include "player/zero.h"
 #include "solid.h"
+#include "stagerun.h"
+#include "world.h"
 
 enum ElevatorSkin {
   ELEVATOR_DEFAULT,
@@ -9,88 +16,86 @@ enum ElevatorSkin {
   ELEVATOR_MMX,
 };
 
-struct ElevatorObject {
-  OBJECT_HDR;
-  // props (16bytes, offset: 0xB4..)
-  Coords32 c;
-  u8 unk_bc;
-  u8 skin;  // 1: Wood, 2: MMX
-  SoundIDS16 se;
-  u8 unk_c0;
-  u8 unk_c1;
-  u16 unk_c2;
-};
-static_assert(sizeof(struct ElevatorObject) == sizeof(struct Solid));
+typedef struct RBaseElevator {
+  HITBOX_ENTITY_HDR;  // 0x00
+  Coords32 origin;    // 0xB4, 0 階にいるときの座標, 階が 1 増えるごとに 160 ピクセル下がる
+  u8 unk_bc;          // 0xBC
+  u8 skin;            // 0xBD, see ElevatorSkin
+  SoundIDs16 se;      // 0xBE
+  u8 minLevel;        // 0xC0, 上ボタンで上がれる一番上の階
+  u8 maxLevel;        // 0xC1, 下ボタンで下がれる一番下の階
+  u8 animPalID;       // 0xC2, MMX の見た目の子がパレットアニメーションを当てる自分のパレット番号
+  u8 unk_c3;          // 0xC3
+} RBaseElevator;
+static_assert(sizeof(RBaseElevator) == sizeof(Solid));
 
 #define level work[1]
 
-static const struct Collision sCollisions[2];
-static const struct Rect Rect_08370728;
+static const HitboxDef sRBaseElevatorHitboxDefs[2];
+static const Rect sRBaseElevatorSize;
+static const Rect sRBaseElevatorChildSize;
+static const MotionID sRBaseElevatorMotions[6];
 
-static void BaseElevator_Init(struct Solid* p);
-void BaseElevator_Update(struct Solid* p);
-static void BaseElevator_Die(struct ElevatorObject* p);
-static void BaseElevator_Disappear(struct ElevatorObject* p);
+static void RBaseElevator_Init(RBaseElevator* p);
+void RBaseElevator_Update(RBaseElevator* p);
+static void RBaseElevator_Die(RBaseElevator* p);
+static void RBaseElevator_Disappear(RBaseElevator* p);
 
-// clang-format off
-const SolidRoutine gBaseElevatorRoutine = {
-    [ENTITY_INIT] =      (void*)BaseElevator_Init,
-    [ENTITY_UPDATE] =    (void*)BaseElevator_Update,
-    [ENTITY_DIE] =       (void*)BaseElevator_Die,
-    [ENTITY_DISAPPEAR] = (void*)BaseElevator_Disappear,
-    [ENTITY_EXIT] =      (void*)DeleteEntity,
+const SolidRoutine gRBaseElevatorRoutine = {
+    [ENTITY_INIT] = (void*)RBaseElevator_Init,
+    [ENTITY_UPDATE] = (void*)RBaseElevator_Update,
+    [ENTITY_DIE] = (void*)RBaseElevator_Die,
+    [ENTITY_DISAPPEAR] = (void*)RBaseElevator_Disappear,
+    [ENTITY_EXIT] = (void*)DeleteEntity,
 };
-// clang-format on
 
-// ------------------------------------------------------------------------------------------------------------------------------------
-
-struct Solid* CreateResistanceBaseElevator(u8 lv) {
-  struct ElevatorObject* p = (struct ElevatorObject*)AllocEntityLast(gSolidHeaderPtr);
+Solid* CreateRBaseElevator(u8 lv) {
+  RBaseElevator* p = AllocEntityLast(gSolidHeaderPtr);
   if (p != NULL) {
     INIT_SOLID_ROUTINE(p, SOLID_BASE_ELEVATOR);
-    (p->s).work[0] = 0;
-    (p->s).level = lv;
-    p->skin = gSystemSavedata.elevator;
+    p->work[0] = 0;
+    p->level = lv;
+    p->skin = gSystemSaveData.elevator;
   }
   return (void*)p;
 }
 
-// 0x080cfc40
-static void CreateResistanceBaseElevator2(struct Entity* e, u8 r1, u8 lv) {
-  struct Entity* p = AllocEntityLast(gSolidHeaderPtr);
+// 0x080CFC40
+static void CreateRBaseElevatorChild(Entity* e, u8 r1, u8 lv) {
+  RBaseElevator* p = AllocEntityLast(gSolidHeaderPtr);
   if (p != NULL) {
     INIT_SOLID_ROUTINE(p, SOLID_BASE_ELEVATOR);
-    p->unk_28 = e;
+    p->owner = e;
     p->work[0] = r1;
     p->level = lv;
   }
 }
 
-// --------------------------------------------
+static void RBaseElevator_InitMain(RBaseElevator* p);
+static void RBaseElevator_InitChild(RBaseElevator* p);
+static void RBaseElevator_UpdateMain(RBaseElevator* p);
+static void RBaseElevator_UpdateChild(RBaseElevator* p);
+static void RBaseElevator_Wait(RBaseElevator* p);
+static void RBaseElevator_Move(RBaseElevator* p);
 
-static void rBase_080cfd4c(struct ElevatorObject* p);
-void FUN_080cff48(struct Solid* p);
-void FUN_080d0008(struct Solid* p);
-void FUN_080d0024(struct Solid* p);
-
-static void BaseElevator_Init(struct Solid* p) {
-  if ((p->s).work[0] != 0) {
-    FUN_080cff48(p);
+static void RBaseElevator_Init(RBaseElevator* p) {
+  if (p->work[0] != 0) {
+    RBaseElevator_InitChild(p);
     return;
   }
-  rBase_080cfd4c((void*)p);
+  RBaseElevator_InitMain(p);
 }
 
-void BaseElevator_Update(struct Solid* p) {
-  if ((p->s).work[0] != 0) {
-    FUN_080d0024(p);
+void RBaseElevator_Update(RBaseElevator* p) {
+  if (p->work[0] != 0) {
+    RBaseElevator_UpdateChild(p);
   } else {
-    FUN_080d0008(p);
+    RBaseElevator_UpdateMain(p);
   }
 }
 
-static void BaseElevator_Die(struct ElevatorObject* p) {
-  if ((p->s).work[0] == 0) {
+static void RBaseElevator_Die(RBaseElevator* p) {
+  if (p->work[0] == 0) {
     if (p->se != MUS_NONE) {
       StopSound(p->se);
       p->se = MUS_NONE;
@@ -99,8 +104,8 @@ static void BaseElevator_Die(struct ElevatorObject* p) {
   SET_SOLID_ROUTINE(p, ENTITY_EXIT);
 }
 
-static void BaseElevator_Disappear(struct ElevatorObject* p) {
-  if ((p->s).work[0] == 0) {
+static void RBaseElevator_Disappear(RBaseElevator* p) {
+  if (p->work[0] == 0) {
     if (p->se != MUS_NONE) {
       StopSound(p->se);
       p->se = MUS_NONE;
@@ -109,76 +114,205 @@ static void BaseElevator_Disappear(struct ElevatorObject* p) {
   DeleteSolid((void*)p);
 }
 
-// 0x080cfd4c
-static void rBase_080cfd4c(struct ElevatorObject* p) {
-  if (p->skin == ELEVATOR_DEFAULT) LOAD_STATIC_GRAPHIC(SM115_ELEVATOR);
-  if (p->skin == ELEVATOR_WOOD) LOAD_STATIC_GRAPHIC(SM137_ELEVATOR_WOOD);
-  if (p->skin == ELEVATOR_MMX) LOAD_STATIC_GRAPHIC(SM138_ELEVATOR_MMX);
+// 0x080CFD4C
+static void RBaseElevator_InitMain(RBaseElevator* p) {
+  if (p->skin == ELEVATOR_DEFAULT) LOAD_OBJECT_GRAPHIC(OM115_ELEVATOR);
+  if (p->skin == ELEVATOR_WOOD) LOAD_OBJECT_GRAPHIC(OM137_ELEVATOR_WOOD);
+  if (p->skin == ELEVATOR_MMX) LOAD_OBJECT_GRAPHIC(OM138_ELEVATOR_MMX);
 
-  InitNonAffineMotion(&p->s);
-  (p->s).flags |= DISPLAY;
-  (p->s).flags |= FLIPABLE;
-  SET_XFLIP(p, FALSE);
-  (p->s).flags2 |= ENTI_PHYSICS;
-  (p->s).size = &Rect_08370728;
-  (p->s).physicsAttr = MTATTR_CONVEYOR1 | SHAPE_BLOCK;
-  INIT_BODY(p, sCollisions, 0, NULL);
-  (p->c).x = PIXEL(1616), (p->c).y = PIXEL(608);
-  (p->s).coord.x = (p->c).x;
-  (p->s).coord.y = (p->c).y + (p->s).level * PIXEL(160);
+  EnableSpriteAnimation_Normal(p);
+  p->flags |= DISPLAY;
+  p->flags |= FLIPABLE;
+  SET_FACING(p, FALSE);
+  p->flags2 |= ENTI_PHYSICS;
+  p->size = &sRBaseElevatorSize;
+  p->physicsAttr = TATTR_CONVEYOR1 | SHAPE_BLOCK;
+  INIT_BODY(p, sRBaseElevatorHitboxDefs, 0, NULL);
+  (p->origin).x = PIXEL(1616), (p->origin).y = PIXEL(608);
+  p->pos.x = (p->origin).x;
+  p->pos.y = (p->origin).y + p->level * PIXEL(160);
 
   p->se = MUS_NONE;
-  CreateResistanceBaseElevator2((void*)p, 1, 0);
-  gOverworld.range.left = PIXEL(0);
-  gOverworld.range.top = PIXEL(0);
-  gOverworld.range.right = MAX_X;
-  gOverworld.range.bottom = MAX_Y;
-  p->unk_c0 = 0;
-  p->unk_c1 = 5;
+  CreateRBaseElevatorChild((void*)p, 1, 0);
+  gWorld.range.left = PIXEL(0);
+  gWorld.range.top = PIXEL(0);
+  gWorld.range.right = MAX_X;
+  gWorld.range.bottom = MAX_Y;
+  p->minLevel = 0;
+  p->maxLevel = 5;
   SET_SOLID_ROUTINE(p, ENTITY_UPDATE);
-  BaseElevator_Update((void*)p);
+  RBaseElevator_Update(p);
 }
 
-INCASM("asm/solid/base_elevator.inc");
+// エレベーターの天井側の足場, 木と MMX の見た目のときは飾りとして表示もする
+static void RBaseElevator_InitChild(RBaseElevator* p) {
+  RBaseElevator* q = (RBaseElevator*)p->owner;
+  p->work[2] = 0;
+  if (q->skin != ELEVATOR_DEFAULT) {
+    EnableSpriteAnimation_Normal(p);
+    p->flags |= DISPLAY;
+    p->flags |= FLIPABLE;
+    if (q->skin == ELEVATOR_WOOD) {
+      SetSpriteAnimation(p, MOTION(OM137_ELEVATOR_WOOD, 0));
+    } else {
+      SetSpriteAnimation(p, MOTION(OM138_ELEVATOR_MMX, 0));
+      p->work[2] = PANIM_187;
+      p->animPalID = GetEntityPaletteID(p);
+      StartPaletteAnimation(p->work[2], (p->animPalID << 5) | 0x200);
+    }
+    SET_FACING(p, FALSE);
+    p->renderPrio = 15;
+  }
+  p->flags2 |= ENTI_PHYSICS;
+  p->size = &sRBaseElevatorChildSize;
+  p->physicsAttr = SHAPE_BLOCK;
+  SET_SOLID_ROUTINE(p, ENTITY_UPDATE);
+  RBaseElevator_Update(p);
+}
 
-// ------------------------------------------------------------------------------------------------------------------------------------
+static void RBaseElevator_UpdateMain(RBaseElevator* p) {
+  if (p->mode[1] != 0) {
+    RBaseElevator_Move(p);
+  } else {
+    RBaseElevator_Wait(p);
+  }
+}
 
-static const struct Collision sCollisions[2] = {
+// 木と MMX の見た目の飾り, 親のエレベーターが動き出すか止まると見た目を切り替える
+static void RBaseElevator_UpdateChild(RBaseElevator* p) {
+  RBaseElevator* q = (RBaseElevator*)p->owner;
+  if (q->skin != ELEVATOR_DEFAULT) {
+    if (p->mode[1] != q->mode[1]) {
+      if (q->mode[1] != 0) {
+        if (q->skin == ELEVATOR_WOOD) {
+          SetSpriteAnimation(p, MOTION(OM137_ELEVATOR_WOOD, 2));
+        } else {
+          RemovePaletteAnimation(p->work[2]);
+          p->work[2] = PANIM_188;
+          StartPaletteAnimation(PANIM_188, (p->animPalID << 5) | 0x200);
+        }
+      } else {
+        if (q->skin == ELEVATOR_WOOD) {
+          SetSpriteAnimation(p, MOTION(OM137_ELEVATOR_WOOD, 0));
+        } else {
+          RemovePaletteAnimation(p->work[2]);
+          p->work[2] = PANIM_187;
+          StartPaletteAnimation(PANIM_187, (p->animPalID << 5) | 0x200);
+        }
+      }
+    }
+    p->mode[1] = q->mode[1];
+    UpdateSpriteAnimation(p);
+  }
+  StepPaletteAnimation(p->work[2]);
+  p->pos = q->pos;
+  if (q->mode[0] >= ENTITY_DIE) {
+    if (p->work[2] != 0) {
+      RemovePaletteAnimation(p->work[2]);
+    }
+    SET_SOLID_ROUTINE(p, ENTITY_DIE);
+  }
+}
+
+// 乗ったプレイヤーが立ち止まって上下を押すと, 隣の階へ動き出す
+static void RBaseElevator_Wait(RBaseElevator* p) {
+  if (p->mode[2] == 0) {
+    if (p->skin == ELEVATOR_DEFAULT) {
+      if (p->level <= 5) {
+        SetSpriteAnimation(p, sRBaseElevatorMotions[p->level]);
+      } else {
+        SetSpriteAnimation(p, sRBaseElevatorMotions[0]);
+      }
+    } else if (p->skin == ELEVATOR_WOOD) {
+      SetSpriteAnimation(p, MOTION(OM137_ELEVATOR_WOOD, 1));
+    } else {
+      SetSpriteAnimation(p, MOTION(OM138_ELEVATOR_MMX, 1));
+    }
+    UpdateSpriteAnimation(p);
+    VELOCITY(p)->y = 0;
+    gWorld.range.left = PIXEL(0);
+    gWorld.range.top = PIXEL(0);
+    gWorld.range.right = MAX_X;
+    gWorld.range.bottom = MAX_Y;
+    p->mode[2]++;
+  }
+  if (((p->body).status & BODY_STATUS_HIT) && ((*(u32*)pZero2->mode & 0xFFFF00) == GAMEMODE(0, ZERO_GROUND, GROUND_IDLE, 0))) {
+    if ((p->level > p->minLevel) && (gStageRun.input & DPAD_UP)) {
+      VELOCITY(p)->y = -PIXEL(2);
+      p->mode[1] = 1, p->mode[2] = 0;
+      RBaseElevator_Update(p);
+      return;
+    }
+    if ((p->level < p->maxLevel) && (gStageRun.input & DPAD_DOWN)) {
+      VELOCITY(p)->y = PIXEL(2);
+      p->mode[1] = 1, p->mode[2] = 0;
+      RBaseElevator_Update(p);
+      return;
+    }
+  }
+  if (p->se != MUS_NONE) {
+    StopSound(p->se);
+    p->se = MUS_NONE;
+  }
+}
+
+// 1 階分動いたら止まる, 動いている間はステージの範囲をエレベーターの周りに絞る
+static void RBaseElevator_Move(RBaseElevator* p) {
+  if (p->mode[2] == 0) {
+    if (p->se == MUS_NONE) {
+      p->se = PlaySound(SE_ELEVATOR);
+    }
+    p->mode[2]++;
+  }
+  UpdateSpriteAnimation(p);
+  p->pos.y += VELOCITY(p)->y;
+  if (VELOCITY(p)->y > 0) {
+    if (p->pos.y >= (p->origin).y + (p->level + 1) * PIXEL(160)) {
+      p->level++;
+      p->mode[1] = 0, p->mode[2] = 0;
+    }
+  } else {
+    if (p->pos.y <= (p->origin).y + (p->level - 1) * PIXEL(160)) {
+      p->level--;
+      p->mode[1] = 0, p->mode[2] = 0;
+    }
+  }
+  gWorld.range.left = PIXEL(1592);
+  gWorld.range.right = PIXEL(1640);
+  gWorld.range.top = p->pos.y - PIXEL(64);
+  gWorld.range.bottom = p->pos.y + PIXEL(4);
+}
+
+static const HitboxDef sRBaseElevatorHitboxDefs[2] = {
     [0] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      damage : 0xFF,
-      remaining : 0,
-      layer : 0x00000001,
-      range : {PIXEL(0), PIXEL(8), PIXEL(16), PIXEL(18)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           damage : 0xFF,
+           remaining : 0,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(0), PIXEL(8), PIXEL(16), PIXEL(18)},
+           },
     [1] = {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      damage : 0xFF,
-      LAYER(0xFFFFFFFF),
-      hitzone : 0x00,
-      remaining : 0,
-      range : {PIXEL(0), PIXEL(0), PIXEL(0), PIXEL(0)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ENEMY,
+           damage : 0xFF,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 0x00,
+           remaining : 0,
+           range : {PIXEL(0), PIXEL(0), PIXEL(0), PIXEL(0)},
+           },
 };
 
-// --------------------------------------------
-
-// clang-format off
-const motion_t sBaseElevatorMotions[6] = {
-    MOTION(SM115_ELEVATOR, 6),
-    MOTION(SM115_ELEVATOR, 5),
-    MOTION(SM115_ELEVATOR, 4),
-    MOTION(SM115_ELEVATOR, 3),
-    MOTION(SM115_ELEVATOR, 2),
-    MOTION(SM115_ELEVATOR, 1),
+static const MotionID sRBaseElevatorMotions[6] = {
+    MOTION(OM115_ELEVATOR, 6),
+    MOTION(OM115_ELEVATOR, 5),
+    MOTION(OM115_ELEVATOR, 4),
+    MOTION(OM115_ELEVATOR, 3),
+    MOTION(OM115_ELEVATOR, 2),
+    MOTION(OM115_ELEVATOR, 1),
 };
-// clang-format on
 
-// --------------------------------------------
-
-static const struct Rect Rect_08370728 = {PIXEL(0), PIXEL(8), PIXEL(64), PIXEL(16)};
-const struct Rect Rect_08370730 = {PIXEL(0), -PIXEL(72), PIXEL(64), PIXEL(16)};
+static const Rect sRBaseElevatorSize = {PIXEL(0), PIXEL(8), PIXEL(64), PIXEL(16)};
+static const Rect sRBaseElevatorChildSize = {PIXEL(0), -PIXEL(72), PIXEL(64), PIXEL(16)};
 
 #undef level

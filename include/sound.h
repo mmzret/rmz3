@@ -1,5 +1,5 @@
-#ifndef GUARD_RMZ3_SOUND_H
-#define GUARD_RMZ3_SOUND_H
+#ifndef __INCLUDE_SOUND_H__
+#define __INCLUDE_SOUND_H__
 
 #include "types.h"
 
@@ -13,8 +13,8 @@ void FadeOutBGM(SoundID n);
 bool32 _isSoundPlaying(SoundID n);
 s16 PlaySound(SoundID id);
 void StopSound(s16 n);
-void FadeOutSound(s16 r0, u16 r1);
+void FadeOutSound(SoundIDs16 n, u16 frames);
 bool32 isSoundPlaying(SoundID n);
 void SetStageNoiseVolume(SoundID n);
 
-#endif  // GUARD_RMZ3_SOUND_H
+#endif  // __INCLUDE_SOUND_H__

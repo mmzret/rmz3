@@ -4,16 +4,19 @@
 MAKEFLAGS += --no-print-directory
 
 # Inclusive list. If you don't want a tool to be built, don't add it here.
-TOOL_NAMES := gbagfx mid2agb scaninc preproc
+TOOLS_DIR := tools
+TOOL_NAMES := gbagfx mid2agb scaninc preproc wav2agb
 
-# TOOLDIRS = tools/gbagfx tools/mid2agb tools/scaninc
-TOOL_DIRS := $(patsubst %,tools/%,$(TOOL_NAMES))
+TOOLDIRS := $(TOOL_NAMES:%=$(TOOLS_DIR)/%)
 
-.PHONY: tools clean-tools $(TOOL_DIRS)
-tools: $(TOOL_DIRS)
+# ツールのビルドには依存関係ファイルの読み込みはいらない
+RULES_NO_SCAN += tools clean-tools $(TOOLDIRS)
+.PHONY: $(RULES_NO_SCAN)
 
-$(TOOL_DIRS):
-	$(MAKE) -C $@
+tools: $(TOOLDIRS)
+
+$(TOOLDIRS):
+	@$(MAKE) -C $@
 
 clean-tools:
-	@$(foreach tooldir,$(TOOL_DIRS),$(MAKE) clean -C $(tooldir);)
+	@$(foreach tooldir,$(TOOLDIRS),$(MAKE) clean -C $(tooldir);)

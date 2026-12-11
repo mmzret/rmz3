@@ -3,653 +3,338 @@
 .section .rodata
 .balign 4, 0
 
-@ Cyber Elf Mugshot + Cyberelf Category Icons
+@ Cyber Elf Mugshot
 .global gElfMugshotGraphics
 gElfMugshotGraphics:
-
 MartinaA: @ Gfx0
-	.4byte MartinaA_Tiles-.
-	.4byte 512 | (863 << 22) 	@ bit0..21: bytesize, bit22..31: dst (VRAM TileID)
-	.2byte 32, BPP4 	@ rowsize(unused), props
-		@ Palette
-		.4byte MartinaA_Pal-.
-		.2byte 64 @ bytesize
-		.byte 0, 11 @ lz77(bool8), dst = PaletteID
+	graphic BPP4, src=MartinaA_Tiles, size=512, tile=863, rowsize=32
+	palette src=MartinaA_Pal, size=64, dst=11
 
-	@ Gfx1
-	.4byte 1516
-	.4byte 512 | (863 << 22) 	@ bit0..21: bytesize, bit22..31: dst (VRAM TileID)
-	.2byte 32, BPP4 	@ rowsize(unused), props
-		@ Palette
-		.4byte 2016
-		.2byte 64 @ bytesize
-		.byte 0, 11 @ lz77(bool8), dst = PaletteID
+MartinaB: @ Gfx1
+	graphic BPP4, src=MartinaB_Tiles, size=512, tile=863, rowsize=32
+	palette src=MartinaB_Pal, size=64, dst=11
 
-	@ Gfx2
-	.4byte 2072
-	.4byte 512 | (863 << 22) 	@ bit0..21: bytesize, bit22..31: dst (VRAM TileID)
-	.2byte 32, BPP4 	@ rowsize(unused), props
-		@ Palette
-		.4byte 2572
-		.2byte 64 @ bytesize
-		.byte 0, 11 @ lz77(bool8), dst = PaletteID
+MartinaC: @ Gfx2
+	graphic BPP4, src=MartinaC_Tiles, size=512, tile=863, rowsize=32
+	palette src=MartinaC_Pal, size=64, dst=11
 
-	@ Gfx3
-	.4byte 2628
-	.4byte 512 | (863 << 22) 	@ bit0..21: bytesize, bit22..31: dst (VRAM TileID)
-	.2byte 32, BPP4 	@ rowsize(unused), props
-		@ Palette
-		.4byte 3128
-		.2byte 64 @ bytesize
-		.byte 0, 11 @ lz77(bool8), dst = PaletteID
+NurseRedA: @ Gfx3
+	graphic BPP4, src=NurseRedA_Tiles, size=512, tile=863, rowsize=32
+	palette src=NurseRedA_Pal, size=64, dst=11
 
-	@ Gfx4
-	.4byte 3184
-	.4byte 496 | (863 << 22) 	@ bit0..21: bytesize, bit22..31: dst (VRAM TileID)
-	.2byte 32, (LZ77 | BPP4) 	@ rowsize(unused), props
-		@ Palette
-		.4byte 3668
-		.2byte 64 @ bytesize
-		.byte 0, 11 @ lz77(bool8), dst = PaletteID
+NurseRedB: @ Gfx4
+	graphic LZ77|BPP4, src=NurseRedB_Tiles, size=496, tile=863, rowsize=32
+	palette src=NurseRedB_Pal, size=64, dst=11
 
-	@ Gfx5
-	.4byte 3724
-	.4byte 496 | (863 << 22) 	@ bit0..21: bytesize, bit22..31: dst (VRAM TileID)
-	.2byte 32, (LZ77 | BPP4) 	@ rowsize(unused), props
-		@ Palette
-		.4byte 4208
-		.2byte 64 @ bytesize
-		.byte 0, 11 @ lz77(bool8), dst = PaletteID
+NurseBlueA: @ Gfx5
+	graphic LZ77|BPP4, src=NurseBlueA_Tiles, size=496, tile=863, rowsize=32
+	palette src=NurseBlueA_Pal, size=64, dst=11
 
-	@ Gfx6
-	.4byte 4264
-	.4byte 512 | (863 << 22) 	@ bit0..21: bytesize, bit22..31: dst (VRAM TileID)
-	.2byte 32, BPP4 	@ rowsize(unused), props
-		@ Palette
-		.4byte 4764
-		.2byte 64 @ bytesize
-		.byte 0, 11 @ lz77(bool8), dst = PaletteID
+NurseBlueB: @ Gfx6
+	graphic BPP4, src=NurseBlueB_Tiles, size=512, tile=863, rowsize=32
+	palette src=NurseBlueB_Pal, size=64, dst=11
 
-	@ Gfx7
-	.4byte 4820
-	.4byte 496 | (863 << 22) 	@ bit0..21: bytesize, bit22..31: dst (VRAM TileID)
-	.2byte 32, (LZ77 | BPP4) 	@ rowsize(unused), props
-		@ Palette
-		.4byte 5304
-		.2byte 64 @ bytesize
-		.byte 0, 11 @ lz77(bool8), dst = PaletteID
+NurseBlueC: @ Gfx7
+	graphic LZ77|BPP4, src=NurseBlueC_Tiles, size=496, tile=863, rowsize=32
+	palette src=NurseBlueC_Pal, size=64, dst=11
 
-	@ Gfx8
-	.4byte 5360
-	.4byte 512 | (863 << 22) 	@ bit0..21: bytesize, bit22..31: dst (VRAM TileID)
-	.2byte 32, BPP4 	@ rowsize(unused), props
-		@ Palette
-		.4byte 5860
-		.2byte 64 @ bytesize
-		.byte 0, 11 @ lz77(bool8), dst = PaletteID
+NurseBlueB_2: @ Gfx8
+	graphic BPP4, src=NurseBlueB_2_Tiles, size=512, tile=863, rowsize=32
+	palette src=NurseBlueB_2_Pal, size=64, dst=11
 
-  @ Gfx9
-	.4byte 5916
-	.4byte 0 | (863 << 22) 	@ bit0..21: bytesize, bit22..31: dst (VRAM TileID)
-	.2byte 0, 0 	@ rowsize(unused), props
-		@ Palette
-		.4byte 5904
-		.2byte 0 @ bytesize
-		.byte 0, 11 @ lz77(bool8), dst = PaletteID
+Dummy9: @ Gfx9 (中身のないダミー, Gfx10 のタイルを指している)
+	graphic src=NurseGreen_Tiles, size=0, tile=863, rowsize=0
+	palette src=NurseGreen_Tiles, size=0, dst=11
 
 NurseGreen: @ Gfx10
-	.4byte NurseGreen_Tiles-.
-	.4byte 512 | (863 << 22) 	@ bit0..21: bytesize, bit22..31: dst (VRAM TileID)
-	.2byte 32, BPP4 	@ rowsize(unused), props
-		@ Palette
-		.4byte NurseGreen_Pal-.
-		.2byte 64 @ bytesize
-		.byte 0, 11 @ lz77(bool8), dst = PaletteID
+	graphic BPP4, src=NurseGreen_Tiles, size=512, tile=863, rowsize=32
+	palette src=NurseGreen_Pal, size=64, dst=11
 
-	@ Gfx11
-	.4byte 0x1934
-	.4byte 0 | (863 << 22) 	@ bit0..21: bytesize, bit22..31: dst (VRAM TileID)
-	.2byte 0, 0 	@ rowsize(unused), props
-		@ Palette
-		.4byte 0x1928
-		.2byte 0 @ bytesize
-		.byte 0, 11 @ lz77(bool8), dst = PaletteID
+Dummy11: @ Gfx11 (中身のないダミー, Gfx12 のタイルを指している)
+	graphic src=Cloppe_Tiles, size=0, tile=863, rowsize=0
+	palette src=Cloppe_Tiles, size=0, dst=11
 
-	@ Gfx12
-	.4byte Cloppe_Tiles-.
-	.4byte 512 | (863 << 22) 	@ bit0..21: bytesize, bit22..31: dst (VRAM TileID)
-	.2byte 32, BPP4 	@ rowsize(unused), props
-		@ Palette
-		.4byte Cloppe_Pal-.
-		.2byte 64 @ bytesize
-		.byte 0, 11 @ lz77(bool8), dst = PaletteID
+Cloppe: @ Gfx12
+	graphic BPP4, src=Cloppe_Tiles, size=512, tile=863, rowsize=32
+	palette src=Cloppe_Pal, size=64, dst=11
 
-	@ Gfx13
-	.4byte 6988
-	.4byte 512 | (863 << 22) 	@ bit0..21: bytesize, bit22..31: dst (VRAM TileID)
-	.2byte 32, BPP4 	@ rowsize(unused), props
-		@ Palette
-		.4byte 7488
-		.2byte 64 @ bytesize
-		.byte 0, 11 @ lz77(bool8), dst = PaletteID
+SlimeA: @ Gfx13
+	graphic BPP4, src=SlimeA_Tiles, size=512, tile=863, rowsize=32
+	palette src=SlimeA_Pal, size=64, dst=11
 
-	@ Gfx14
-	.4byte 7544
-	.4byte 508 | (863 << 22) 	@ bit0..21: bytesize, bit22..31: dst (VRAM TileID)
-	.2byte 32, (LZ77 | BPP4) 	@ rowsize(unused), props
-		@ Palette
-		.4byte 8040
-		.2byte 64 @ bytesize
-		.byte 0, 11 @ lz77(bool8), dst = PaletteID
+SlimeB: @ Gfx14
+	graphic LZ77|BPP4, src=SlimeB_Tiles, size=508, tile=863, rowsize=32
+	palette src=SlimeB_Pal, size=64, dst=11
 
-	@ Gfx15
-	.4byte SlimeC_Tiles-.
-	.4byte 512 | (863 << 22) 	@ bit0..21: bytesize, bit22..31: dst (VRAM TileID)
-	.2byte 32, BPP4 	@ rowsize(unused), props
-		@ Palette
-		.4byte SlimeC_Pal-.
-		.2byte 64 @ bytesize
-		.byte 0, 11 @ lz77(bool8), dst = PaletteID
+SlimeC: @ Gfx15
+	graphic BPP4, src=SlimeC_Tiles, size=512, tile=863, rowsize=32
+	palette src=SlimeC_Pal, size=64, dst=11
 
 CheetahA: @ Gfx16
-	.4byte CheetahA_Tiles-.
-	.4byte 512 | (863 << 22) 	@ bit0..21: bytesize, bit22..31: dst (VRAM TileID)
-	.2byte 32, BPP4 	@ rowsize(unused), props
-		@ Palette
-		.4byte CheetahA_Pal-.
-		.2byte 64 @ bytesize
-		.byte 0, 11 @ lz77(bool8), dst = PaletteID
+	graphic BPP4, src=CheetahA_Tiles, size=512, tile=863, rowsize=32
+	palette src=CheetahA_Pal, size=64, dst=11
 
 CheetahB: @ Gfx17
-	.4byte CheetahB_Tiles-.
-	.4byte 512 | (863 << 22) 	@ bit0..21: bytesize, bit22..31: dst (VRAM TileID)
-	.2byte 32, BPP4 	@ rowsize(unused), props
-		@ Palette
-		.4byte CheetahB_Pal-.
-		.2byte 64 @ bytesize
-		.byte 0, 11 @ lz77(bool8), dst = PaletteID
+	graphic BPP4, src=CheetahB_Tiles, size=512, tile=863, rowsize=32
+	palette src=CheetahB_Pal, size=64, dst=11
 
-	@ Gfx18
-	.4byte MayaA_Tiles-.
-	.4byte 512 | (863 << 22) 	@ bit0..21: bytesize, bit22..31: dst (VRAM TileID)
-	.2byte 32, BPP4 	@ rowsize(unused), props
-		@ Palette
-		.4byte 10264
-		.2byte 64 @ bytesize
-		.byte 0, 11 @ lz77(bool8), dst = PaletteID
+MayaA: @ Gfx18
+	graphic BPP4, src=MayaA_Tiles, size=512, tile=863, rowsize=32
+	palette src=MayaA_Pal, size=64, dst=11
 
-	@ Gfx19
-	.4byte MayaB_Tiles-.
-	.4byte 452 | (863 << 22) 	@ bit0..21: bytesize, bit22..31: dst (VRAM TileID)
-	.2byte 32, (LZ77 | BPP4) 	@ rowsize(unused), props
-		@ Palette
-		.4byte 10760
-		.2byte 64 @ bytesize
-		.byte 0, 11 @ lz77(bool8), dst = PaletteID
+MayaB: @ Gfx19
+	graphic LZ77|BPP4, src=MayaB_Tiles, size=452, tile=863, rowsize=32
+	palette src=MayaB_Pal, size=64, dst=11
 
-	@ Gfx20
-	.4byte 10816
-	.4byte 488 | (863 << 22) 	@ bit0..21: bytesize, bit22..31: dst (VRAM TileID)
-	.2byte 32, (LZ77 | BPP4) 	@ rowsize(unused), props
-		@ Palette
-		.4byte 11292
-		.2byte 64 @ bytesize
-		.byte 0, 11 @ lz77(bool8), dst = PaletteID
+KwappaA: @ Gfx20
+	graphic LZ77|BPP4, src=KwappaA_Tiles, size=488, tile=863, rowsize=32
+	palette src=KwappaA_Pal, size=64, dst=11
 
-	@ Gfx21
-	.4byte 11348
-	.4byte 452 | (863 << 22) 	@ bit0..21: bytesize, bit22..31: dst (VRAM TileID)
-	.2byte 32, (LZ77 | BPP4) 	@ rowsize(unused), props
-		@ Palette
-		.4byte 11788
-		.2byte 64 @ bytesize
-		.byte 0, 11 @ lz77(bool8), dst = PaletteID
+KwappaB: @ Gfx21
+	graphic LZ77|BPP4, src=KwappaB_Tiles, size=452, tile=863, rowsize=32
+	palette src=KwappaB_Pal, size=64, dst=11
 
-	@ Gfx22
-	.4byte GambulA_Tiles-.
-	.4byte 512 | (863 << 22) 	@ bit0..21: bytesize, bit22..31: dst (VRAM TileID)
-	.2byte 32, BPP4 	@ rowsize(unused), props
-		@ Palette
-		.4byte 12344
-		.2byte 64 @ bytesize
-		.byte 0, 11 @ lz77(bool8), dst = PaletteID
+GambulA: @ Gfx22
+	graphic BPP4, src=GambulA_Tiles, size=512, tile=863, rowsize=32
+	palette src=GambulA_Pal, size=64, dst=11
 
-	@ Gfx23
-	.4byte GambulB_Tiles-.
-	.4byte 396 | (863 << 22) 	@ bit0..21: bytesize, bit22..31: dst (VRAM TileID)
-	.2byte 32, (LZ77 | BPP4) 	@ rowsize(unused), props
-		@ Palette
-		.4byte 12784
-		.2byte 64 @ bytesize
-		.byte 0, 11 @ lz77(bool8), dst = PaletteID
+GambulB: @ Gfx23
+	graphic LZ77|BPP4, src=GambulB_Tiles, size=396, tile=863, rowsize=32
+	palette src=GambulB_Pal, size=64, dst=11
 
-	@ Gfx24
-	.4byte Bird_Tiles-.
-	.4byte 464 | (863 << 22) 	@ bit0..21: bytesize, bit22..31: dst (VRAM TileID)
-	.2byte 32, (LZ77 | BPP4) 	@ rowsize(unused), props
-		@ Palette
-		.4byte Bird_Pal-.
-		.2byte 64 @ bytesize
-		.byte 0, 11 @ lz77(bool8), dst = PaletteID
+Bird: @ Gfx24
+	graphic LZ77|BPP4, src=Bird_Tiles, size=464, tile=863, rowsize=32
+	palette src=Bird_Pal, size=64, dst=11
 
-	@ Gfx25
-	.4byte SeaOtter_Tiles-.
-	.4byte 476 | (863 << 22) 	@ bit0..21: bytesize, bit22..31: dst (VRAM TileID)
-	.2byte 32, (LZ77 | BPP4) 	@ rowsize(unused), props
-		@ Palette
-		.4byte SeaOtter_Pal-.
-		.2byte 64 @ bytesize
-		.byte 0, 11 @ lz77(bool8), dst = PaletteID
+SeaOtter: @ Gfx25
+	graphic LZ77|BPP4, src=SeaOtter_Tiles, size=476, tile=863, rowsize=32
+	palette src=SeaOtter_Pal, size=64, dst=11
 
-	@ Gfx26
-	.4byte 13868
-	.4byte 500 | (863 << 22) 	@ bit0..21: bytesize, bit22..31: dst (VRAM TileID)
-	.2byte 32, (LZ77 | BPP4) 	@ rowsize(unused), props
-		@ Palette
-		.4byte 14356
-		.2byte 64 @ bytesize
-		.byte 0, 11 @ lz77(bool8), dst = PaletteID
+Bee: @ Gfx26
+	graphic LZ77|BPP4, src=Bee_Tiles, size=500, tile=863, rowsize=32
+	palette src=Bee_Pal, size=64, dst=11
 
-	@ Gfx27
-	.4byte Archix_Tiles-.
-	.4byte 464 | (863 << 22) 	@ bit0..21: bytesize, bit22..31: dst (VRAM TileID)
-	.2byte 32, (LZ77 | BPP4) 	@ rowsize(unused), props
-		@ Palette
-		.4byte Archix_Pal-.
-		.2byte 64 @ bytesize
-		.byte 0, 11 @ lz77(bool8), dst = PaletteID
+Archix: @ Gfx27
+	graphic LZ77|BPP4, src=Archix_Tiles, size=464, tile=863, rowsize=32
+	palette src=Archix_Pal, size=64, dst=11
 
-	@ Gfx28
-	.4byte ByseA_Tiles-.
-	.4byte 512 | (863 << 22) 	@ bit0..21: bytesize, bit22..31: dst (VRAM TileID)
-	.2byte 32, BPP4 	@ rowsize(unused), props
-		@ Palette
-		.4byte ByseA_Pal-.
-		.2byte 64 @ bytesize
-		.byte 0, 11 @ lz77(bool8), dst = PaletteID
+ByseA: @ Gfx28
+	graphic BPP4, src=ByseA_Tiles, size=512, tile=863, rowsize=32
+	palette src=ByseA_Pal, size=64, dst=11
 
-	@ Gfx29
-	.4byte ByseB_Tiles-.
-	.4byte 512 | (863 << 22) 	@ bit0..21: bytesize, bit22..31: dst (VRAM TileID)
-	.2byte 32, BPP4 	@ rowsize(unused), props
-		@ Palette
-		.4byte ByseB_Pal-.
-		.2byte 64 @ bytesize
-		.byte 0, 11 @ lz77(bool8), dst = PaletteID
+ByseB: @ Gfx29
+	graphic BPP4, src=ByseB_Tiles, size=512, tile=863, rowsize=32
+	palette src=ByseB_Pal, size=64, dst=11
 
-	@ Gfx30
-	.4byte ByseC_Tiles-.
-	.4byte 512 | (863 << 22) 	@ bit0..21: bytesize, bit22..31: dst (VRAM TileID)
-	.2byte 32, BPP4 	@ rowsize(unused), props
-		@ Palette
-		.4byte ByseC_Pal-.
-		.2byte 64 @ bytesize
-		.byte 0, 11 @ lz77(bool8), dst = PaletteID
+ByseC: @ Gfx30
+	graphic BPP4, src=ByseC_Tiles, size=512, tile=863, rowsize=32
+	palette src=ByseC_Pal, size=64, dst=11
 
-	@ Gfx31
-	.4byte Dylphina_Tiles-.
-	.4byte 512 | (863 << 22) 	@ bit0..21: bytesize, bit22..31: dst (VRAM TileID)
-	.2byte 32, BPP4 	@ rowsize(unused), props
-		@ Palette
-		.4byte Dylphina_Pal-.
-		.2byte 64 @ bytesize
-		.byte 0, 11 @ lz77(bool8), dst = PaletteID
+Dylphina: @ Gfx31
+	graphic BPP4, src=Dylphina_Tiles, size=512, tile=863, rowsize=32
+	palette src=Dylphina_Pal, size=64, dst=11
 
-	@ Gfx32
-	.4byte NinjaA_Tiles-.
-	.4byte 504 | (863 << 22) 	@ bit0..21: bytesize, bit22..31: dst (VRAM TileID)
-	.2byte 32, (LZ77 | BPP4) 	@ rowsize(unused), props
-		@ Palette
-		.4byte NinjaA_Pal-.
-		.2byte 64 @ bytesize
-		.byte 0, 11 @ lz77(bool8), dst = PaletteID
+NinjaA: @ Gfx32
+	graphic LZ77|BPP4, src=NinjaA_Tiles, size=504, tile=863, rowsize=32
+	palette src=NinjaA_Pal, size=64, dst=11
 
-	@ Gfx33
-	.4byte NinjaB_Tiles-.
-	.4byte 448 | (863 << 22) 	@ bit0..21: bytesize, bit22..31: dst (VRAM TileID)
-	.2byte 32, (LZ77 | BPP4) 	@ rowsize(unused), props
-		@ Palette
-		.4byte NinjaB_Pal-.
-		.2byte 64 @ bytesize
-		.byte 0, 11 @ lz77(bool8), dst = PaletteID
+NinjaB: @ Gfx33
+	graphic LZ77|BPP4, src=NinjaB_Tiles, size=448, tile=863, rowsize=32
+	palette src=NinjaB_Pal, size=64, dst=11
 
-	@ Gfx34
-	.4byte MikoElf_Tiles-.
-	.4byte 512 | (863 << 22) 	@ bit0..21: bytesize, bit22..31: dst (VRAM TileID)
-	.2byte 32, BPP4 	@ rowsize(unused), props
-		@ Palette
-		.4byte MikoElf_Pal-.
-		.2byte 64 @ bytesize
-		.byte 0, 11 @ lz77(bool8), dst = PaletteID
+Miko: @ Gfx34
+	graphic BPP4, src=Miko_Tiles, size=512, tile=863, rowsize=32
+	palette src=Miko_Pal, size=64, dst=11
 
-	@ Gfx35
-	.4byte Clokkle_Tiles-.
-	.4byte 512 | (863 << 22) 	@ bit0..21: bytesize, bit22..31: dst (VRAM TileID)
-	.2byte 32, BPP4 	@ rowsize(unused), props
-		@ Palette
-		.4byte Clokkle_Pal-.
-		.2byte 64 @ bytesize
-		.byte 0, 11 @ lz77(bool8), dst = PaletteID
+Clokkle: @ Gfx35
+	graphic BPP4, src=Clokkle_Tiles, size=512, tile=863, rowsize=32
+	palette src=Clokkle_Pal, size=64, dst=11
 
-	@ Gfx36
-	.4byte sMetallElf-.
-	.4byte 484 | (863 << 22) 	@ bit0..21: bytesize, bit22..31: dst (VRAM TileID)
-	.2byte 32, (LZ77 | BPP4) 	@ rowsize(unused), props
-		@ Palette
-		.4byte sMetallElf_Pal-.
-		.2byte 64 @ bytesize
-		.byte 0, 11 @ lz77(bool8), dst = PaletteID
+Metall: @ Gfx36
+	graphic LZ77|BPP4, src=Metall_Tiles, size=484, tile=863, rowsize=32
+	palette src=Metall_Pal, size=64, dst=11
 
-	@ Gfx37
-	.4byte Gfx37-.
-	.4byte 512 | (863 << 22) 	@ bit0..21: bytesize, bit22..31: dst (VRAM TileID)
-	.2byte 32, BPP4 	@ rowsize(unused), props
-		@ Palette
-		.4byte Gfx37_Pal-.
-		.2byte 64 @ bytesize
-		.byte 0, 11 @ lz77(bool8), dst = PaletteID
+ArmorA: @ Gfx37
+	graphic BPP4, src=ArmorA_Tiles, size=512, tile=863, rowsize=32
+	palette src=ArmorA_Pal, size=64, dst=11
 
-	@ Gfx38
-	.4byte Gfx38-.
-	.4byte 512 | (863 << 22) 	@ bit0..21: bytesize, bit22..31: dst (VRAM TileID)
-	.2byte 32, BPP4 	@ rowsize(unused), props
-		@ Palette
-		.4byte Gfx38_Pal-.
-		.2byte 64 @ bytesize
-		.byte 0, 11 @ lz77(bool8), dst = PaletteID
+ArmorB: @ Gfx38
+	graphic BPP4, src=ArmorB_Tiles, size=512, tile=863, rowsize=32
+	palette src=ArmorB_Pal, size=64, dst=11
 
-	@ Gfx39
-	.4byte Gfx39-.
-	.4byte 512 | (863 << 22) 	@ bit0..21: bytesize, bit22..31: dst (VRAM TileID)
-	.2byte 32, BPP4 	@ rowsize(unused), props
-		@ Palette
-		.4byte Gfx39_Pal-.
-		.2byte 64 @ bytesize
-		.byte 0, 11 @ lz77(bool8), dst = PaletteID
+Stopx: @ Gfx39
+	graphic BPP4, src=Stopx_Tiles, size=512, tile=863, rowsize=32
+	palette src=Stopx_Pal, size=64, dst=11
 
-	@ Gfx40
-	.4byte Gfx40-. @ data: 0x0863B638
-	.4byte 512 | (863 << 22) 	@ bit0..21: bytesize, bit22..31: dst (VRAM TileID)
-	.2byte 32, BPP4 	@ rowsize(unused), props
-		@ Palette
-		.4byte Gfx40_Pal-. @ data: 0x0863B838
-		.2byte 64 @ bytesize
-		.byte 0, 11 @ lz77(bool8), dst = PaletteID
+GiantA: @ Gfx40
+	graphic BPP4, src=GiantA_Tiles, size=512, tile=863, rowsize=32
+	palette src=GiantA_Pal, size=64, dst=11
 
-	@ Gfx41
-	.4byte Gfx41-. @ data: 0x0863B878
-	.4byte 512 | (863 << 22) 	@ bit0..21: bytesize, bit22..31: dst (VRAM TileID)
-	.2byte 32, BPP4 	@ rowsize(unused), props
-		@ Palette
-		.4byte Gfx41_Pal-. @ data: 0x0863BA78
-		.2byte 64 @ bytesize
-		.byte 0, 11 @ lz77(bool8), dst = PaletteID
+GiantB: @ Gfx41
+	graphic BPP4, src=GiantB_Tiles, size=512, tile=863, rowsize=32
+	palette src=GiantB_Pal, size=64, dst=11
 
-	@ Gfx42
-	.4byte Gfx42-. @ data: 0x0863BAB8
-	.4byte 460 | (863 << 22) 	@ bit0..21: bytesize, bit22..31: dst (VRAM TileID)
-	.2byte 32, (LZ77 | BPP4) 	@ rowsize(unused), props
-		@ Palette
-		.4byte Gfx42_Pal-. @ data: 0x0863BC84
-		.2byte 64 @ bytesize
-		.byte 0, 11 @ lz77(bool8), dst = PaletteID
+Whistle: @ Gfx42
+	graphic LZ77|BPP4, src=Whistle_Tiles, size=460, tile=863, rowsize=32
+	palette src=Whistle_Pal, size=64, dst=11
 
+@ Cyberelf Category Icons
 .global gCyberElfCategoryIcons
 gCyberElfCategoryIcons:
-  @ Gfx43
-	.4byte sNurseElfIcon-. @ data: 0x0863BCC4
-	.4byte 412 | (863 << 22) 	@ bit0..21: bytesize, bit22..31: dst (VRAM TileID)
-	.2byte 32, (LZ77 | BPP4) 	@ rowsize(unused), props
-		@ Palette
-		.4byte sNurseElfIcon_Pal-. @ data: 0x0863BE60
-		.2byte 32 @ bytesize
-		.byte 0, 11 @ lz77(bool8), dst = PaletteID
+TypeNurse: @ Gfx43
+	graphic LZ77|BPP4, src=TypeNurse_Tiles, size=412, tile=863, rowsize=32
+	palette src=TypeNurse_Pal, size=32, dst=11
 
-	@ Gfx44
-	.4byte sAnimalElfIcon-. @ data: 0x0863BE80
-	.4byte 368 | (863 << 22) 	@ bit0..21: bytesize, bit22..31: dst (VRAM TileID)
-	.2byte 32, (LZ77 | BPP4) 	@ rowsize(unused), props
-		@ Palette
-		.4byte sAnimalElfIcon_Pal-. @ data: 0x0863BFF0
-		.2byte 32 @ bytesize
-		.byte 0, 11 @ lz77(bool8), dst = PaletteID
+TypeAnimal: @ Gfx44
+	graphic LZ77|BPP4, src=TypeAnimal_Tiles, size=368, tile=863, rowsize=32
+	palette src=TypeAnimal_Pal, size=32, dst=11
 
-	@ Gfx45
-	.4byte sHackerElfIcon-. @ data: 0x0863C010
-	.4byte 236 | (863 << 22) 	@ bit0..21: bytesize, bit22..31: dst (VRAM TileID)
-	.2byte 32, (LZ77 | BPP4) 	@ rowsize(unused), props
-		@ Palette
-		.4byte sHackerElfIcon_Pal-. @ data: 0x0863C0FC
-		.2byte 32 @ bytesize
-		.byte 0, 11 @ lz77(bool8), dst = PaletteID
+TypeHacker: @ Gfx45
+	graphic LZ77|BPP4, src=TypeHacker_Tiles, size=236, tile=863, rowsize=32
+	palette src=TypeHacker_Pal, size=32, dst=11
 
-	@ Gfx46
-	.4byte Gfx46-. @ data: 0x0863C11C
-	.4byte 492 | (863 << 22) 	@ bit0..21: bytesize, bit22..31: dst (VRAM TileID)
-	.2byte 32, (LZ77 | BPP4) 	@ rowsize(unused), props
-		@ Palette
-		.4byte Gfx46_Pal-. @ data: 0x0863C308
-		.2byte 64 @ bytesize
-		.byte 0, 11 @ lz77(bool8), dst = PaletteID
+MottdottA: @ Gfx46
+	graphic LZ77|BPP4, src=MottdottA_Tiles, size=492, tile=863, rowsize=32
+	palette src=MottdottA_Pal, size=64, dst=11
 
-	@ Gfx47
-	.4byte Gfx47-. @ data: 0x0863C348
-	.4byte 496 | (863 << 22) 	@ bit0..21: bytesize, bit22..31: dst (VRAM TileID)
-	.2byte 32, (LZ77 | BPP4) 	@ rowsize(unused), props
-		@ Palette
-		.4byte Gfx47_Pal-. @ data: 0x0863C538
-		.2byte 64 @ bytesize
-		.byte 0, 11 @ lz77(bool8), dst = PaletteID
+MottdottB: @ Gfx47
+	graphic LZ77|BPP4, src=MottdottB_Tiles, size=496, tile=863, rowsize=32
+	palette src=MottdottB_Pal, size=64, dst=11
 
-MartinaA_Tiles:
-  .incbin "graphics/cyberelf/martina_a.4bpp"
-MartinaA_Pal:
-  .incbin "graphics/cyberelf/martina_a.gbapal"
+MartinaA_Tiles: .incbin "graphics/cyberelf/martina_a.4bpp"
+MartinaA_Pal: .incbin "graphics/cyberelf/martina_a.gbapal"
 
-.incbin "graphics/cyberelf/martina_b.4bpp"
-.incbin "graphics/cyberelf/martina_b.gbapal"
+MartinaB_Tiles: .incbin "graphics/cyberelf/martina_b.4bpp"
+MartinaB_Pal: .incbin "graphics/cyberelf/martina_b.gbapal"
 
-.incbin "graphics/cyberelf/martina_c.4bpp"
-.incbin "graphics/cyberelf/martina_c.gbapal"
+MartinaC_Tiles: .incbin "graphics/cyberelf/martina_c.4bpp"
+MartinaC_Pal: .incbin "graphics/cyberelf/martina_c.gbapal"
 
-.incbin "graphics/cyberelf/nurse_red_a.4bpp"
-.incbin "graphics/cyberelf/nurse_red_a.gbapal"
+NurseRedA_Tiles: .incbin "graphics/cyberelf/nurse_red_a.4bpp"
+NurseRedA_Pal: .incbin "graphics/cyberelf/nurse_red_a.gbapal"
 
-.incbin "graphics/cyberelf/nurse_red_b.4bpp.lz"
-.incbin "graphics/cyberelf/nurse_red_b.gbapal"
+NurseRedB_Tiles: .incbin "graphics/cyberelf/nurse_red_b.4bpp.lz"
+NurseRedB_Pal: .incbin "graphics/cyberelf/nurse_red_b.gbapal"
 
-.incbin "graphics/cyberelf/nurse_blue_a.4bpp.lz"
-.incbin "graphics/cyberelf/nurse_blue_a.gbapal"
+NurseBlueA_Tiles: .incbin "graphics/cyberelf/nurse_blue_a.4bpp.lz"
+NurseBlueA_Pal: .incbin "graphics/cyberelf/nurse_blue_a.gbapal"
 
-.incbin "graphics/cyberelf/nurse_blue_b.4bpp"
-.incbin "graphics/cyberelf/nurse_blue_b.gbapal"
+NurseBlueB_Tiles: .incbin "graphics/cyberelf/nurse_blue_b.4bpp"
+NurseBlueB_Pal: .incbin "graphics/cyberelf/nurse_blue_b.gbapal"
 
-.incbin "graphics/cyberelf/nurse_blue_c.4bpp.lz"
-.incbin "graphics/cyberelf/nurse_blue_c.gbapal"
+NurseBlueC_Tiles: .incbin "graphics/cyberelf/nurse_blue_c.4bpp.lz"
+NurseBlueC_Pal: .incbin "graphics/cyberelf/nurse_blue_c.gbapal"
 
-.incbin "graphics/cyberelf/nurse_blue_b.4bpp"
-.incbin "graphics/cyberelf/nurse_blue_b.gbapal"
+NurseBlueB_2_Tiles: .incbin "graphics/cyberelf/nurse_blue_b.4bpp"
+NurseBlueB_2_Pal: .incbin "graphics/cyberelf/nurse_blue_b.gbapal"
 
-NurseGreen_Tiles:
-  .incbin "graphics/cyberelf/nurse_green.4bpp"
-NurseGreen_Pal:
-  .incbin "graphics/cyberelf/nurse_green.gbapal"
+NurseGreen_Tiles: .incbin "graphics/cyberelf/nurse_green.4bpp"
+NurseGreen_Pal: .incbin "graphics/cyberelf/nurse_green.gbapal"
 
-@ Gfx11, Gfx12
-Cloppe_Tiles:
-  .incbin "graphics/cyberelf/cloppe.4bpp"
-Cloppe_Pal:
-  .incbin "graphics/cyberelf/cloppe.gbapal"
+Cloppe_Tiles: .incbin "graphics/cyberelf/cloppe.4bpp"
+Cloppe_Pal: .incbin "graphics/cyberelf/cloppe.gbapal"
 
-@ Gfx13
-SlimeA_Tiles:
-  .incbin "graphics/cyberelf/slime_a.4bpp"
-SlimeA_Pal:
-  .incbin "graphics/cyberelf/slime_a.gbapal"
+SlimeA_Tiles: .incbin "graphics/cyberelf/slime_a.4bpp"
+SlimeA_Pal: .incbin "graphics/cyberelf/slime_a.gbapal"
 
-@ Gfx14
-SlimeB_Tiles:
-  .incbin "graphics/cyberelf/slime_b.4bpp.lz"
-SlimeB_Pal:
-  .incbin "graphics/cyberelf/slime_b.gbapal"
+SlimeB_Tiles: .incbin "graphics/cyberelf/slime_b.4bpp.lz"
+SlimeB_Pal: .incbin "graphics/cyberelf/slime_b.gbapal"
 
-@ Gfx15
-SlimeC_Tiles:
-  .incbin "graphics/cyberelf/slime_c.4bpp"
-SlimeC_Pal:
-  .incbin "graphics/cyberelf/slime_c.gbapal"
+SlimeC_Tiles: .incbin "graphics/cyberelf/slime_c.4bpp"
+SlimeC_Pal: .incbin "graphics/cyberelf/slime_c.gbapal"
 
-@ Gfx16
-CheetahA_Tiles:
-  .incbin "graphics/cyberelf/cheetah_a.4bpp"
-CheetahA_Pal:
-  .incbin "graphics/cyberelf/cheetah_a.gbapal"
+CheetahA_Tiles: .incbin "graphics/cyberelf/cheetah_a.4bpp"
+CheetahA_Pal: .incbin "graphics/cyberelf/cheetah_a.gbapal"
 
-CheetahB_Tiles: @ Gfx17
-  .incbin "graphics/cyberelf/cheetah_b.4bpp"
-CheetahB_Pal:
-  .incbin "graphics/cyberelf/cheetah_b.gbapal"
+CheetahB_Tiles: .incbin "graphics/cyberelf/cheetah_b.4bpp"
+CheetahB_Pal: .incbin "graphics/cyberelf/cheetah_b.gbapal"
 
-MayaA_Tiles: @ Gfx18
-  .incbin "graphics/cyberelf/maya_a.4bpp"
-  .incbin "graphics/cyberelf/maya_a.gbapal"
+MayaA_Tiles: .incbin "graphics/cyberelf/maya_a.4bpp"
+MayaA_Pal: .incbin "graphics/cyberelf/maya_a.gbapal"
 
-MayaB_Tiles: @ Gfx19
-  .incbin "graphics/cyberelf/maya_b.4bpp.lz"
-  .incbin "graphics/cyberelf/maya_b.gbapal"
+MayaB_Tiles: .incbin "graphics/cyberelf/maya_b.4bpp.lz"
+MayaB_Pal: .incbin "graphics/cyberelf/maya_b.gbapal"
 
-KwappaA_Tiles: @ Gfx20
-  .incbin "graphics/cyberelf/kwappa_a.4bpp.lz"
-  .incbin "graphics/cyberelf/kwappa_a.gbapal"
+KwappaA_Tiles: .incbin "graphics/cyberelf/kwappa_a.4bpp.lz"
+KwappaA_Pal: .incbin "graphics/cyberelf/kwappa_a.gbapal"
 
-KwappaB_Tiles: @ Gfx21
-  .incbin "graphics/cyberelf/kwappa_b.4bpp.lz"
-  .incbin "graphics/cyberelf/kwappa_b.gbapal"
+KwappaB_Tiles: .incbin "graphics/cyberelf/kwappa_b.4bpp.lz"
+KwappaB_Pal: .incbin "graphics/cyberelf/kwappa_b.gbapal"
 
-GambulA_Tiles: @ Gfx22
-  .incbin "graphics/cyberelf/gambul_a.4bpp"
-  .incbin "graphics/cyberelf/gambul_a.gbapal"
+GambulA_Tiles: .incbin "graphics/cyberelf/gambul_a.4bpp"
+GambulA_Pal: .incbin "graphics/cyberelf/gambul_a.gbapal"
 
-GambulB_Tiles: @ Gfx23
-  .incbin "graphics/cyberelf/gambul_b.4bpp.lz"
-  .incbin "graphics/cyberelf/gambul_b.gbapal"
+GambulB_Tiles: .incbin "graphics/cyberelf/gambul_b.4bpp.lz"
+GambulB_Pal: .incbin "graphics/cyberelf/gambul_b.gbapal"
 
-Bird_Tiles: @ Gfx24
-  .incbin "graphics/cyberelf/bird.4bpp.lz"
-Bird_Pal:
-  .incbin "graphics/cyberelf/bird.gbapal"
+Bird_Tiles: .incbin "graphics/cyberelf/bird.4bpp.lz"
+Bird_Pal: .incbin "graphics/cyberelf/bird.gbapal"
 
-SeaOtter_Tiles: @ Gfx25
-  .incbin "graphics/cyberelf/sea_otter.4bpp.lz"
-SeaOtter_Pal:
-  .incbin "graphics/cyberelf/sea_otter.gbapal"
+SeaOtter_Tiles: .incbin "graphics/cyberelf/sea_otter.4bpp.lz"
+SeaOtter_Pal: .incbin "graphics/cyberelf/sea_otter.gbapal"
 
-Bee_Tiles: @ Gfx26
-  .incbin "graphics/cyberelf/bee.4bpp.lz"
-Bee_Pal:
-  .incbin "graphics/cyberelf/bee.gbapal"
+Bee_Tiles: .incbin "graphics/cyberelf/bee.4bpp.lz"
+Bee_Pal: .incbin "graphics/cyberelf/bee.gbapal"
 
-Archix_Tiles: @ Gfx27
-  .incbin "graphics/cyberelf/archix.4bpp.lz"
-Archix_Pal:
-  .incbin "graphics/cyberelf/archix.gbapal"
+Archix_Tiles: .incbin "graphics/cyberelf/archix.4bpp.lz"
+Archix_Pal: .incbin "graphics/cyberelf/archix.gbapal"
 
-ByseA_Tiles: @ Gfx28
-  .incbin "graphics/cyberelf/byse_a.4bpp"
-ByseA_Pal:
-  .incbin "graphics/cyberelf/byse_a.gbapal"
+ByseA_Tiles: .incbin "graphics/cyberelf/byse_a.4bpp"
+ByseA_Pal: .incbin "graphics/cyberelf/byse_a.gbapal"
 
-ByseB_Tiles: @ Gfx29
-  .incbin "graphics/cyberelf/byse_b.4bpp"
-ByseB_Pal:
-  .incbin "graphics/cyberelf/byse_b.gbapal"
+ByseB_Tiles: .incbin "graphics/cyberelf/byse_b.4bpp"
+ByseB_Pal: .incbin "graphics/cyberelf/byse_b.gbapal"
 
-ByseC_Tiles: @ Gfx30
-  .incbin "graphics/cyberelf/byse_c.4bpp"
-ByseC_Pal:
-  .incbin "graphics/cyberelf/byse_c.gbapal"
+ByseC_Tiles: .incbin "graphics/cyberelf/byse_c.4bpp"
+ByseC_Pal: .incbin "graphics/cyberelf/byse_c.gbapal"
 
-Dylphina_Tiles: @ Gfx31
-  .incbin "graphics/cyberelf/dylphina.4bpp"
-Dylphina_Pal:
-  .incbin "graphics/cyberelf/dylphina.gbapal"
+Dylphina_Tiles: .incbin "graphics/cyberelf/dylphina.4bpp"
+Dylphina_Pal: .incbin "graphics/cyberelf/dylphina.gbapal"
 
-NinjaA_Tiles: @ Gfx32
-  .incbin "graphics/cyberelf/ninja_a.4bpp.lz"
-NinjaA_Pal:
-  .incbin "graphics/cyberelf/ninja_a.gbapal"
+NinjaA_Tiles: .incbin "graphics/cyberelf/ninja_a.4bpp.lz"
+NinjaA_Pal: .incbin "graphics/cyberelf/ninja_a.gbapal"
 
-NinjaB_Tiles: @ Gfx33
-  .incbin "graphics/cyberelf/ninja_b.4bpp.lz"
-NinjaB_Pal:
-  .incbin "graphics/cyberelf/ninja_b.gbapal"
+NinjaB_Tiles: .incbin "graphics/cyberelf/ninja_b.4bpp.lz"
+NinjaB_Pal: .incbin "graphics/cyberelf/ninja_b.gbapal"
 
-MikoElf_Tiles: @ Gfx34
-  .incbin "graphics/cyberelf/miko.4bpp"
-MikoElf_Pal:
-  .incbin "graphics/cyberelf/miko.gbapal"
+Miko_Tiles: .incbin "graphics/cyberelf/miko.4bpp"
+Miko_Pal: .incbin "graphics/cyberelf/miko.gbapal"
 
-Clokkle_Tiles: @ Gfx35
-  .incbin "graphics/cyberelf/clokkle.4bpp"
-Clokkle_Pal:
-  .incbin "graphics/cyberelf/clokkle.gbapal"
+Clokkle_Tiles: .incbin "graphics/cyberelf/clokkle.4bpp"
+Clokkle_Pal: .incbin "graphics/cyberelf/clokkle.gbapal"
 
-sMetallElf: @ Gfx36
-  .incbin "graphics/cyberelf/metall.4bpp.lz"
-sMetallElf_Pal:
-  .incbin "graphics/cyberelf/metall.gbapal"
+Metall_Tiles: .incbin "graphics/cyberelf/metall.4bpp.lz"
+Metall_Pal: .incbin "graphics/cyberelf/metall.gbapal"
 
-Gfx37:
-  .incbin "graphics/cyberelf/armor_a.4bpp"
-Gfx37_Pal:
-  .incbin "graphics/cyberelf/armor_a.gbapal"
+ArmorA_Tiles: .incbin "graphics/cyberelf/armor_a.4bpp"
+ArmorA_Pal: .incbin "graphics/cyberelf/armor_a.gbapal"
 
-Gfx38:
-  .incbin "graphics/cyberelf/armor_b.4bpp"
-Gfx38_Pal:
-  .incbin "graphics/cyberelf/armor_b.gbapal"
+ArmorB_Tiles: .incbin "graphics/cyberelf/armor_b.4bpp"
+ArmorB_Pal: .incbin "graphics/cyberelf/armor_b.gbapal"
 
-Gfx39:
-  .incbin "graphics/cyberelf/stopx.4bpp"
-Gfx39_Pal:
-  .incbin "graphics/cyberelf/stopx.gbapal"
+Stopx_Tiles: .incbin "graphics/cyberelf/stopx.4bpp"
+Stopx_Pal: .incbin "graphics/cyberelf/stopx.gbapal"
 
-Gfx40:
-  .incbin "graphics/cyberelf/giant_a.4bpp"
-Gfx40_Pal:
-  .incbin "graphics/cyberelf/giant_a.gbapal"
+GiantA_Tiles: .incbin "graphics/cyberelf/giant_a.4bpp"
+GiantA_Pal: .incbin "graphics/cyberelf/giant_a.gbapal"
 
-Gfx41:
-  .incbin "graphics/cyberelf/giant_b.4bpp"
-Gfx41_Pal:
-  .incbin "graphics/cyberelf/giant_b.gbapal"
+GiantB_Tiles: .incbin "graphics/cyberelf/giant_b.4bpp"
+GiantB_Pal: .incbin "graphics/cyberelf/giant_b.gbapal"
 
-Gfx42:
-  .incbin "graphics/cyberelf/whistle.4bpp.lz"
-Gfx42_Pal:
-  .incbin "graphics/cyberelf/whistle.gbapal"
+Whistle_Tiles: .incbin "graphics/cyberelf/whistle.4bpp.lz"
+Whistle_Pal: .incbin "graphics/cyberelf/whistle.gbapal"
 
-sNurseElfIcon:      
-  .incbin "graphics/cyberelf/type_nurse.4bpp.lz"
-sNurseElfIcon_Pal:
-  .incbin "graphics/cyberelf/type_nurse.gbapal"
+TypeNurse_Tiles: .incbin "graphics/cyberelf/type_nurse.4bpp.lz"
+TypeNurse_Pal: .incbin "graphics/cyberelf/type_nurse.gbapal"
 
-sAnimalElfIcon:
-  .incbin "graphics/cyberelf/type_animal.4bpp.lz"
-sAnimalElfIcon_Pal:
-  .incbin "graphics/cyberelf/type_animal.gbapal"
+TypeAnimal_Tiles: .incbin "graphics/cyberelf/type_animal.4bpp.lz"
+TypeAnimal_Pal: .incbin "graphics/cyberelf/type_animal.gbapal"
 
-sHackerElfIcon:
-  .incbin "graphics/cyberelf/type_hacker.4bpp.lz"
-sHackerElfIcon_Pal:
-  .incbin "graphics/cyberelf/type_hacker.gbapal"
+TypeHacker_Tiles: .incbin "graphics/cyberelf/type_hacker.4bpp.lz"
+TypeHacker_Pal: .incbin "graphics/cyberelf/type_hacker.gbapal"
 
-Gfx46:
-  .incbin "graphics/cyberelf/mottdott_a.4bpp.lz"
-Gfx46_Pal:
-  .incbin "graphics/cyberelf/mottdott_a.gbapal"
+MottdottA_Tiles: .incbin "graphics/cyberelf/mottdott_a.4bpp.lz"
+MottdottA_Pal: .incbin "graphics/cyberelf/mottdott_a.gbapal"
 
-Gfx47:
-  .incbin "graphics/cyberelf/mottdott_b.4bpp.lz"
-Gfx47_Pal:
-  .incbin "graphics/cyberelf/mottdott_b.gbapal"
+MottdottB_Tiles: .incbin "graphics/cyberelf/mottdott_b.4bpp.lz"
+MottdottB_Pal: .incbin "graphics/cyberelf/mottdott_b.gbapal"

@@ -1,144 +1,281 @@
-#include "collision.h"
+#include "entity_pool.h"
 #include "gfx.h"
 #include "global.h"
+#include "graphics/object.h"
+#include "hitbox.h"
+#include "player.h"
 #include "solid.h"
+#include "stagerun.h"
+#include "vm.h"
 
 // Gray horizontal door
 
-static const struct Collision sCollisions[2];
+typedef struct Door2DGrayH {
+  HITBOX_ENTITY_HDR;     // 0x00
+  Player* z;             // 0xB4, ドアを通っているプレイヤー
+  u8 unk_b8[4];          // 0xB8
+  Coords32 cameraFocus;  // 0xBC, ドアを通る間にカメラが追う座標
+} Door2DGrayH;           // 196 bytes
+static_assert(sizeof(Door2DGrayH) == sizeof(Solid));
 
-static void Solid22_Init(struct Solid* p);
-static void Solid22_Update(struct Solid* p);
-static void Solid22_Die(struct Solid* p);
+typedef void (*Door2DGrayHFunc)(Door2DGrayH*);
 
-// clang-format off
+static const HitboxDef sDoor2DGrayHHitboxDefs[2];
+
+static void Door2DGrayH_Init(Door2DGrayH* p);
+static void Door2DGrayH_Update(Door2DGrayH* p);
+static void Door2DGrayH_Die(Door2DGrayH* p);
+
 const SolidRoutine gDoor2DGrayHRoutine = {
-    [ENTITY_INIT] =      Solid22_Init,
-    [ENTITY_UPDATE] =    Solid22_Update,
-    [ENTITY_DIE] =       Solid22_Die,
+    [ENTITY_INIT] = (void*)Door2DGrayH_Init,
+    [ENTITY_UPDATE] = (void*)Door2DGrayH_Update,
+    [ENTITY_DIE] = (void*)Door2DGrayH_Die,
     [ENTITY_DISAPPEAR] = (void*)DeleteSolid,
-    [ENTITY_EXIT] =      (SolidFunc)DeleteEntity,
+    [ENTITY_EXIT] = (void*)DeleteEntity,
 };
-// clang-format on
 
-// --------------------------------------------
-
-static void Solid22_Init(struct Solid* p) {
-  LOAD_STATIC_GRAPHIC(SM120_DOOR_2D_GRAY_H);
-  (p->s).coord.x -= PIXEL(7);
-  (p->s).coord.y += PIXEL(9);
-  (p->s).spr.oam.priority = 1;
-  (p->s).flags |= DISPLAY;
-  InitNonAffineMotion(&p->s);
+static void Door2DGrayH_Init(Door2DGrayH* p) {
+  LOAD_OBJECT_GRAPHIC(OM120_DOOR_2D_GRAY_H);
+  p->pos.x -= PIXEL(7);
+  p->pos.y += PIXEL(9);
+  p->spr.oam.priority = 1;
+  p->flags |= DISPLAY;
+  EnableSpriteAnimation_Normal(p);
   SET_SOLID_ROUTINE(p, ENTITY_UPDATE);
-  (p->s).mode[1] = 0;
-  (p->s).mode[2] = 0;
-  Solid22_Update(p);
+  p->mode[1] = 0;
+  p->mode[2] = 0;
+  Door2DGrayH_Update(p);
 }
 
-// --------------------------------------------
+static void Door2DGrayH_Mode0(Door2DGrayH* p);
+static void Door2DGrayH_Mode1(Door2DGrayH* p);
+static void Door2DGrayH_Mode2(Door2DGrayH* p);
+static void Door2DGrayH_Mode3(Door2DGrayH* p);
 
-void FUN_080d7eb8(struct Solid* p);
-void openStageDoor_080d7f0c(struct Solid* p);
-void FUN_080d8088(struct Solid* p);
-void FUN_080d820c(struct Solid* p);
-
-static void Solid22_Update(struct Solid* p) {
-  static SolidFunc const sUpdates[] = {
-      FUN_080d7eb8,
-      openStageDoor_080d7f0c,
-      FUN_080d8088,
-      FUN_080d820c,
+static void Door2DGrayH_Update(Door2DGrayH* p) {
+  static const Door2DGrayHFunc sDoor2DGrayHModes[] = {
+      Door2DGrayH_Mode0,
+      Door2DGrayH_Mode1,
+      Door2DGrayH_Mode2,
+      Door2DGrayH_Mode3,
   };
-  (sUpdates[(p->s).mode[1]])(p);
+  (sDoor2DGrayHModes[p->mode[1]])(p);
 }
 
-// --------------------------------------------
-
-static void Solid22_Die(struct Solid* p) {
+static void Door2DGrayH_Die(Door2DGrayH* p) {
   EXIT_BODY(p);
-  (p->s).flags &= ~DISPLAY;
+  p->flags &= ~DISPLAY;
   SET_SOLID_ROUTINE(p, ENTITY_EXIT);
 }
 
-// --------------------------------------------
-
-NAKED void FUN_080d7e5c(struct Body* body, Coords32* r1 UNUSED, Coords32* r2 UNUSED) {
-  asm(".syntax unified\n\
-	push {r4, r5, lr}\n\
-	ldr r3, [r0, #0x2c]\n\
-	ldr r0, [r0, #0xc]\n\
-	ldr r4, [r0, #0x2c]\n\
-	movs r2, #8\n\
-	ldrsb r2, [r4, r2]\n\
-	cmp r2, #0\n\
-	bne _080D7EAA\n\
-	ldr r1, [r3, #0x58]\n\
-	ldr r0, [r4, #0x58]\n\
-	cmp r1, r0\n\
-	ble _080D7E84\n\
-	ldrb r1, [r3, #0x10]\n\
-	movs r5, #1\n\
-	adds r0, r5, #0\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	bne _080D7EAA\n\
-	strb r5, [r3, #0xd]\n\
-	b _080D7E92\n\
-_080D7E84:\n\
-	ldrb r1, [r3, #0x10]\n\
-	movs r0, #1\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	beq _080D7EAA\n\
-	movs r0, #2\n\
-	strb r0, [r3, #0xd]\n\
-_080D7E92:\n\
-	strb r2, [r3, #0xe]\n\
-	ldr r0, _080D7EB0 @ =0x00000119\n\
-	adds r1, r4, r0\n\
-	movs r0, #1\n\
-	strb r0, [r1]\n\
-	ldr r2, _080D7EB4 @ =gStageRun\n\
-	ldrh r1, [r2, #0x14]\n\
-	orrs r0, r1\n\
-	strh r0, [r2, #0x14]\n\
-	adds r0, r3, #0\n\
-	adds r0, #0xb4\n\
-	str r4, [r0]\n\
-_080D7EAA:\n\
-	pop {r4, r5}\n\
-	pop {r0}\n\
-	bx r0\n\
-	.align 2, 0\n\
-_080D7EB0: .4byte 0x00000119\n\
-_080D7EB4: .4byte gStageRun\n\
- .syntax divided\n");
+// プレイヤーが触れたとき, その向きから通れるならドアを開ける
+// プレイヤーが触れたとき, その向きから通れるならドアを開ける
+static void Door2DGrayH_OnHit(HitboxBody* body, Coords32* r1, Coords32* r2) {
+  Door2DGrayH* door = (Door2DGrayH*)body->owner;
+  Player* player = (Player*)(body->opponent)->owner;
+  if (player->kind == ENTITY_PLAYER) {
+    if (door->pos.y > player->pos.y) {
+      if (door->work[0] & 1) {
+        return;
+      }
+      door->mode[1] = 1;
+      door->mode[2] = 0;
+    } else {
+      if (!(door->work[0] & 1)) {
+        return;
+      }
+      door->mode[1] = 2;
+      door->mode[2] = 0;
+    }
+    ZERO_B4(player)->isAreaChange = TRUE;
+    gStageRun.vm.areaChange |= AREA_CHANGE_DOOR;
+    door->z = player;
+  }
 }
 
-// --------------------------------------------
+static void Door2DGrayH_Mode0(Door2DGrayH* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      SetSpriteAnimation(p, MOTION(OM120_DOOR_2D_GRAY_H, 0));
+      INIT_BODY(p, &sDoor2DGrayHHitboxDefs[0], 0, Door2DGrayH_OnHit);
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      UpdateSpriteAnimation(p);
+      break;
+    }
+  }
+}
 
-INCASM("asm/solid/unk_22.inc");
+// ドアを開けて敵を消し, プレイヤーを下へ通したあと閉める
+static void Door2DGrayH_Mode1(Door2DGrayH* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      EXIT_BODY(p);
+      p->flags2 &= ~ENTI_PHYSICS;
+      SetSpriteAnimation(p, MOTION(OM120_DOOR_2D_GRAY_H, 2));
+      (&p->cameraFocus)->x = p->pos.x + PIXEL(32);
+      (&p->cameraFocus)->y = p->z->pos.y + PIXEL(64);
+      gHitboxManager.sweep |= (1 << FACTION_ENEMY);
+      p->work[2] = 64;
+      p->mode[2]++;
+      break;
+    }
+    case 1: {
+      gHitboxManager.sweep = 0;
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 2: {
+      UpdateSpriteAnimation(p);
+      if (p->work[2] == 28) {
+        PlaySound(SE_STAGE_DOOR);
+      }
+      if (--p->work[2] == 0) {
+        p->work[2] = 64;
+        p->mode[2]++;
+      }
+      break;
+    }
+    case 3: {
+      s32 dx;
+      UpdateSpriteAnimation(p);
+      p->z->pos.y += PIXEL(1);
+      dx = (&p->cameraFocus)->x - p->z->pos.x;
+      if (dx > PIXEL(1)) {
+        p->z->pos.x += PIXEL(1);
+      } else if (dx < -PIXEL(1)) {
+        p->z->pos.x -= PIXEL(1);
+      }
+      if (p->work[2] == 32) {
+        CAM->player = &p->cameraFocus;
+      }
+      if (--p->work[2] == 0) {
+        PlaySound(SE_STAGE_DOOR_CLOSE);
+        SetSpriteAnimation(p, MOTION(OM120_DOOR_2D_GRAY_H, 3));
+        p->work[2] = 32;
+        p->mode[2]++;
+      }
+      break;
+    }
+    case 4: {
+      UpdateSpriteAnimation(p);
+      if (--p->work[2] == 0) {
+        gStageRun.vm.areaChange &= ~AREA_CHANGE_DOOR;
+        CAM->player = &p->z->pos;
+        ZERO_B4(p->z)->isAreaChange = FALSE;
+        p->mode[1] = 3;
+        p->mode[2] = 0;
+      }
+      break;
+    }
+  }
+}
 
-// --------------------------------------------
+// ドアを開けて敵を消し, プレイヤーを上へ通したあと閉める
+static void Door2DGrayH_Mode2(Door2DGrayH* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      EXIT_BODY(p);
+      p->flags2 &= ~ENTI_PHYSICS;
+      SetSpriteAnimation(p, MOTION(OM120_DOOR_2D_GRAY_H, 2));
+      (&p->cameraFocus)->x = p->pos.x + PIXEL(32);
+      (&p->cameraFocus)->y = p->z->pos.y - PIXEL(64);
+      gHitboxManager.sweep |= (1 << FACTION_ENEMY);
+      p->work[2] = 64;
+      p->mode[2]++;
+      break;
+    }
+    case 1: {
+      gHitboxManager.sweep = 0;
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 2: {
+      UpdateSpriteAnimation(p);
+      if (p->work[2] == 28) {
+        PlaySound(SE_STAGE_DOOR);
+      }
+      if (--p->work[2] == 0) {
+        p->work[2] = 64;
+        p->mode[2]++;
+      }
+      break;
+    }
+    case 3: {
+      s32 dx;
+      UpdateSpriteAnimation(p);
+      p->z->pos.y -= PIXEL(1);
+      dx = (&p->cameraFocus)->x - p->z->pos.x;
+      if (dx > PIXEL(1)) {
+        p->z->pos.x += PIXEL(1);
+      } else if (dx < -PIXEL(1)) {
+        p->z->pos.x -= PIXEL(1);
+      }
+      if (p->work[2] == 32) {
+        CAM->player = &p->cameraFocus;
+      }
+      if (--p->work[2] == 0) {
+        PlaySound(SE_STAGE_DOOR_CLOSE);
+        SetSpriteAnimation(p, MOTION(OM120_DOOR_2D_GRAY_H, 3));
+        p->work[2] = 32;
+        p->mode[2]++;
+      }
+      break;
+    }
+    case 4: {
+      UpdateSpriteAnimation(p);
+      if (--p->work[2] == 0) {
+        gStageRun.vm.areaChange &= ~AREA_CHANGE_DOOR;
+        CAM->player = &p->z->pos;
+        ZERO_B4(p->z)->isAreaChange = FALSE;
+        p->mode[1] = 3;
+        p->mode[2] = 0;
+      }
+      break;
+    }
+  }
+}
 
-static const struct Collision sCollisions[2] = {
+static void Door2DGrayH_Mode3(Door2DGrayH* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      p->mode[2] = 1;
+      FALLTHROUGH;
+    }
+    case 1: {
+      UpdateSpriteAnimation(p);
+      if (IsSpriteAnimEnd(p)) {
+        SetSpriteAnimation(p, MOTION(OM120_DOOR_2D_GRAY_H, 0));
+        p->mode[2]++;
+      }
+      break;
+    }
+    case 2: {
+      UpdateSpriteAnimation(p);
+      break;
+    }
+  }
+}
+
+static const HitboxDef sDoor2DGrayHHitboxDefs[2] = {
     [0] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      damage : 0xFF,
-      nature : BODY_NATURE_B7,
-      remaining : 0,
-      layer : 0x00000001,
-      range : {PIXEL(32), PIXEL(1), PIXEL(36), PIXEL(36)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           damage : 0xFF,
+           attr : {atk : {flags : ATKFLAG_IGNORE_GUARD}},
+           remaining : 0,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(32), PIXEL(1), PIXEL(36), PIXEL(36)},
+           },
     [1] = {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      damage : 0xFF,
-      LAYER(0xFFFFFFFF),
-      hitzone : 0x00,
-      remaining : 0,
-      range : {PIXEL(0), PIXEL(0), PIXEL(0), PIXEL(0)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ENEMY,
+           damage : 0xFF,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 0x00,
+           remaining : 0,
+           range : {PIXEL(0), PIXEL(0), PIXEL(0), PIXEL(0)},
+           },
 };

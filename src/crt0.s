@@ -9,19 +9,19 @@
 Init:
 	mov r0, #0x12
 	msr cpsr_fc, r0
-	ldr sp, sp_irq @ =0x03007FA0
+	ldr sp, sp_irq @ =STACK_IRQ
 	mov r0, #0x1f
 	msr cpsr_fc, r0
-	ldr sp, sp_sys @ =0x03007DA0
-	ldr r1, _080001B4 @ =0x03007FFC
-	add r0, pc, #0x18 @ =MaybeIntrMain
+	ldr sp, sp_sys @ =STACK_USR
+	ldr r1, _080001B4 @ =INTR_VECTOR
+  adr r0, MaybeIntrMain
 	str r0, [r1]
 	ldr r1, _080001B8 @ =AgbMain
 	mov lr, pc
 	bx r1
 	b Init
-sp_sys: .4byte StackUsr+848
-sp_irq: .4byte StackIrq+512
+sp_sys: .4byte STACK_USR
+sp_irq: .4byte STACK_IRQ
 
 	arm_func_start MaybeIntrMain
 MaybeIntrMain: @ 0x080000FC
@@ -140,9 +140,9 @@ _0800027C:
 	add r1, r1, r2
 	ldr r0, [r1]
 	stmdb sp!, {lr}
-	add lr, pc, #0x0 @ =0x080002B0
+  adr lr, IntrMain_RetAddr
 	bx r0
-intr_return:
+IntrMain_RetAddr:
 	ldmia sp!, {lr}
 	mrs r3, cpsr
 	bic r3, r3, #0xdf

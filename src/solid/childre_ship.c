@@ -1,144 +1,271 @@
-#include "collision.h"
+#include "camera.h"
+#include "entity_pool.h"
 #include "global.h"
+#include "graphics/object.h"
+#include "hitbox.h"
+#include "motion.h"
+#include "player.h"
+#include "progress.h"
+#include "projectile.h"
+#include "quake.h"
+#include "random.h"
 #include "solid.h"
+#include "stage/ocean.h"
+#include "stagerun.h"
+#include "vfx.h"
+#include "vfx/bubble.h"
+#include "world.h"
 
-static const struct Collision sCollisions[2];
+static const HitboxDef sChildreShipHitboxDefs[2];
 static const s32 sSonicWaveXCoords[4];
 
-void ChildreShip_Init(struct Solid* p);
-void ChildreShip_Update(struct Solid* p);
-static void ChildreShip_Die(void* _);
+Projectile* CreateChildreShipSonicBoom(Coords32* c, u8 updown);
+static void ChildreShip_CreateBubbles(s32 x, s32 y);
 
-// clang-format off
+static void ChildreShip_Init(Solid* p);
+static void ChildreShip_Update(Solid* p);
+static void ChildreShip_Die(Solid* _);
+
 const SolidRoutine gChildreShipRoutine = {
-    [ENTITY_INIT] =      (void*)ChildreShip_Init,
-    [ENTITY_UPDATE] =    (void*)ChildreShip_Update,
-    [ENTITY_DIE] =       (void*)ChildreShip_Die,
+    [ENTITY_INIT] = (void*)ChildreShip_Init,
+    [ENTITY_UPDATE] = (void*)ChildreShip_Update,
+    [ENTITY_DIE] = (void*)ChildreShip_Die,
     [ENTITY_DISAPPEAR] = (void*)DeleteSolid,
-    [ENTITY_EXIT] =      (void*)DeleteEntity,
+    [ENTITY_EXIT] = (void*)DeleteEntity,
 };
-// clang-format on
 
-INCASM("asm/solid/childre_ship.inc");
-
-static void ChildreShip_Die(void* _) {}
-
-NAKED void ChildreShip_CreateBubbles(s32 x, s32 y) {
-  asm(".syntax unified\n\
-	push {r4, r5, r6, r7, lr}\n\
-	mov r7, sl\n\
-	mov r6, sb\n\
-	mov r5, r8\n\
-	push {r5, r6, r7}\n\
-	sub sp, #0xc\n\
-	str r0, [sp, #8]\n\
-	mov sl, r1\n\
-	str r0, [sp]\n\
-	str r1, [sp, #4]\n\
-	movs r4, #6\n\
-	ldr r0, _080E0910 @ =gStageRun+232\n\
-	mov r1, sp\n\
-	bl Camera_GetDistance\n\
-	movs r1, #0x80\n\
-	lsls r1, r1, #8\n\
-	cmp r0, r1\n\
-	bhi _080E08FE\n\
-	ldr r0, _080E0914 @ =gVFXHeaderPtr\n\
-	ldr r0, [r0]\n\
-	movs r1, #0xa\n\
-	ldrsh r0, [r0, r1]\n\
-	cmp r0, #0x17\n\
-	ble _080E08FE\n\
-	cmp r0, #0x2f\n\
-	bgt _080E08A4\n\
-	movs r4, #2\n\
-_080E08A4:\n\
-	cmp r4, #0\n\
-	beq _080E08FE\n\
-	ldr r2, _080E0918 @ =RNG_0202f388\n\
-	mov sb, r2\n\
-	ldr r6, _080E091C @ =0x000343FD\n\
-	ldr r5, _080E0920 @ =0x00269EC3\n\
-	ldr r3, _080E0924 @ =0x00001FFF\n\
-	mov r8, r3\n\
-_080E08B4:\n\
-	mov r7, sb\n\
-	ldr r0, [r7]\n\
-	muls r0, r6, r0\n\
-	adds r0, r0, r5\n\
-	lsls r0, r0, #1\n\
-	lsrs r1, r0, #1\n\
-	lsrs r0, r0, #0x11\n\
-	mov r2, r8\n\
-	ands r0, r2\n\
-	ldr r3, _080E0928 @ =0xFFFFF000\n\
-	adds r0, r0, r3\n\
-	ldr r7, [sp, #8]\n\
-	adds r0, r7, r0\n\
-	muls r1, r6, r1\n\
-	adds r1, r1, r5\n\
-	lsls r1, r1, #1\n\
-	lsrs r2, r1, #1\n\
-	lsrs r1, r1, #0x11\n\
-	mov r3, r8\n\
-	ands r1, r3\n\
-	ldr r7, _080E0928 @ =0xFFFFF000\n\
-	adds r1, r1, r7\n\
-	add r1, sl\n\
-	muls r2, r6, r2\n\
-	adds r2, r2, r5\n\
-	lsls r2, r2, #1\n\
-	lsrs r3, r2, #1\n\
-	mov r7, sb\n\
-	str r3, [r7]\n\
-	lsrs r2, r2, #0x11\n\
-	movs r3, #3\n\
-	ands r2, r3\n\
-	bl CreateBubble\n\
-	subs r4, #1\n\
-	cmp r4, #0\n\
-	bne _080E08B4\n\
-_080E08FE:\n\
-	add sp, #0xc\n\
-	pop {r3, r4, r5}\n\
-	mov r8, r3\n\
-	mov sb, r4\n\
-	mov sl, r5\n\
-	pop {r4, r5, r6, r7}\n\
-	pop {r0}\n\
-	bx r0\n\
-	.align 2, 0\n\
-_080E0910: .4byte gStageRun+232\n\
-_080E0914: .4byte gVFXHeaderPtr\n\
-_080E0918: .4byte RNG_0202f388\n\
-_080E091C: .4byte 0x000343FD\n\
-_080E0920: .4byte 0x00269EC3\n\
-_080E0924: .4byte 0x00001FFF\n\
-_080E0928: .4byte 0xFFFFF000\n\
- .syntax divided\n");
+// ミッション中だけ出す, work[0] が 0 以外ならゼロより右にいる場合だけ出す
+static void ChildreShip_Init(Solid* p) {
+  if (FLAG(gRunProgress.progress.flags, IS_FREERUN)) {
+    return;
+  }
+  if ((p->work[0] != 0) && (p->pos.x > pZero2->pos.x)) {
+    return;
+  }
+  p->flags |= FLIPABLE;
+  p->flags |= DISPLAY;
+  EnableSpriteAnimation_Normal(p);
+  SetSpriteAnimation(p, MOTION(OM180_CHILDRE_SHIP, 0));
+  p->renderPrio = 0;
+  INIT_BODY(p, sChildreShipHitboxDefs, 0, NULL);
+  p->flags2 &= ~WHITE_PAINTABLE;
+  p->invincibleID = p->uniqueID;
+  LOAD_OBJECT_GRAPHIC(OM180_CHILDRE_SHIP);
+  if (p->work[0] == 0) {
+    VELOCITY(p)->x = 0;
+    UNK_COORD(p)->y = PIXEL(32);
+    UNK_COORD(p)->x = 0;
+  } else {
+    VELOCITY(p)->x = 128;
+    UNK_COORD(p)->y = PIXEL(64);
+    UNK_COORD(p)->x = 3;
+  }
+  p->work[2] = 0;
+  p->work[3] = 1;
+  VELOCITY(p)->y = 600;
+  SET_SOLID_ROUTINE(p, ENTITY_UPDATE);
 }
 
-// 0x083719D0
-static const struct Collision sCollisions[2] = {
-    {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      damage : 4,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {PIXEL(0), PIXEL(0), PIXEL(56), PIXEL(56)},
-    },
-    {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      LAYER(0xFFFFFFFF),
-      hitzone : 1,
-      hardness : METAL,
-      remaining : 0,
-      priorityLayer : 0xFFFFFFFF,
-      range : {PIXEL(0), PIXEL(0), PIXEL(64), PIXEL(64)},
-    },
-};
+// 海面の下を進みながらソニックブームを撃ち, 当たったブロックを壊していく
+static void ChildreShip_Update(Solid* p) {
+  s16 hit = FALSE;
+  Coords32 c;
+  s16 i;
 
-// 0x08371a00
-static const s32 sSonicWaveXCoords[4] = {PIXEL(2984), PIXEL(4696), PIXEL(8600), PIXEL(9736)};
+  switch (p->mode[1]) {
+    case 0: {
+      UpdateSpriteAnimation(p);
+      if ((p->actor)->signals & (1 << 0)) {
+        PlaySound(SE_UNK_103);
+        SetSpriteAnimation(p, MOTION(OM180_CHILDRE_SHIP, 1));
+        p->mode[1]++;
+      } else if ((p->actor)->signals & (1 << 1)) {
+        SetSpriteAnimation(p, MOTION(OM180_CHILDRE_SHIP, 4));
+        p->renderPrio = 28;
+        p->mode[1] = 2;
+      }
+      break;
+    }
+    case 1: {
+      UpdateSpriteAnimation(p);
+      if (!((p->actor)->signals & (1 << 0))) {
+        PlaySound(SE_UNK_147);
+        SetSpriteAnimation(p, MOTION(OM180_CHILDRE_SHIP, 3));
+        p->mode[1] = 0;
+      }
+      break;
+    }
+    case 2: {
+      if (UNK_COORD(p)->y < PIXEL(64)) {
+        UNK_COORD(p)->y += PIXEL(1) / 4;
+      }
+      if (VELOCITY(p)->x < 480) {
+        VELOCITY(p)->x++;
+      }
+      p->pos.x += VELOCITY(p)->x;
+      p->work[2]++;
+      if ((p->work[2] & 7) == 0) {
+        c.x = p->pos.x - PIXEL(40) + (RANDOM(gRng) & 0xFFF);
+        c.y = p->pos.y - PIXEL(16) + (RANDOM(gRng) & 0xFFF);
+        CreateBubble(c.x, c.y, RANDOM(gRng) & 3);
+      }
+      if (Camera_GetDistance(CAM, &p->pos) > PIXEL(36)) {
+        p->work[3] = 0;
+      } else if (p->work[3] == 0) {
+        p->work[3] = 1;
+        LOAD_OBJECT_GRAPHIC(OM180_CHILDRE_SHIP);
+      }
+      if (p->work[0] == 0) {
+        if (p->pos.x > PIXEL(6336)) {
+          p->spr.oam.priority = 3;
+        } else {
+          p->spr.oam.priority = 2;
+        }
+        if (p->pos.x > PIXEL(6576)) {
+          p->flags &= ~DISPLAY;
+          EXIT_BODY(p);
+          p->mode[1]++;
+        }
+      } else {
+        if (p->pos.x > PIXEL(10608)) {
+          p->spr.oam.priority = 3;
+        } else if (p->pos.x > PIXEL(7776)) {
+          p->spr.oam.priority = 2;
+        } else {
+          p->spr.oam.priority = 3;
+        }
+        if (p->pos.x > PIXEL(10720)) {
+          p->flags &= ~DISPLAY;
+          EXIT_BODY(p);
+          p->mode[1]++;
+        }
+      }
+      break;
+    }
+  }
+
+  if (VELOCITY(p)->y != 0) {
+    VELOCITY(p)->y--;
+  }
+
+  for (i = 0; i < 4; i++) {
+    if (!(UNK_COORD(p)->x & (1 << i)) && (p->pos.x >= sSonicWaveXCoords[i]) && (gProjectileHeaderPtr->remaining > 1)) {
+      c.x = p->pos.x;
+      c.y = p->pos.y + PIXEL(24);
+      CreateChildreShipSonicBoom(&c, 0);
+      c.y = p->pos.y - PIXEL(24);
+      CreateChildreShipSonicBoom(&c, 1);
+      hit = TRUE;
+      UNK_COORD(p)->x |= 1 << i;
+      PlaySound(SE_UNK_13e);
+    }
+  }
+  if (hit && (VELOCITY(p)->y == 0)) {
+    PlaySound(SE_CHILDRE_YAHHH);
+    VELOCITY(p)->y = 600;
+  }
+
+  hit = FALSE;
+  for (i = 0; i < 4; i++) {
+    s32 ofs = PIXEL(16) * i - PIXEL(24);
+    c.x = p->pos.x + ofs;
+    c.y = p->pos.y - PIXEL(24);
+    if (Ocean_BreakBlock(c.x, c.y)) {
+      ChildreShip_CreateBubbles(c.x, c.y);
+      VELOCITY(p)->x = 192;
+      AppendQuake(2, &p->pos);
+      hit = TRUE;
+    }
+  }
+  for (i = 0; i < 4; i++) {
+    s32 ofs = PIXEL(16) * i - PIXEL(24);
+    c.x = p->pos.x + ofs;
+    c.y = p->pos.y + PIXEL(24);
+    if (Ocean_BreakBlock(c.x, c.y)) {
+      ChildreShip_CreateBubbles(c.x, c.y);
+      VELOCITY(p)->x = 192;
+      AppendQuake(2, &p->pos);
+      hit = TRUE;
+    }
+  }
+  for (i = 1; i < 3; i++) {
+    c.x = p->pos.x + PIXEL(24);
+    c.y = p->pos.y + PIXEL(16 * i - 24);
+    if (Ocean_BreakBlock(c.x, c.y)) {
+      ChildreShip_CreateBubbles(c.x, c.y);
+      VELOCITY(p)->x = 192;
+      AppendQuake(2, &p->pos);
+      hit = TRUE;
+    }
+  }
+  if (hit) {
+    if (Camera_GetDistance(CAM, &p->pos) > PIXEL(36)) {
+      PlaySound(SE_RUMBLE);
+    } else {
+      PlaySound(SE_ROCK_FALL);
+    }
+  }
+
+  p->pos.y = gWorld.sea + UNK_COORD(p)->y;
+  if (p->mode[1] == 2) {
+    if (hit) {
+      if (VELOCITY(p)->y == 0) {
+        PlaySound(SE_CHILDRE_ORAORA);
+        VELOCITY(p)->y = 600;
+      }
+    } else if ((VELOCITY(p)->y == 0) && (p->pos.x > pZero2->pos.x)) {
+      PlaySound(SE_CHILDRE_NOROMA);
+      VELOCITY(p)->y = 600;
+    }
+  }
+}
+
+static void ChildreShip_Die(Solid* _) {}
+
+// 画面の近くにいるときだけ, VFX の空きに応じた数の泡を周りに出す
+static void ChildreShip_CreateBubbles(s32 x, s32 y) {
+  Coords32 c;
+  s32 n;
+  s32 i;
+  c.x = x, c.y = y;
+  n = 6;
+  if (Camera_GetDistance(CAM, &c) > PIXEL(128)) {
+    return;
+  }
+  if (gVFXHeaderPtr->remaining <= 23) {
+    return;
+  }
+  if (gVFXHeaderPtr->remaining <= 47) {
+    n = 2;
+  }
+  for (i = 0; i < n; i++) {
+    // IDIOM(plus-minus-n)
+    s32 bx = x - PIXEL(16) + (RANDOM(gRng) & 0x1FFF);
+    // IDIOM(plus-minus-n)
+    s32 by = y - PIXEL(16) + (RANDOM(gRng) & 0x1FFF);
+    CreateBubble(bx, by, RANDOM(gRng) & 3);
+  }
+}
+
+static const HitboxDef sChildreShipHitboxDefs[2] = {
+    {
+     kind : HITBOX_ATTACK,
+     faction : FACTION_ENEMY,
+     damage : 4,
+     remaining : 1,
+     layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+     range : {PIXEL(0), PIXEL(0), PIXEL(56), PIXEL(56)},
+     },
+    {
+     kind : HITBOX_HURT,
+     faction : FACTION_ENEMY,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 1,
+     hardness : METAL,
+     remaining : 0,
+     layer : {noDamage : 0xFFFFFFFF},
+     range : {PIXEL(0), PIXEL(0), PIXEL(64), PIXEL(64)},
+     },
+};  // 0x083719D0
+
+static const s32 sSonicWaveXCoords[4] = {PIXEL(2984), PIXEL(4696), PIXEL(8600), PIXEL(9736)};  // 0x08371A00

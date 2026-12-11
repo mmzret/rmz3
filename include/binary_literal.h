@@ -1,5 +1,5 @@
-#ifndef GUARD_RMZ3_BINARY_LITERAL_H
-#define GUARD_RMZ3_BINARY_LITERAL_H
+#ifndef __INCLUDE_BINARY_LITERAL_H__
+#define __INCLUDE_BINARY_LITERAL_H__
 
 #include "gba/types.h"
 
@@ -14,4 +14,4 @@
 #define B16(dmsb, dlsb) (((u16)B8(dmsb) << 8) + B8(dlsb))
 #define B32(dmsb, db2, db3, dlsb) (((u32)B8(dmsb) << 24) + ((u32)B8(db2) << 16) + ((u32)B8(db3) << 8) + B8(dlsb))
 
-#endif  // GUARD_RMZ3_BINARY_LITERAL_H
+#endif  // __INCLUDE_BINARY_LITERAL_H__

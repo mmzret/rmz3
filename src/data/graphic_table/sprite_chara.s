@@ -1,0 +1,370 @@
+	.include "asm/macros.inc"
+  .balign 4
+  .section .rodata
+
+.global gCharaGraphicOffsets
+gCharaGraphicOffsets:
+  .4byte gCharaGraphics_zero_idle-.
+  .4byte gCharaGraphics_zero_dying-.
+  .4byte gCharaGraphics_zero_run-.
+  .4byte gCharaGraphics_zero_dash-.
+  .4byte gCharaGraphics_zero_air-.
+  .4byte gCharaGraphics_zero_wall-.
+  .4byte gCharaGraphics_zero_wall_jump-.
+  .4byte gCharaGraphics_zero_ladder-.
+  .4byte gCharaGraphics_zero_buster_buster-.
+  .4byte gCharaGraphics_zero_buster_run-.
+  .4byte gCharaGraphics_zero_buster_dash-.
+  .4byte gCharaGraphics_zero_buster_air-.
+  .4byte gCharaGraphics_zero_buster_wall-.
+  .4byte gCharaGraphics_zero_buster_ladder-.
+  .4byte gCharaGraphics_zero_saber_triple_slash_1-.
+  .4byte gCharaGraphics_zero_saber_triple_slash_2-.
+  .4byte gCharaGraphics_zero_saber_triple_slash_3-.
+  .4byte gCharaGraphics_zero_saber_slash_up-.
+  .4byte gCharaGraphics_zero_saber_split_heaven-.
+  .4byte gCharaGraphics_zero_saber_throw_blade-.
+  .4byte gCharaGraphics_zero_saber_charge-.
+  .4byte gCharaGraphics_zero_saber_run_1-.
+  .4byte gCharaGraphics_zero_saber_run_2-.
+  .4byte gCharaGraphics_zero_saber_dash-.
+  .4byte gCharaGraphics_zero_saber_gale-.
+  .4byte gCharaGraphics_zero_saber_air-.
+  .4byte gCharaGraphics_zero_saber_air_rolling-.
+  .4byte gCharaGraphics_zero_saber_smash-.
+  .4byte gCharaGraphics_zero_saber_wall-.
+  .4byte gCharaGraphics_zero_saber_ladder-.
+  .4byte gCharaGraphics_zero_rod_rod-.
+  .4byte gCharaGraphics_zero_rod_up-.
+  .4byte gCharaGraphics_zero_rod_down-.
+  .4byte gCharaGraphics_zero_rod_air-.
+  .4byte gCharaGraphics_zero_rod_up_air-.
+  .4byte gCharaGraphics_zero_rod_down_air-.
+  .4byte gCharaGraphics_zero_rod_wall-.
+  .4byte gCharaGraphics_zero_rod_ladder-.
+  .4byte gCharaGraphics_zero_idle-.
+  .4byte gCharaGraphics_zero_idle-.
+  .4byte gCharaGraphics_zero_shield_shield-.
+  .4byte gCharaGraphics_zero_shield_throw-.
+  .4byte gCharaGraphics_zero_shield_walk-.
+  .4byte gCharaGraphics_zero_shield_air-.
+  .4byte gCharaGraphics_zero_shield_throw_air-.
+  .4byte gCharaGraphics_zero_shield_wall-.
+  .4byte gCharaGraphics_zero_shield_throw_wall-.
+  .4byte gCharaGraphics_zero_shield_ladder-.
+  .4byte gCharaGraphics_zero_shield_throw_ladder-.
+  .4byte gCharaGraphics_zero_stun_49-.
+  .4byte gCharaGraphics_zero_stun_50-.
+  .4byte gCharaGraphics_zero_unk_51-.
+  .4byte gCharaGraphics_zero_teleport_start-.
+  .4byte gCharaGraphics_zero_teleport_end-.
+  .4byte gCharaGraphics_zero_door-.
+  .4byte gCharaGraphics_zero_rod_charge-.
+  .4byte gCharaGraphics_zero_rod_charge_up-.
+  .4byte gCharaGraphics_zero_rod_charge_down-.
+  .4byte gCharaGraphics_zero_rod_charge_air-.
+  .4byte gCharaGraphics_zero_rod_charge_up_air-.
+  .4byte gCharaGraphics_zero_rod_charge_down_air-.
+  .4byte gCharaGraphics_zero_rod_charge_wall-.
+  .4byte gCharaGraphics_zero_rod_charge_ladder-.
+  .4byte gCharaGraphics_omega_zero-.
+  .4byte gCharaGraphics_weapon_charge_saber_64-.
+  .4byte gCharaGraphics_zero_idle-.
+  .4byte gCharaGraphics_zero_idle-.
+  .4byte gCharaGraphics_zero_idle-.
+  .4byte gCharaGraphics_zero_idle-.
+  .4byte gCharaGraphics_zero_idle-.
+  .4byte gCharaGraphics_zero_idle-.
+  .4byte gCharaGraphics_zero_idle-.
+  .4byte gCharaGraphics_zero_idle-.
+  .4byte gCharaGraphics_zero_idle-.
+  .4byte gCharaGraphics_zero_idle-.
+  .4byte gCharaGraphics_zero_idle-.
+  .4byte gCharaGraphics_zero_idle-.
+  .4byte gCharaGraphics_zero_idle-.
+  .4byte gCharaGraphics_zero_idle-.
+  .4byte gCharaGraphics_zero_idle-.
+  .4byte gCharaGraphics_weapon_semi_buster-.
+  .4byte gCharaGraphics_weapon_burst_shot_bullet-.
+  .4byte gCharaGraphics_weapon_blizz_arrow-.
+  .4byte gCharaGraphics_weapon_burst_shot_firework-.
+  .4byte gCharaGraphics_zero_idle-.
+  .4byte gCharaGraphics_zero_idle-.
+  .4byte gCharaGraphics_zero_idle-.
+  .4byte gCharaGraphics_zero_idle-.
+  .4byte gCharaGraphics_weapon_triple_slash_1-.
+  .4byte gCharaGraphics_weapon_triple_slash_2-.
+  .4byte gCharaGraphics_weapon_triple_slash_3-.
+  .4byte gCharaGraphics_weapon_slash_up-.
+  .4byte gCharaGraphics_weapon_split_heaven-.
+  .4byte gCharaGraphics_weapon_throw_blade-.
+  .4byte gCharaGraphics_weapon_charge_saber_94-.
+  .4byte gCharaGraphics_weapon_saber_walk-.
+  .4byte gCharaGraphics_weapon_saber_dash-.
+  .4byte gCharaGraphics_weapon_gale_attack-.
+  .4byte gCharaGraphics_weapon_saber_98-.
+  .4byte gCharaGraphics_weapon_saber_99-.
+  .4byte gCharaGraphics_weapon_saber_smash-.
+  .4byte gCharaGraphics_weapon_charge_saber_air_101-.
+  .4byte gCharaGraphics_weapon_saber_102-.
+  .4byte gCharaGraphics_weapon_soul_launchar_flame-.
+  .4byte gCharaGraphics_weapon_unk_104-.
+  .4byte gCharaGraphics_zero_idle-.
+  .4byte gCharaGraphics_zero_idle-.
+  .4byte gCharaGraphics_zero_idle-.
+  .4byte gCharaGraphics_weapon_unk_108-.
+  .4byte gCharaGraphics_weapon_unk_109-.
+  .4byte gCharaGraphics_weapon_unk_110-.
+  .4byte gCharaGraphics_weapon_unk_111-.
+  .4byte gCharaGraphics_weapon_unk_112-.
+  .4byte gCharaGraphics_weapon_unk_113-.
+  .4byte gCharaGraphics_weapon_unk_114-.
+  .4byte gCharaGraphics_weapon_unk_115-.
+  .4byte gCharaGraphics_weapon_unk_116-.
+  .4byte gCharaGraphics_weapon_unk_117-.
+  .4byte gCharaGraphics_weapon_unk_118-.
+  .4byte gCharaGraphics_weapon_unk_119-.
+  .4byte gCharaGraphics_weapon_unk_120-.
+  .4byte gCharaGraphics_weapon_unk_121-.
+  .4byte gCharaGraphics_weapon_unk_122-.
+  .4byte gCharaGraphics_weapon_unk_123-.
+  .4byte gCharaGraphics_weapon_unk_124-.
+  .4byte gCharaGraphics_weapon_unk_125-.
+  .4byte gCharaGraphics_weapon_unk_126-.
+  .4byte gCharaGraphics_weapon_unk_127-.
+  .4byte gCharaGraphics_weapon_unk_128-.
+  .4byte gCharaGraphics_weapon_unk_129-.
+  .4byte gCharaGraphics_weapon_unk_130-.
+  .4byte gCharaGraphics_weapon_unk_131-.
+  .4byte gCharaGraphics_weapon_unk_132-.
+  .4byte gCharaGraphics_weapon_lemon-.
+  .4byte gCharaGraphics_weapon_unk_86-.
+  .4byte gCharaGraphics_weapon_unk_87-.
+  .4byte gCharaGraphics_weapon_unk_88-.
+  .4byte gCharaGraphics_weapon_unk_89-.
+  .4byte gCharaGraphics_weapon_unk_8a-.
+  .4byte gCharaGraphics_weapon_unk_8b-.
+  .4byte gCharaGraphics_weapon_unk_8c-.
+  .4byte gCharaGraphics_weapon_unk_8d-.
+  .4byte gCharaGraphics_weapon_unk_8e-.
+  .4byte gCharaGraphics_zero_idle-.
+  .4byte gCharaGraphics_cyberelf_nurse-.
+  .4byte gCharaGraphics_cyberelf_animal-.
+  .4byte gCharaGraphics_cyberelf_hacker-.
+  .4byte gCharaGraphics_cyberelf_particle-.
+  .4byte gCharaGraphics_cyberelf_nurse-.
+  .4byte gCharaGraphics_cyberelf_nurse-.
+  .4byte gCharaGraphics_cyberelf_nurse-.
+  .4byte gCharaGraphics_cyberelf_nurse-.
+  .4byte gCharaGraphics_cyberelf_nurse-.
+  .4byte gCharaGraphics_cyberelf_nurse-.
+  .4byte gCharaGraphics_cyberelf_nurse-.
+  .4byte gCharaGraphics_cyberelf_nurse-.
+  .4byte gCharaGraphics_cyberelf_nurse-.
+  .4byte gCharaGraphics_cyberelf_nurse-.
+  .4byte gCharaGraphics_cyberelf_nurse-.
+  .4byte gCharaGraphics_cyberelf_nurse-.
+  .4byte gCharaGraphics_megamilpa-.
+  .4byte gCharaGraphics_fefnir-.
+  .4byte gCharaGraphics_blazin_blazin-.
+  .4byte gCharaGraphics_blazin_projectile-.
+  .4byte gCharaGraphics_childre-.
+  .4byte gCharaGraphics_volteel_volteel-.
+  .4byte gCharaGraphics_volteel_tail-.
+  .4byte gCharaGraphics_deathtanz-.
+  .4byte gCharaGraphics_hellbat_hellbat-.
+  .4byte gCharaGraphics_hellbat_laser-.
+  .4byte gCharaGraphics_hellbat_bat-.
+  .4byte gCharaGraphics_tretista_tretista-.
+  .4byte gCharaGraphics_tretista_hell_bouncer-.
+  .4byte gCharaGraphics_tretista_projectile-.
+  .4byte gCharaGraphics_tretista_laser_claw-.
+  .4byte gCharaGraphics_anubis-.
+  .4byte gCharaGraphics_cubit_cubit-.
+  .4byte gCharaGraphics_cubit_flame-.
+  .4byte gCharaGraphics_glacierle-.
+  .4byte gCharaGraphics_copy_x-.
+  .4byte gCharaGraphics_blizzack-.
+  .4byte gCharaGraphics_hanumachine-.
+  .4byte gCharaGraphics_omega_zx_omega_zx-.
+  .4byte gCharaGraphics_omega_zx_eye_glow-.
+  .4byte gCharaGraphics_omega_zx_exceed_buster-.
+  .4byte gCharaGraphics_omega_zx_binding_ball-.
+  .4byte gCharaGraphics_omega_zx_spark_chaser-.
+  .4byte gCharaGraphics_omega_zx_triple_laser-.
+  .4byte gCharaGraphics_phantom-.
+  .4byte gCharaGraphics_leviathan-.
+  .4byte gCharaGraphics_harpuia-.
+  .4byte gCharaGraphics_aztec_falcon-.
+  .4byte gCharaGraphics_old_residential_door-.
+  .4byte gCharaGraphics_resistance_base_door-.
+  .4byte gCharaGraphics_ciel-.
+  .4byte gCharaGraphics_unk_195-.
+  .4byte gCharaGraphics_zero_walk-.
+  .4byte gCharaGraphics_weil-.
+  .4byte gCharaGraphics_cyberspace_door-.
+  .4byte gCharaGraphics_boss_explosion-.
+
+.include "sprites/chara/zero/idle/sheet/header.inc"
+.include "sprites/chara/zero/dying/sheet/header.inc"
+.include "sprites/chara/zero/run/sheet/header.inc"
+.include "sprites/chara/zero/dash/sheet/header.inc"
+.include "sprites/chara/zero/air/sheet/header.inc"
+.include "sprites/chara/zero/wall/sheet/header.inc"
+.include "sprites/chara/zero/wall_jump/sheet/header.inc"
+.include "sprites/chara/zero/ladder/sheet/header.inc"
+.include "sprites/chara/zero/buster/buster/sheet/header.inc"
+.include "sprites/chara/zero/buster/run/sheet/header.inc"
+.include "sprites/chara/zero/buster/dash/sheet/header.inc"
+.include "sprites/chara/zero/buster/air/sheet/header.inc"
+.include "sprites/chara/zero/buster/wall/sheet/header.inc"
+.include "sprites/chara/zero/buster/ladder/sheet/header.inc"
+.include "sprites/chara/zero/saber/triple_slash/1/sheet/header.inc"
+.include "sprites/chara/zero/saber/triple_slash/2/sheet/header.inc"
+.include "sprites/chara/zero/saber/triple_slash/3/sheet/header.inc"
+.include "sprites/chara/zero/saber/slash_up/sheet/header.inc"
+.include "sprites/chara/zero/saber/split_heaven/sheet/header.inc"
+.include "sprites/chara/zero/saber/throw_blade/sheet/header.inc"
+.include "sprites/chara/zero/saber/charge/sheet/header.inc"
+.include "sprites/chara/zero/saber/run/1/sheet/header.inc"
+.include "sprites/chara/zero/saber/run/2/sheet/header.inc"
+.include "sprites/chara/zero/saber/dash/sheet/header.inc"
+.include "sprites/chara/zero/saber/gale/sheet/header.inc"
+.include "sprites/chara/zero/saber/air/sheet/header.inc"
+.include "sprites/chara/zero/saber/air_rolling/sheet/header.inc"
+.include "sprites/chara/zero/saber/smash/sheet/header.inc"
+.include "sprites/chara/zero/saber/wall/sheet/header.inc"
+.include "sprites/chara/zero/saber/ladder/sheet/header.inc"
+.include "sprites/chara/zero/rod/rod/sheet/header.inc"
+.include "sprites/chara/zero/rod/up/sheet/header.inc"
+.include "sprites/chara/zero/rod/down/sheet/header.inc"
+.include "sprites/chara/zero/rod/air/sheet/header.inc"
+.include "sprites/chara/zero/rod/up_air/sheet/header.inc"
+.include "sprites/chara/zero/rod/down_air/sheet/header.inc"
+.include "sprites/chara/zero/rod/wall/sheet/header.inc"
+.include "sprites/chara/zero/rod/ladder/sheet/header.inc"
+.include "sprites/chara/zero/shield/shield/sheet/header.inc"
+.include "sprites/chara/zero/shield/throw/sheet/header.inc"
+.include "sprites/chara/zero/shield/walk/sheet/header.inc"
+.include "sprites/chara/zero/shield/air/sheet/header.inc"
+.include "sprites/chara/zero/shield/throw_air/sheet/header.inc"
+.include "sprites/chara/zero/shield/wall/sheet/header.inc"
+.include "sprites/chara/zero/shield/throw_wall/sheet/header.inc"
+.include "sprites/chara/zero/shield/ladder/sheet/header.inc"
+.include "sprites/chara/zero/shield/throw_ladder/sheet/header.inc"
+.include "sprites/chara/zero/stun/49/sheet/header.inc"
+.include "sprites/chara/zero/stun/50/sheet/header.inc"
+.include "sprites/chara/zero/unk_51/sheet/header.inc"
+.include "sprites/chara/zero/teleport/start/sheet/header.inc"
+.include "sprites/chara/zero/teleport/end/sheet/header.inc"
+.include "sprites/chara/zero/door/sheet/header.inc"
+.include "sprites/chara/zero/rod/charge/sheet/header.inc"
+.include "sprites/chara/zero/rod/charge_up/sheet/header.inc"
+.include "sprites/chara/zero/rod/charge_down/sheet/header.inc"
+.include "sprites/chara/zero/rod/charge_air/sheet/header.inc"
+.include "sprites/chara/zero/rod/charge_up_air/sheet/header.inc"
+.include "sprites/chara/zero/rod/charge_down_air/sheet/header.inc"
+.include "sprites/chara/zero/rod/charge_wall/sheet/header.inc"
+.include "sprites/chara/zero/rod/charge_ladder/sheet/header.inc"
+.include "sprites/chara/omega_zero/sheet/header.inc"
+.include "sprites/chara/weapon/charge_saber_64/sheet/header.inc"
+.include "sprites/chara/weapon/semi_buster/sheet/header.inc"
+.include "sprites/chara/weapon/burst_shot/bullet/sheet/header.inc"
+.include "sprites/chara/weapon/blizz_arrow/sheet/header.inc"
+.include "sprites/chara/weapon/burst_shot/firework/sheet/header.inc"
+.include "sprites/chara/weapon/triple_slash_1/sheet/header.inc"
+.include "sprites/chara/weapon/triple_slash_2/sheet/header.inc"
+.include "sprites/chara/weapon/triple_slash_3/sheet/header.inc"
+.include "sprites/chara/weapon/slash_up/sheet/header.inc"
+.include "sprites/chara/weapon/split_heaven/sheet/header.inc"
+.include "sprites/chara/weapon/throw_blade/sheet/header.inc"
+.include "sprites/chara/weapon/charge_saber_94/sheet/header.inc"
+.include "sprites/chara/weapon/saber_walk/sheet/header.inc"
+.include "sprites/chara/weapon/saber_dash/sheet/header.inc"
+.include "sprites/chara/weapon/gale_attack/sheet/header.inc"
+.include "sprites/chara/weapon/saber_98/sheet/header.inc"
+.include "sprites/chara/weapon/saber_99/sheet/header.inc"
+.include "sprites/chara/weapon/saber_smash/sheet/header.inc"
+.include "sprites/chara/weapon/charge_saber_air_101/sheet/header.inc"
+.include "sprites/chara/weapon/saber_102/sheet/header.inc"
+.include "sprites/chara/weapon/soul_launchar_flame/sheet/header.inc"
+.include "sprites/chara/weapon/unk_104/sheet/header.inc"
+.include "sprites/chara/weapon/unk_108/sheet/header.inc"
+.include "sprites/chara/weapon/unk_109/sheet/header.inc"
+.include "sprites/chara/weapon/unk_110/sheet/header.inc"
+.include "sprites/chara/weapon/unk_111/sheet/header.inc"
+.include "sprites/chara/weapon/unk_112/sheet/header.inc"
+.include "sprites/chara/weapon/unk_113/sheet/header.inc"
+.include "sprites/chara/weapon/unk_114/sheet/header.inc"
+.include "sprites/chara/weapon/unk_115/sheet/header.inc"
+.include "sprites/chara/weapon/unk_116/sheet/header.inc"
+.include "sprites/chara/weapon/unk_117/sheet/header.inc"
+.include "sprites/chara/weapon/unk_118/sheet/header.inc"
+.include "sprites/chara/weapon/unk_119/sheet/header.inc"
+.include "sprites/chara/weapon/unk_120/sheet/header.inc"
+.include "sprites/chara/weapon/unk_121/sheet/header.inc"
+.include "sprites/chara/weapon/unk_122/sheet/header.inc"
+.include "sprites/chara/weapon/unk_123/sheet/header.inc"
+.include "sprites/chara/weapon/unk_124/sheet/header.inc"
+.include "sprites/chara/weapon/unk_125/sheet/header.inc"
+.include "sprites/chara/weapon/unk_126/sheet/header.inc"
+.include "sprites/chara/weapon/unk_127/sheet/header.inc"
+.include "sprites/chara/weapon/unk_128/sheet/header.inc"
+.include "sprites/chara/weapon/unk_129/sheet/header.inc"
+.include "sprites/chara/weapon/unk_130/sheet/header.inc"
+.include "sprites/chara/weapon/unk_131/sheet/header.inc"
+.include "sprites/chara/weapon/unk_132/sheet/header.inc"
+.include "sprites/chara/weapon/lemon/sheet/header.inc"
+.include "sprites/chara/weapon/unk_86/sheet/header.inc"
+.include "sprites/chara/weapon/unk_87/sheet/header.inc"
+.include "sprites/chara/weapon/unk_88/sheet/header.inc"
+.include "sprites/chara/weapon/unk_89/sheet/header.inc"
+.include "sprites/chara/weapon/unk_8a/sheet/header.inc"
+.include "sprites/chara/weapon/unk_8b/sheet/header.inc"
+.include "sprites/chara/weapon/unk_8c/sheet/header.inc"
+.include "sprites/chara/weapon/unk_8d/sheet/header.inc"
+.include "sprites/chara/weapon/unk_8e/sheet/header.inc"
+.include "sprites/chara/cyberelf/nurse/sheet/header.inc"
+.include "sprites/chara/cyberelf/animal/sheet/header.inc"
+.include "sprites/chara/cyberelf/hacker/sheet/header.inc"
+.include "sprites/chara/cyberelf/particle/sheet/header.inc"
+.include "sprites/chara/megamilpa/sheet/header.inc"
+.include "sprites/chara/fefnir/sheet/header.inc"
+.include "sprites/chara/blazin/blazin/sheet/header.inc"
+.include "sprites/chara/blazin/projectile/sheet/header.inc"
+.include "sprites/chara/childre/sheet/header.inc"
+.include "sprites/chara/volteel/volteel/sheet/header.inc"
+.include "sprites/chara/volteel/tail/sheet/header.inc"
+.include "sprites/chara/deathtanz/sheet/header.inc"
+.include "sprites/chara/hellbat/hellbat/sheet/header.inc"
+.include "sprites/chara/hellbat/laser/sheet/header.inc"
+.include "sprites/chara/hellbat/bat/sheet/header.inc"
+.include "sprites/chara/tretista/tretista/sheet/header.inc"
+.include "sprites/chara/tretista/hell_bouncer/sheet/header.inc"
+.include "sprites/chara/tretista/projectile/sheet/header.inc"
+.include "sprites/chara/tretista/laser_claw/sheet/header.inc"
+.include "sprites/chara/anubis/sheet/header.inc"
+.include "sprites/chara/cubit/cubit/sheet/header.inc"
+.include "sprites/chara/cubit/flame/sheet/header.inc"
+.include "sprites/chara/glacierle/sheet/header.inc"
+.include "sprites/chara/copy_x/sheet/header.inc"
+.include "sprites/chara/blizzack/sheet/header.inc"
+.include "sprites/chara/hanumachine/sheet/header.inc"
+.include "sprites/chara/omega_zx/omega_zx/sheet/header.inc"
+.include "sprites/chara/omega_zx/eye_glow/sheet/header.inc"
+.include "sprites/chara/omega_zx/exceed_buster/sheet/header.inc"
+.include "sprites/chara/omega_zx/binding_ball/sheet/header.inc"
+.include "sprites/chara/omega_zx/spark_chaser/sheet/header.inc"
+.include "sprites/chara/omega_zx/triple_laser/sheet/header.inc"
+.include "sprites/chara/phantom/sheet/header.inc"
+.include "sprites/chara/leviathan/sheet/header.inc"
+.include "sprites/chara/harpuia/sheet/header.inc"
+.include "sprites/chara/aztec_falcon/sheet/header.inc"
+.include "sprites/chara/old_residential_door/sheet/header.inc"
+.include "sprites/chara/resistance_base_door/sheet/header.inc"
+.include "sprites/chara/ciel/sheet/header.inc"
+.include "sprites/chara/unk_195/sheet/header.inc"
+.include "sprites/chara/zero/walk/sheet/header.inc"
+.include "sprites/chara/weil/sheet/header.inc"
+.include "sprites/chara/cyberspace_door/sheet/header.inc"
+.include "sprites/chara/boss_explosion/sheet/header.inc"

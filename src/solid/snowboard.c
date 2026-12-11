@@ -1,484 +1,393 @@
-#include "collision.h"
+#include "entity_pool.h"
 #include "global.h"
-#include "overworld.h"
+#include "hitbox.h"
+#include "player.h"
+#include "player/zero_mode.h"
 #include "solid.h"
+#include "sound.h"
+#include "stagerun.h"
+#include "tile.h"
+#include "vfx.h"
+#include "vfx/battle.h"
+#include "world.h"
 
 // PantheonBase's snowboard
+typedef struct Snowboard {
+  HITBOX_ENTITY_HDR;  // 0x00
+  u16 unk_b4;         // 0xB4
+  s16 soundTimer;     // 0xB6, 滑る音を鳴らす間隔
+  s32 frontY;         // 0xB8, ボードの先端の接地点の y, 段差を登るときに追いかける
+  u8 unk_bc[8];       // 0xBC
+} Snowboard;
+static_assert(sizeof(Snowboard) == sizeof(Solid));
 
-static void Solid18_Init(struct Solid* p);
-void Solid18_Update(struct Solid* p);
-void Solid18_Die(struct Solid* p);
+typedef void (*SnowboardFunc)(Snowboard*);
 
-// clang-format off
+// 進んでいる向きのボードの先端の x 座標
+static inline s32 Snowboard_GetFrontX(Snowboard* p) {
+  s32 x = p->pos.x - PIXEL(30);
+  if (VELOCITY(p)->x > 0) {
+    x = p->pos.x + PIXEL(30);
+  }
+  return x;
+}
+
+static const HitboxDef sSnowboardHitboxDefs[2];
+static const MotionID sSnowboardMotions[3];
+static const u8 sSnowboardInitModes[4];
+static const Rect sSnowboardSize;
+static const SnowboardFunc sSnowboardPreUpdates[5];
+static const SnowboardFunc sSnowboardModes[5];
+
+struct Entity* CreatePantheonBaseOnSnowboard(struct Entity* board);
+
+static void Snowboard_Init(Snowboard* p);
+static void Snowboard_Update(Snowboard* p);
+static void Snowboard_Die(Snowboard* p);
+
 const SolidRoutine gSnowboardRoutine = {
-    [ENTITY_INIT] =      Solid18_Init,
-    [ENTITY_UPDATE] =    Solid18_Update,
-    [ENTITY_DIE] =       Solid18_Die,
+    [ENTITY_INIT] = (void*)Snowboard_Init,
+    [ENTITY_UPDATE] = (void*)Snowboard_Update,
+    [ENTITY_DIE] = (void*)Snowboard_Die,
     [ENTITY_DISAPPEAR] = (void*)DeleteSolid,
-    [ENTITY_EXIT] =      (SolidFunc)DeleteEntity,
+    [ENTITY_EXIT] = (SolidFunc)DeleteEntity,
 };
-// clang-format on
 
-NAKED bool8 FUN_080cf428(struct Solid* p) {
-  asm(".syntax unified\n\
-	push {r4, r5, r6, r7, lr}\n\
-	mov r7, r8\n\
-	push {r7}\n\
-	adds r5, r0, #0\n\
-	ldr r0, [r5, #0x54]\n\
-	ldr r1, [r5, #0x58]\n\
-	bl FUN_080098a4\n\
-	lsls r0, r0, #0x10\n\
-	cmp r0, #0\n\
-	bne _080CF4AE\n\
-	ldr r0, [r5, #0x54]\n\
-	ldr r1, [r5, #0x58]\n\
-	movs r2, #0x80\n\
-	lsls r2, r2, #4\n\
-	adds r1, r1, r2\n\
-	bl FUN_080098a4\n\
-	lsls r0, r0, #0x10\n\
-	cmp r0, #0\n\
-	bne _080CF4AE\n\
-	ldr r0, [r5, #0x54]\n\
-	ldr r1, [r5, #0x58]\n\
-	movs r2, #0x80\n\
-	lsls r2, r2, #5\n\
-	adds r1, r1, r2\n\
-	bl FUN_080098a4\n\
-	lsls r0, r0, #0x10\n\
-	cmp r0, #0\n\
-	bne _080CF4AE\n\
-	ldr r0, [r5, #0x54]\n\
-	ldr r1, [r5, #0x58]\n\
-	movs r2, #0xc0\n\
-	lsls r2, r2, #5\n\
-	adds r1, r1, r2\n\
-	bl FUN_080098a4\n\
-	lsls r0, r0, #0x10\n\
-	cmp r0, #0\n\
-	bne _080CF4AE\n\
-	ldr r0, [r5, #0x54]\n\
-	ldr r1, [r5, #0x58]\n\
-	movs r2, #0x80\n\
-	lsls r2, r2, #6\n\
-	adds r1, r1, r2\n\
-	bl FUN_080098a4\n\
-	lsls r0, r0, #0x10\n\
-	cmp r0, #0\n\
-	bne _080CF4AE\n\
-	ldr r0, [r5, #0x54]\n\
-	ldr r1, [r5, #0x58]\n\
-	movs r2, #0xa0\n\
-	lsls r2, r2, #6\n\
-	adds r1, r1, r2\n\
-	bl FUN_080098a4\n\
-	lsls r0, r0, #0x10\n\
-	cmp r0, #0\n\
-	bne _080CF4AE\n\
-	ldr r1, [r5, #0x58]\n\
-	movs r0, #0xc8\n\
-	lsls r0, r0, #6\n\
-	adds r1, r1, r0\n\
-	adds r6, r0, #0\n\
-	b _080CF4BC\n\
-_080CF4AE:\n\
-	ldr r0, [r5, #0x54]\n\
-	ldr r1, [r5, #0x58]\n\
-	bl FUN_08009f6c\n\
-	adds r1, r0, #0\n\
-	ldr r0, [r5, #0x58]\n\
-	subs r6, r1, r0\n\
-_080CF4BC:\n\
-	ldr r0, _080CF4F4 @ =0x00001FFF\n\
-	cmp r6, r0\n\
-	bgt _080CF4FC\n\
-	movs r0, #0\n\
-	str r0, [r5, #0x60]\n\
-	movs r0, #0x80\n\
-	lsls r0, r0, #6\n\
-	subs r0, r0, r6\n\
-	cmp r0, #0\n\
-	bge _080CF4D2\n\
-	adds r0, #0xf\n\
-_080CF4D2:\n\
-	asrs r1, r0, #4\n\
-	ldr r0, _080CF4F8 @ =0xFFFFF800\n\
-	cmp r1, r0\n\
-	blt _080CF4DE\n\
-	movs r0, #0x80\n\
-	lsls r0, r0, #4\n\
-_080CF4DE:\n\
-	movs r0, #0x80\n\
-	lsls r0, r0, #6\n\
-	subs r0, r0, r6\n\
-	cmp r0, #0\n\
-	bge _080CF4EA\n\
-	adds r0, #0xf\n\
-_080CF4EA:\n\
-	asrs r1, r0, #4\n\
-	ldr r0, [r5, #0x58]\n\
-	subs r0, r0, r1\n\
-	b _080CF52A\n\
-	.align 2, 0\n\
-_080CF4F4: .4byte 0x00001FFF\n\
-_080CF4F8: .4byte 0xFFFFF800\n\
-_080CF4FC:\n\
-	ldr r0, _080CF50C @ =0x000027FF\n\
-	cmp r6, r0\n\
-	bgt _080CF514\n\
-	movs r0, #0\n\
-	str r0, [r5, #0x60]\n\
-	ldr r2, _080CF510 @ =0xFFFFE000\n\
-	adds r0, r1, r2\n\
-	b _080CF52A\n\
-	.align 2, 0\n\
-_080CF50C: .4byte 0x000027FF\n\
-_080CF510: .4byte 0xFFFFE000\n\
-_080CF514:\n\
-	ldr r0, [r5, #0x60]\n\
-	adds r0, #0x15\n\
-	str r0, [r5, #0x60]\n\
-	movs r1, #0xe0\n\
-	lsls r1, r1, #3\n\
-	cmp r0, r1\n\
-	ble _080CF524\n\
-	str r1, [r5, #0x60]\n\
-_080CF524:\n\
-	ldr r0, [r5, #0x58]\n\
-	ldr r1, [r5, #0x60]\n\
-	adds r0, r0, r1\n\
-_080CF52A:\n\
-	str r0, [r5, #0x58]\n\
-	movs r0, #0\n\
-	mov r8, r0\n\
-	ldr r1, [r5, #0x54]\n\
-	ldr r7, _080CF58C @ =0xFFFFE200\n\
-	adds r2, r1, r7\n\
-	ldr r0, [r5, #0x5c]\n\
-	cmp r0, #0\n\
-	ble _080CF542\n\
-	movs r0, #0xf0\n\
-	lsls r0, r0, #5\n\
-	adds r2, r1, r0\n\
-_080CF542:\n\
-	adds r4, r5, #0\n\
-	adds r4, #0xb8\n\
-	ldr r1, [r4]\n\
-	adds r0, r2, #0\n\
-	bl PushoutToUp1\n\
-	adds r6, r0, #0\n\
-	ldr r1, [r5, #0x54]\n\
-	adds r2, r1, r7\n\
-	ldr r0, [r5, #0x5c]\n\
-	cmp r0, #0\n\
-	ble _080CF560\n\
-	movs r0, #0xf0\n\
-	lsls r0, r0, #5\n\
-	adds r2, r1, r0\n\
-_080CF560:\n\
-	ldr r1, [r4]\n\
-	adds r0, r2, #0\n\
-	bl GetMetatileAttr\n\
-	movs r1, #0x80\n\
-	lsls r1, r1, #8\n\
-	ands r1, r0\n\
-	cmp r1, #0\n\
-	beq _080CF576\n\
-	movs r2, #1\n\
-	mov r8, r2\n\
-_080CF576:\n\
-	cmp r6, #0\n\
-	beq _080CF59E\n\
-	cmp r6, #0\n\
-	bge _080CF594\n\
-	ldr r0, _080CF590 @ =0xFFFFF600\n\
-	cmp r6, r0\n\
-	ble _080CF594\n\
-	ldr r0, [r4]\n\
-	adds r0, r0, r6\n\
-	b _080CF628\n\
-	.align 2, 0\n\
-_080CF58C: .4byte 0xFFFFE200\n\
-_080CF590: .4byte 0xFFFFF600\n\
-_080CF594:\n\
-	mov r0, r8\n\
-	cmp r0, #0\n\
-	bne _080CF62A\n\
-	movs r0, #1\n\
-	b _080CF62C\n\
-_080CF59E:\n\
-	ldr r0, [r5, #0x54]\n\
-	ldr r1, [r4]\n\
-	bl FUN_080098a4\n\
-	lsls r0, r0, #0x10\n\
-	cmp r0, #0\n\
-	bne _080CF614\n\
-	ldr r0, [r5, #0x54]\n\
-	ldr r1, [r4]\n\
-	movs r2, #0x80\n\
-	lsls r2, r2, #4\n\
-	adds r1, r1, r2\n\
-	bl FUN_080098a4\n\
-	lsls r0, r0, #0x10\n\
-	cmp r0, #0\n\
-	bne _080CF614\n\
-	ldr r0, [r5, #0x54]\n\
-	ldr r1, [r4]\n\
-	movs r2, #0x80\n\
-	lsls r2, r2, #5\n\
-	adds r1, r1, r2\n\
-	bl FUN_080098a4\n\
-	lsls r0, r0, #0x10\n\
-	cmp r0, #0\n\
-	bne _080CF614\n\
-	ldr r0, [r5, #0x54]\n\
-	ldr r1, [r4]\n\
-	movs r2, #0xc0\n\
-	lsls r2, r2, #5\n\
-	adds r1, r1, r2\n\
-	bl FUN_080098a4\n\
-	lsls r0, r0, #0x10\n\
-	cmp r0, #0\n\
-	bne _080CF614\n\
-	ldr r0, [r5, #0x54]\n\
-	ldr r1, [r4]\n\
-	movs r2, #0x80\n\
-	lsls r2, r2, #6\n\
-	adds r1, r1, r2\n\
-	bl FUN_080098a4\n\
-	lsls r0, r0, #0x10\n\
-	cmp r0, #0\n\
-	bne _080CF614\n\
-	ldr r0, [r5, #0x54]\n\
-	ldr r1, [r4]\n\
-	movs r2, #0xa0\n\
-	lsls r2, r2, #6\n\
-	adds r1, r1, r2\n\
-	bl FUN_080098a4\n\
-	lsls r0, r0, #0x10\n\
-	cmp r0, #0\n\
-	bne _080CF614\n\
-	ldr r0, [r5, #0x58]\n\
-	b _080CF628\n\
-_080CF614:\n\
-	ldr r0, [r5, #0x54]\n\
-	ldr r1, [r4]\n\
-	bl FUN_08009f6c\n\
-	adds r1, r0, #0\n\
-	ldr r0, [r5, #0x58]\n\
-	cmp r1, r0\n\
-	bge _080CF628\n\
-	str r1, [r4]\n\
-	b _080CF62A\n\
-_080CF628:\n\
-	str r0, [r4]\n\
-_080CF62A:\n\
-	movs r0, #0\n\
-_080CF62C:\n\
-	pop {r3}\n\
-	mov r8, r3\n\
-	pop {r4, r5, r6, r7}\n\
-	pop {r1}\n\
-	bx r1\n\
- .syntax divided\n");
+// 地面から 32 ピクセル上に浮くよう高さを合わせる, 進む先が登れない壁なら TRUE を返す
+// 残差は高さ合わせの dy の下限クランプ (目標は比較のあと結果を使わず dy を計算し直す) と, それに伴うレジスタ割り当て
+// 試済: 上限クランプ, 両側クランプ, 式を3回書くクランプ (いずれも不一致)
+NON_MATCH static bool8 Snowboard_UpdateHeight(Snowboard* p) {
+#ifdef NONMATCHING_C
+  s32 floorY;
+  s32 height;
+  s32 push;
+  bool8 soft;
+
+  if (!Collision_GetAttrAt(p->pos.x, p->pos.y) && !Collision_GetAttrAt(p->pos.x, p->pos.y + PIXEL(8)) && !Collision_GetAttrAt(p->pos.x, p->pos.y + PIXEL(16)) && !Collision_GetAttrAt(p->pos.x, p->pos.y + PIXEL(24)) && !Collision_GetAttrAt(p->pos.x, p->pos.y + PIXEL(32)) &&
+      !Collision_GetAttrAt(p->pos.x, p->pos.y + PIXEL(40))) {
+    height = PIXEL(50);
+    floorY = p->pos.y + height;
+  } else {
+    floorY = Collision_FindFloorY(p->pos.x, p->pos.y);
+    height = floorY - p->pos.y;
+  }
+
+  if (height < PIXEL(32)) {
+    s32 dy;
+    VELOCITY(p)->y = 0;
+    dy = (PIXEL(32) - height) / 16;
+    if (dy < -PIXEL(8)) {
+      dy = -PIXEL(8);
+    }
+    p->pos.y -= dy;
+  } else if (height < PIXEL(40)) {
+    VELOCITY(p)->y = 0;
+    p->pos.y = floorY - PIXEL(32);
+  } else {
+    VELOCITY(p)->y += 21;
+    if (VELOCITY(p)->y > PIXEL(7)) {
+      VELOCITY(p)->y = PIXEL(7);
+    }
+    p->pos.y += VELOCITY(p)->y;
+  }
+
+  soft = FALSE;
+  push = Collision_PushOutUp(Snowboard_GetFrontX(p), p->frontY);
+  if (GetTileAttr(Snowboard_GetFrontX(p), p->frontY) & TATTR_SOFT_PLATFORM) {
+    soft = TRUE;
+  }
+
+  if (push != 0) {
+    if ((push < 0) && (push > -PIXEL(10))) {
+      p->frontY += push;
+      return FALSE;
+    }
+    if (!soft) {
+      return TRUE;
+    }
+    return FALSE;
+  }
+
+  if (!Collision_GetAttrAt(p->pos.x, p->frontY) && !Collision_GetAttrAt(p->pos.x, p->frontY + PIXEL(8)) && !Collision_GetAttrAt(p->pos.x, p->frontY + PIXEL(16)) && !Collision_GetAttrAt(p->pos.x, p->frontY + PIXEL(24)) && !Collision_GetAttrAt(p->pos.x, p->frontY + PIXEL(32)) &&
+      !Collision_GetAttrAt(p->pos.x, p->frontY + PIXEL(40))) {
+    p->frontY = p->pos.y;
+  } else {
+    floorY = Collision_FindFloorY(p->pos.x, p->frontY);
+    if (floorY < p->pos.y) {
+      p->frontY = floorY;
+      return FALSE;
+    }
+    p->frontY = p->pos.y;
+  }
+  return FALSE;
+#else
+  INCFUNC("asm/func/Snowboard_UpdateHeight.inc");
+#endif
 }
 
-static void onCollision(struct Body* body, Coords32* r1 UNUSED, Coords32* r2 UNUSED) { return; }
+static void Snowboard_OnHit(HitboxBody* body, Coords32* r1, Coords32* r2) { return; }
 
-NAKED static void Solid18_Init(struct Solid* p) {
-  asm(".syntax unified\n\
-	push {r4, r5, r6, r7, lr}\n\
-	adds r5, r0, #0\n\
-	ldr r1, _080CF6C0 @ =gSolidFnTable\n\
-	ldrb r0, [r5, #9]\n\
-	lsls r0, r0, #2\n\
-	adds r0, r0, r1\n\
-	movs r7, #1\n\
-	str r7, [r5, #0xc]\n\
-	ldr r0, [r0]\n\
-	ldr r0, [r0, #4]\n\
-	str r0, [r5, #0x14]\n\
-	ldr r1, _080CF6C4 @ =u8_ARRAY_083706c4\n\
-	ldrb r0, [r5, #0x10]\n\
-	adds r0, r0, r1\n\
-	ldrb r0, [r0]\n\
-	strb r0, [r5, #0xd]\n\
-	ldrb r0, [r5, #0xa]\n\
-	movs r1, #2\n\
-	orrs r0, r1\n\
-	movs r1, #1\n\
-	movs r6, #0\n\
-	orrs r0, r1\n\
-	strb r0, [r5, #0xa]\n\
-	adds r0, r5, #0\n\
-	bl InitNonAffineMotion\n\
-	ldrb r0, [r5, #0xa]\n\
-	movs r1, #4\n\
-	orrs r0, r1\n\
-	strb r0, [r5, #0xa]\n\
-	adds r4, r5, #0\n\
-	adds r4, #0x74\n\
-	ldr r1, _080CF6C8 @ =sSolid18Collisions\n\
-	adds r2, r5, #0\n\
-	adds r2, #0x54\n\
-	adds r0, r4, #0\n\
-	movs r3, #0x18\n\
-	bl InitBody\n\
-	str r5, [r4, #0x2c]\n\
-	ldr r0, _080CF6CC @ =onCollision\n\
-	str r0, [r4, #0x24]\n\
-	ldrb r2, [r5, #0x10]\n\
-	cmp r2, #0\n\
-	bne _080CF6D8\n\
-	ldr r0, _080CF6D0 @ =gStageRun+232\n\
-	ldr r0, [r0, #0x38]\n\
-	ldr r1, _080CF6D4 @ =0x0000A7FF\n\
-	adds r0, r0, r1\n\
-	str r0, [r5, #0x54]\n\
-	ldrb r1, [r5, #0xa]\n\
-	movs r0, #0xef\n\
-	ands r0, r1\n\
-	strb r0, [r5, #0xa]\n\
-	adds r0, r5, #0\n\
-	adds r0, #0x4c\n\
-	strb r2, [r0]\n\
-	adds r2, r5, #0\n\
-	adds r2, #0x4a\n\
-	ldrb r1, [r2]\n\
-	movs r0, #0x11\n\
-	rsbs r0, r0, #0\n\
-	ands r0, r1\n\
-	strb r0, [r2]\n\
-	b _080CF702\n\
-	.align 2, 0\n\
-_080CF6C0: .4byte gSolidFnTable\n\
-_080CF6C4: .4byte u8_ARRAY_083706c4\n\
-_080CF6C8: .4byte sSolid18Collisions\n\
-_080CF6CC: .4byte onCollision\n\
-_080CF6D0: .4byte gStageRun+232\n\
-_080CF6D4: .4byte 0x0000A7FF\n\
-_080CF6D8:\n\
-	ldr r0, _080CF73C @ =gStageRun+232\n\
-	ldr r0, [r0, #0x38]\n\
-	ldr r1, _080CF740 @ =0xFFFF5800\n\
-	adds r0, r0, r1\n\
-	str r0, [r5, #0x54]\n\
-	ldrb r0, [r5, #0xa]\n\
-	movs r1, #0x10\n\
-	orrs r0, r1\n\
-	strb r0, [r5, #0xa]\n\
-	adds r0, r5, #0\n\
-	adds r0, #0x4c\n\
-	strb r7, [r0]\n\
-	adds r3, r5, #0\n\
-	adds r3, #0x4a\n\
-	movs r2, #0x10\n\
-	ldrb r1, [r3]\n\
-	movs r0, #0x11\n\
-	rsbs r0, r0, #0\n\
-	ands r0, r1\n\
-	orrs r0, r2\n\
-	strb r0, [r3]\n\
-_080CF702:\n\
-	ldr r0, [r5, #0x54]\n\
-	ldr r1, [r5, #0x58]\n\
-	bl FUN_08009f6c\n\
-	ldr r1, _080CF744 @ =0xFFFFC000\n\
-	adds r0, r0, r1\n\
-	str r0, [r5, #0x58]\n\
-	adds r0, r5, #0\n\
-	adds r0, #0x74\n\
-	ldr r1, _080CF748 @ =sSolid18Collisions\n\
-	bl SetDDP\n\
-	adds r0, r5, #0\n\
-	adds r0, #0xb4\n\
-	movs r4, #0\n\
-	strh r4, [r0]\n\
-	adds r0, r5, #0\n\
-	bl FUN_0808a0ec\n\
-	str r0, [r5, #0x2c]\n\
-	adds r0, r5, #0\n\
-	adds r0, #0xb6\n\
-	strh r4, [r0]\n\
-	adds r0, r5, #0\n\
-	bl Solid18_Update\n\
-	pop {r4, r5, r6, r7}\n\
-	pop {r0}\n\
-	bx r0\n\
-	.align 2, 0\n\
-_080CF73C: .4byte gStageRun+232\n\
-_080CF740: .4byte 0xFFFF5800\n\
-_080CF744: .4byte 0xFFFFC000\n\
-_080CF748: .4byte sSolid18Collisions\n\
- .syntax divided\n");
+static void Snowboard_Init(Snowboard* p) {
+  SET_SOLID_ROUTINE(p, ENTITY_UPDATE);
+  p->mode[1] = sSnowboardInitModes[p->work[0]];
+  p->flags |= FLIPABLE;
+  p->flags |= DISPLAY;
+  EnableSpriteAnimation_Normal(p);
+  INIT_BODY(p, sSnowboardHitboxDefs, 24, Snowboard_OnHit);
+  if (p->work[0] == 0) {
+    p->pos.x = CAM->pos.x + PIXEL(168) - 1;
+    SET_FACING(p, FALSE);
+  } else {
+    p->pos.x = CAM->pos.x - PIXEL(168);
+    SET_FACING(p, TRUE);
+  }
+  p->pos.y = Collision_FindFloorY(p->pos.x, p->pos.y) - PIXEL(64);
+  Hitbox_SetDefs(&p->body, sSnowboardHitboxDefs);
+  p->unk_b4 = 0;
+  p->link = CreatePantheonBaseOnSnowboard((Entity*)p);
+  p->soundTimer = 0;
+  Snowboard_Update(p);
 }
 
-INCASM("asm/solid/snowboard.inc");
+// 画面から大きく離れたら消える, プレイヤーより下にあるときだけ乗れる足場になる
+static void Snowboard_Update(Snowboard* p) {
+  s32 dist = Camera_GetDistance(CAM, &p->pos);
+  if ((IsOutOfStage(p->pos.x, p->pos.y) && (dist > PIXEL(64))) || (dist > PIXEL(128))) {
+    p->flags2 &= ~ENTI_PHYSICS;
+    p->flags &= ~DISPLAY;
+    p->flags &= ~FLIPABLE;
+    EXIT_BODY(p);
+    SET_SOLID_ROUTINE(p, ENTITY_DISAPPEAR);
+    return;
+  }
 
-// --------------------------------------------
+  if (pZero2->pos.y < p->pos.y - PIXEL(1)) {
+    p->flags2 |= ENTI_PHYSICS;
+    p->size = &sSnowboardSize;
+    p->physicsAttr = TATTR_SOFT_PLATFORM | TATTR_B11 | SHAPE_BLOCK;
+  } else {
+    p->flags2 &= ~ENTI_PHYSICS;
+  }
 
-void nop_080cf914(struct Solid* p);
+  p->soundTimer++;
+  p->soundTimer %= 15;
+  if ((p->soundTimer == 0) && (Camera_GetDistance(CAM, &p->pos) < PIXEL(64))) {
+    if ((p->mode[1] == 1) || (p->mode[1] == 4)) {
+      PlaySound(SE_UNK_127);
+    } else {
+      PlaySound(SE_UNK_126);
+    }
+  }
+  (sSnowboardPreUpdates[p->mode[1]])(p);
+  (sSnowboardModes[p->mode[1]])(p);
+}
 
-// clang-format off
-const SolidFunc sSolid18Updates1[5] = {
-    nop_080cf914,
-    nop_080cf914,
-    nop_080cf914,
-    nop_080cf914,
-    nop_080cf914,
+// 爆発して破片を飛ばし, 消える
+static void Snowboard_Die(Snowboard* p) {
+  Coords32 c;
+  p->flags2 &= ~ENTI_PHYSICS;
+  EXIT_BODY(p);
+  c.x = p->pos.x - PIXEL(16);
+  c.y = p->pos.y - PIXEL(8);
+  CreateBattleVFX(BATTLE_VFX_EXPLOSION, &c);
+  c.x = p->pos.x + PIXEL(16);
+  c.y = p->pos.y;
+  CreateBattleVFX(BATTLE_VFX_EXPLOSION, &c);
+  PlaySound(SE_ENEMY_EXPLODE);
+  FUN_080b7f70((Entity*)p, &c, (MotionID*)sSnowboardMotions, 3);
+  SET_SOLID_ROUTINE(p, ENTITY_EXIT);
+}
+
+static void Snowboard_PreUpdateNop(Snowboard* p) { return; }
+
+static void Snowboard_Mode0(Snowboard* p) { return; }
+
+// パンテオンベースを乗せて向いている方へ加速しながら滑る, 段差や壁に当たったら Mode2 で向きを変える
+static void Snowboard_Mode1(Snowboard* p) {
+  Entity* rider = p->link;
+  switch (p->mode[2]) {
+    case 0: {
+      SetSpriteAnimation(p, MOTION(OM109_PANTHEON_BASE, 13));
+      Hitbox_SetDefs(&p->body, &sSnowboardHitboxDefs[0]);
+      p->frontY = p->pos.y;
+      VELOCITY(p)->x = 0;
+      VELOCITY(p)->y = 0;
+      // FAKEMATCH(plus-minus-n)
+      UNK_COORD(p)->x = -PIXEL(0.25);
+      UNK_COORD(p)->x += (p->flags & X_FLIP) ? PIXEL(0.25) * 2 : 0;
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      p->pos.x += VELOCITY(p)->x;
+      VELOCITY(p)->x += UNK_COORD(p)->x;
+      if (p->work[0] == 0) {
+        if (VELOCITY(p)->x > PIXEL(3)) {
+          VELOCITY(p)->x = PIXEL(3);
+        }
+        if (VELOCITY(p)->x < -PIXEL(3)) {
+          VELOCITY(p)->x = -PIXEL(3);
+        }
+      } else {
+        if (VELOCITY(p)->x > PIXEL(4)) {
+          VELOCITY(p)->x = PIXEL(4);
+        }
+        if (VELOCITY(p)->x < -PIXEL(4)) {
+          VELOCITY(p)->x = -PIXEL(4);
+        }
+      }
+      UpdateSpriteAnimation(p);
+      if (Snowboard_UpdateHeight(p)) {
+        p->mode[1] = 2;
+        p->mode[2] = 0;
+      }
+      break;
+    }
+  }
+  if (rider->mode[0] >= ENTITY_DIE) {
+    p->link = NULL;
+    p->mode[1] = 3;
+    p->mode[2] = 0;
+  }
+}
+
+// 減速して止まったら向きを変える, 乗っているパンテオンベースが倒されたら Mode3 へ
+static void Snowboard_Mode2(Snowboard* p) {
+  Entity* rider = p->link;
+  switch (p->mode[2]) {
+    case 0: {
+      p->work[2] = 1;
+      UNK_COORD(p)->x = -VELOCITY(p)->x;
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      p->pos.x += VELOCITY(p)->x;
+      Snowboard_UpdateHeight(p);
+      VELOCITY(p)->x += UNK_COORD(p)->x;
+      if (--p->work[2] == 0) {
+        SET_FACING(p, !(p->flags & X_FLIP));
+        p->mode[1] = 1;
+        p->mode[2] = 0;
+      }
+      UpdateSpriteAnimation(p);
+      break;
+    }
+  }
+  if (rider->mode[0] >= ENTITY_DIE) {
+    p->link = NULL;
+    p->mode[1] = 3;
+    p->mode[2] = 0;
+  }
+}
+
+// 乗り手がいなくなったので 32 フレームかけて止まり, 止まったあとプレイヤーが上に乗ったら Mode4 へ
+static void Snowboard_Mode3(Snowboard* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      SetSpriteAnimation(p, MOTION(OM109_PANTHEON_BASE, 13));
+      Hitbox_SetDefs(&p->body, &sSnowboardHitboxDefs[1]);
+      p->work[2] = 32;
+      p->work[3] = 0;
+      UNK_COORD(p)->x = -VELOCITY(p)->x / p->work[2];
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      if (p->work[2] != 0) {
+        p->pos.x += VELOCITY(p)->x;
+        VELOCITY(p)->x += UNK_COORD(p)->x;
+        p->work[2]--;
+      }
+      if (Snowboard_UpdateHeight(p)) {
+        VELOCITY(p)->x = -VELOCITY(p)->x;
+        UNK_COORD(p)->x = -UNK_COORD(p)->x;
+      }
+      if ((p->work[2] == 0) && ((p->body).status & BODY_STATUS_HIT) && (pZero2->pos.y < p->pos.y - 8) && (pZero2->mode[1] == ZERO_GROUND)) {
+        p->mode[1] = 4;
+        p->mode[2] = 0;
+      }
+      p->work[3] = ((p->body).status & BODY_STATUS_HIT) != 0;
+      UpdateSpriteAnimation(p);
+      break;
+    }
+  }
+}
+
+// プレイヤーを乗せて, プレイヤーの向きへ加速しながら滑る, 段差や壁に当たったら逆向きに滑る
+static void Snowboard_Mode4(Snowboard* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      Hitbox_SetDefs(&p->body, &sSnowboardHitboxDefs[0]);
+      SetSpriteAnimation(p, MOTION(OM109_PANTHEON_BASE, 13));
+      p->frontY = p->pos.y;
+      VELOCITY(p)->x = 0;
+      // FAKEMATCH(plus-minus-n)
+      UNK_COORD(p)->x = -32;
+      UNK_COORD(p)->x += (pZero2->flags & X_FLIP) ? 32 * 2 : 0;
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      p->pos.x += VELOCITY(p)->x;
+      VELOCITY(p)->x += UNK_COORD(p)->x;
+      if (VELOCITY(p)->x > PIXEL(3.5)) {
+        VELOCITY(p)->x = PIXEL(3.5);
+      }
+      if (VELOCITY(p)->x < -PIXEL(3.5)) {
+        VELOCITY(p)->x = -PIXEL(3.5);
+      }
+      UpdateSpriteAnimation(p);
+      if (Snowboard_UpdateHeight(p)) {
+        VELOCITY(p)->x = -VELOCITY(p)->x;
+        UNK_COORD(p)->x = -UNK_COORD(p)->x;
+      }
+      break;
+    }
+  }
+}
+
+static const SnowboardFunc sSnowboardPreUpdates[5] = {
+    Snowboard_PreUpdateNop,
+    Snowboard_PreUpdateNop,
+    Snowboard_PreUpdateNop,
+    Snowboard_PreUpdateNop,
+    Snowboard_PreUpdateNop,
 };
-// clang-format on
 
-// --------------------------------------------
-
-void nop_080cf918(struct Solid* p);
-void FUN_080cf91c(struct Solid* p);
-void FUN_080cf9e0(struct Solid* p);
-void FUN_080cfa80(struct Solid* p);
-void FUN_080cfb38(struct Solid* p);
-
-// clang-format off
-const SolidFunc sSolid18Updates2[5] = {
-    nop_080cf918,
-    FUN_080cf91c,
-    FUN_080cf9e0,
-    FUN_080cfa80,
-    FUN_080cfb38,
+static const SnowboardFunc sSnowboardModes[5] = {
+    Snowboard_Mode0,
+    Snowboard_Mode1,
+    Snowboard_Mode2,
+    Snowboard_Mode3,
+    Snowboard_Mode4,
 };
-// clang-format on
 
-// --------------------------------------------
-
-const struct Collision sSolid18Collisions[2] = {
+static const HitboxDef sSnowboardHitboxDefs[2] = {
     [0] = {
-      kind : DDP,
-      faction : FACTION_ALLY,
-      damage : 16,
-      atkType : ATK_SABER,
-      nature : BODY_NATURE_CUT,
-      comboLv : 1,
-      remaining : 0,
-      layer : 0x00000020,
-      range : {0x0000, 0x0700, 0x3E00, 0x1600},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ALLY,
+           damage : 16,
+           attr : {atk : {type : ATK_SABER, flags : ATKFLAG_SLASH, comboLv : 1}},
+           remaining : 0,
+           layer : {atk : ATK_LAYER(ATK_SABER, ELEMENT_NONE)},
+           range : {PIXEL(0), PIXEL(7), PIXEL(62), PIXEL(22)},
+           },
     [1] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      damage : 255,
-      remaining : 0,
-      layer : 0x00000001,
-      range : {0x0000, -0x0100, 0x3A00, 0x0800},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           damage : 255,
+           remaining : 0,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(0), PIXEL(-1), PIXEL(58), PIXEL(8)},
+           },
 };
 
-// --------------------------------------------
+static const u8 sSnowboardInitModes[4] = {1, 1, 0, 0};
+static const Rect sSnowboardSize = {0x0, 0x700, 0x3E00, 0x1000};
 
-const u8 u8_ARRAY_083706c4[4] = {1, 1, 0, 0};
-const struct Rect sSolid18Size = {0x0, 0x700, 0x3E00, 0x1000};
-
-const motion_t sSolid18Motions[3] = {
-    MOTION(SM109_PANTHEON_BASE, 14),
-    MOTION(SM109_PANTHEON_BASE, 15),
-    MOTION(SM109_PANTHEON_BASE, 15),
+static const MotionID sSnowboardMotions[3] = {
+    MOTION(OM109_PANTHEON_BASE, 14),
+    MOTION(OM109_PANTHEON_BASE, 15),
+    MOTION(OM109_PANTHEON_BASE, 15),
 };

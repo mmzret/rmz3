@@ -1,162 +1,164 @@
-#include "collision.h"
+#include "entity.h"
+#include "entity_pool.h"
 #include "global.h"
+#include "hitbox.h"
 #include "motion.h"
-#include "overworld.h"
+#include "player.h"
+#include "player/zero.h"
+#include "quake.h"
 #include "score.h"
 #include "sound.h"
+#include "stagerun.h"
 #include "vfx.h"
+#include "vfx/player.h"
+#include "vm.h"
 #include "weapon.h"
-#include "zero.h"
+#include "world.h"
 
-struct ZeroSaber {
-  OBJECT_HDR;
+typedef struct ZSaber {
+  HITBOX_ENTITY_HDR;
   // props (56bytes, offset: 0xB4..)
-  struct ZeroSaberProps {
-    struct Zero* z;  // 0xB4
-    u8 props[8];     // 0xB8
-    u8 element;      // 0xC0
-    u8 atk;          // 0xC1
-    u8 nature;       // 0xC2
-    bool8 unk;       // 0xC3
-    u8 unk_c4[40];   // 0xC4
+  struct ZSaberProps {
+    Player* z;      // 0xB4
+    u8 props[8];    // 0xB8
+    u8 element;     // 0xC0
+    u8 atk;         // 0xC1
+    u8 nature;      // 0xC2
+    bool8 unk;      // 0xC3
+    u8 unk_c4[40];  // 0xC4
   } props;
-};
-static_assert(sizeof(struct ZeroSaber) == sizeof(struct Weapon));
+} ZSaber;
+static_assert(sizeof(ZSaber) == sizeof(Weapon));
+
+typedef void (*ZSaberFunc)(ZSaber*);
+
+static const u8 gSaberElements[4];
+static const HitboxDef gSaberGeneralHitboxDefs[2];
+static const HitboxDef* const* const gSaberHitboxDefs[25];
 
 static const bool8 gIlethasables[25];
-static const WeaponFunc sSaberActions[SABER_ACTION_COUNT];
-static const motion_t sSaberMotions[SABER_ACTION_COUNT];
+static const ZSaberFunc sSaberActions[SABER_ACTION_COUNT];
+static const MotionID sSaberMotions[SABER_ACTION_COUNT];
 static const SoundID sSaberSEs[SABER_ACTION_COUNT];
 static const u8 sSaberDamages[SABER_ACTION_COUNT];
-static const struct Collision* const sSaberAirHitbox[7];
+static const HitboxDef* const sSaberAirHitbox[7];
 
-static void Saber_Update(struct ZeroSaber* p);
+static void ZSaber_Update(ZSaber* p);
 
-static void onHit(struct Body* body, Coords32* r1 UNUSED, Coords32* r2 UNUSED);
+static void ZSaber_OnHit(HitboxBody* body, Coords32* r1, Coords32* r2);
 
-void DeleteSaber(struct Weapon* p) {
-  if ((p->s).id == WEAPON_MOVE_Z_SABER) {
-    (p->s).flags &= ~DISPLAY;
-    (p->s).flags &= ~FLIPABLE;
+void ZSaber_Delete(Weapon* p) {
+  if (p->id == WEAPON_MOVE_Z_SABER) {
+    p->flags &= ~DISPLAY;
+    p->flags &= ~FLIPABLE;
     EXIT_BODY(p);
     SET_WEAPON_ROUTINE(p, ENTITY_DISAPPEAR);
   }
 }
 
-NON_MATCH struct Weapon* CreateWeaponSaber(struct Zero* z, u8 r1) {
-#if MODERN
-  struct ZeroSaber* p;
+// 残差は else 側の id=1 の movs と gWeaponFnTable の ldr の順番が逆なだけ
+// 兄弟 (CreateWeaponRod/ShieldGuard/ShieldFly/Buster) と同じ形, 分岐の反転, element ローカルの有無と位置, -> 表記も試済, 兄弟は全て ldr が先
+// INIT_ENTITY_ROUTINE の頭で id を u8 の局所変数に取る (static inline の引数に相当) と命令列は一致するが, 共有マクロをそう変えると 278 個のオブジェクトが崩れる, saber だけがそうなる自然な理由は未発見
+NON_MATCH Weapon* CreateWeaponSaber(Player* z, u8 action) {
+#ifdef NONMATCHING_C
+  ZSaber* p;
+  u8 element;
 
-  KillAllWeapons(DeleteSaber);
-  p = (struct ZeroSaber*)AllocEntityLast(gWeaponHeaderPtr);
+  KillAllWeapons(ZSaber_Delete);
+  p = AllocEntityLast(gWeaponHeaderPtr);
   if (p != NULL) {
-    u8 element;
-
-    if ((z->unk_b4).mainCopy == WEAPON_SABER) {
+    if (ZERO_B4D(z).mainCopy == WEAPON_SABER) {
       INIT_WEAPON_ROUTINE(p, WEAPON_MOVE_Z_SABER);
-      (p->s).flags2 &= ~ENTITY_FLAGS2_B6;
-      (p->s).renderPrio = 16;
-      (p->s).tileNum = gWeaponTileNum[0];
-      (p->s).palID = gWeaponPalIDs[0];
-      element = gSaberElements[((&z->unk_b4)->status).element];
+      p->flags2 &= ~ENTITY_FLAGS2_B6;
+      p->renderPrio = 16;
+      p->tileNum = gWeaponTileNum[0], p->palID = gWeaponPalIDs[0];
+      element = gSaberElements[(ZERO_B4(z)->status).element];
       SetWeaponElement(0, element);
-
     } else {
       INIT_WEAPON_ROUTINE(p, WEAPON_MOVE_Z_SABER);
-      (p->s).flags2 &= ~ENTITY_FLAGS2_B6;
-      (p->s).renderPrio = 16;
-      (p->s).tileNum = gWeaponTileNum[1];
-      (p->s).palID = gWeaponPalIDs[1];
-      element = gSaberElements[((&z->unk_b4)->status).element];
+      p->flags2 &= ~ENTITY_FLAGS2_B6;
+      p->renderPrio = 16;
+      p->tileNum = gWeaponTileNum[1], p->palID = gWeaponPalIDs[1];
+      element = gSaberElements[(ZERO_B4(z)->status).element];
       SetWeaponElement(1, element);
     }
-
-    z->saberAction = r1;
+    ZERO_B4D(z).saberAction = action;
     (p->props).z = z;
-    (p->s).work[0] = r1;
-    (p->s).work[1] = ((&z->unk_b4)->status).element;
+    p->work[0] = action, p->work[1] = (ZERO_B4(z)->status).element;
   }
   return (void*)p;
 #else
-  INCCODE("asm/wip/CreateWeaponSaber.inc");
+  INCFUNC("asm/func/CreateWeaponSaber.inc");
 #endif
 }
 
-NON_MATCH static void Saber_Init(struct ZeroSaber* p) {
-#if MODERN
-  const struct Collision* collisions;
-  struct Body* body;
-  struct ZeroSaberProps* b4 = &p->props;
-  struct Zero* z = b4->z;
+static void ZSaber_Init(ZSaber* p) {
+  const HitboxDef* collisions;
+  Player* z = (p->props).z;
 
   SET_WEAPON_ROUTINE(p, ENTITY_UPDATE);
-  InitNonAffineMotion(&p->s);
-  ResetDynamicMotion(&p->s);
-  (p->s).flags |= DISPLAY;
-  (p->s).flags |= FLIPABLE;
-  SetSpriteAnimation(p, sSaberMotions[(p->s).work[0]]);
-  collisions = *gSaberCollisions[(p->s).work[0]];
+  EnableSpriteAnimation_Normal(p);
+  SetSpriteTableChara(p);
+  p->flags |= DISPLAY;
+  p->flags |= FLIPABLE;
+  SetSpriteAnimation(p, sSaberMotions[p->work[0]]);
+  collisions = gSaberHitboxDefs[p->work[0]][0];
   INIT_BODY(p, collisions, 1, NULL);
 
-  if (sSaberSEs[(p->s).work[0]] != MUS_DUMMY) {
-    if ((p->s).work[0] == SABER_ZANEIDAN) {
-      if (z->tripleSlashCounter > 0) {
+  if (sSaberSEs[p->work[0]] != MUS_DUMMY) {
+    if (p->work[0] == SABER_ZANEIDAN) {
+      if (ZERO_B4(z)->tripleSlashCounter != 0) {
         PlaySound(SE_SLASH_UP);  // Saber wave by Cottus
       } else {
-        PlaySound(sSaberSEs[(p->s).work[0]]);  // Saber blade (EXSkill)
+        PlaySound(sSaberSEs[p->work[0]]);  // Saber blade (EXSkill)
       }
     } else {
-      PlaySound(sSaberSEs[(p->s).work[0]]);
+      PlaySound(sSaberSEs[p->work[0]]);
     }
   }
 
-  if ((p->s).work[0] == SABER_ZANEIDAN) {
-    if (z->tripleSlashCounter == 0) {
-      if (((&z->unk_b4)->status).element == ELEMENT_ICE) {
-        CreateThrowBlade(z, (void*)p, TRUE);
-      } else {
-        CreateThrowBlade(z, (void*)p, FALSE);
-      }
+  // ザンエイダン, 三段斬りの途中から出したときは斬撃波を, それ以外は投げる刃を出す
+  if (p->work[0] == SABER_ZANEIDAN) {
+    Player* owner = (&p->props)->z;
+    if (ZERO_B4(owner)->tripleSlashCounter != 0) {
+      CreateSaberWave(owner, (void*)p, FALSE);
+    } else if ((ZERO_B4(owner)->status).element == ELEMENT_ICE) {
+      CreateThrowBlade(owner, (void*)p, TRUE);
     } else {
-      CreateSaberWave(z, (void*)p, FALSE);
+      CreateThrowBlade(owner, (void*)p, FALSE);
     }
   }
 
-  if (((((p->s).work[0] == SABER_TENRETUJIN) || ((p->s).work[0] == SABER_TENRETUJIN_2)) || ((p->s).work[0] == SABER_SMASH)) || !(collisions[0].nature & ELEMENT_ENCHANTABLE)) {
-    b4->element = 0;
+  if ((p->work[0] != SABER_TENRETUJIN) && (p->work[0] != SABER_TENRETUJIN_2) && (p->work[0] != SABER_SMASH) && (collisions->attr.atk.flags & ATKFLAG_ENCHANTABLE)) {
+    (&p->props)->element = gSaberElements[p->work[1]];
   } else {
-    b4->element = gSaberElements[(p->s).work[1]];
+    (&p->props)->element = gSaberElements[0];
   }
-  b4->atk = sSaberDamages[(p->s).work[0]] + CalcSaberBonus(z);
-  if (isElfUsed_2(z, ELF_ILETHAS) && gIlethasables[(p->s).work[0]]) {
-    b4->nature = collisions[0].nature | BODY_NATURE_ILETHAS;
+  (&p->props)->atk = sSaberDamages[p->work[0]];
+  (&p->props)->atk += Zero_CalcSaberBonus(z);
+  if (Zero_IsElfUsed(z, ELF_ILETHAS) && gIlethasables[p->work[0]]) {
+    (&p->props)->nature = collisions->attr.atk.flags | ATKFLAG_CANCEL;
   } else {
-    b4->nature = collisions[0].nature;
+    (&p->props)->nature = collisions->attr.atk.flags;
   }
-  if ((p->s).work[0] == SABER_SMASH_ELEC) {
-    b4->element = gSaberElements[(p->s).work[1]];
-    b4->nature |= ELEMENT_ENCHANTABLE;
+  if (p->work[0] == SABER_TENRETUJIN_FIRE_2) {
+    (&p->props)->element = gSaberElements[p->work[1]];
+    (&p->props)->nature |= ATKFLAG_ENCHANTABLE;
   }
-  body = &p->body;
-  InitWeaponBody(body, collisions, b4->atk, b4->element, b4->nature, -1);
-  (p->s).work[2] = 0;
-  b4->unk = TRUE;
-  body->fn = onHit;
-  Saber_Update((void*)p);
-#else
-  INCCODE("asm/wip/Saber_Init.inc");
-#endif
+  Hitbox_InitWeaponBody(&p->body, collisions, (&p->props)->atk, (&p->props)->element, (&p->props)->nature, -1);
+  p->work[2] = 0;
+  (&p->props)->unk = TRUE;
+  HitboxBody_SetOnHit(ZSaber_OnHit, &p->body);
+  ZSaber_Update(p);
 }
 
-NON_MATCH static void Saber_Update(struct ZeroSaber* p) {
-#if MODERN
-  bool8 xflip;
-  struct ZeroSaberProps* b4 = &p->props;
-  struct Zero* z = b4->z;
+static void ZSaber_Update(ZSaber* p) {
+  struct ZSaberProps* b4 = &p->props;
+  Player* z = b4->z;
 
-  if ((p->s).work[0] != z->saberAction) {
-    (p->s).flags &= ~DISPLAY;
-    (p->s).flags &= ~FLIPABLE;
+  if (p->work[0] != ZERO_B4(z)->saberAction) {
+    p->flags &= ~DISPLAY;
+    p->flags &= ~FLIPABLE;
     EXIT_BODY(p);
     SET_WEAPON_ROUTINE(p, ENTITY_DISAPPEAR);
     return;
@@ -167,215 +169,195 @@ NON_MATCH static void Saber_Update(struct ZeroSaber* p) {
     b4->unk = FALSE;
   }
 
-  if ((p->s).work[0] == SABER_WALL) {
-    if ((z->s).mode[1] == ZERO_WALL) {
-      xflip = (((z->s).flags & X_FLIP) != 0);
-      if (xflip) {
-        (p->s).flags |= X_FLIP;
-      } else {
-        (p->s).flags &= ~X_FLIP;
-      }
-
+  // 壁斬りの途中でゼロが壁から離れたら, セイバーは逆向きにする
+  if (p->work[0] == SABER_WALL) {
+    if (z->mode[1] == ZERO_WALL) {
+      SET_FACING(p, (z->flags & X_FLIP) != 0);
     } else {
-      xflip = (((z->s).flags & X_FLIP) == 0);
-      if (xflip) {
-        (p->s).flags |= X_FLIP;
-      } else {
-        (p->s).flags &= ~X_FLIP;
-      }
+      SET_FACING(p, (z->flags & X_FLIP) == 0);
     }
   } else {
-    xflip = (((z->s).flags & X_FLIP) != 0);
-    if (xflip) {
-      (p->s).flags |= X_FLIP;
-    } else {
-      (p->s).flags &= ~X_FLIP;
-    }
+    SET_FACING(p, (z->flags & X_FLIP) != 0);
   }
 
-  (p->s).spr.xflip = xflip;
-  (p->s).spr.oam.xflip = xflip;
+  p->pos.x = z->pos.x;
+  p->pos.y = z->pos.y;
 
-  (p->s).coord.x = (z->s).coord.x;
-  (p->s).coord.y = (z->s).coord.y;
-
-  (sSaberActions[(p->s).work[0]])((void*)p);
-#else
-  INCCODE("asm/wip/Saber_Update.inc");
-#endif
+  (sSaberActions[p->work[0]])(p);
 }
 
-static void Saber_Die(struct Entity* p) {
+static void ZSaber_Die(ZSaber* p) {
   p->flags &= ~DISPLAY;
   SET_WEAPON_ROUTINE(p, ENTITY_EXIT);
 }
 
-static void onHit(struct Body* body, Coords32* r1 UNUSED, Coords32* r2 UNUSED) {
-  if (body->hitboxFlags & BODY_STATUS_B2) IncWeaponUseCount(WEAPON_SABER);
+static void ZSaber_OnHit(HitboxBody* body, Coords32* r1, Coords32* r2) {
+  if (body->hitStatus & BODY_STATUS_HIT) IncWeaponUseCount(&gScore, WEAPON_SABER);
 }
 
-static void saberTripleSlash(struct ZeroSaber* p) {
+static void ZSaber_TripleSlash(ZSaber* p) {
   UpdateSpriteAnimation(p);
 
   {
-    struct Body* body = &p->body;
-    const struct Collision* collisions = (gSaberCollisions[(p->s).work[0]])[((p->s).motion.cmdIdx)];
-    InitWeaponBody(body, collisions, (&p->props)->atk, (&p->props)->element, (&p->props)->nature, -1);
+    HitboxBody* body = &p->body;
+    const HitboxDef* collisions = (gSaberHitboxDefs[p->work[0]])[(p->motion.cmdIdx)];
+    Hitbox_InitWeaponBody(body, collisions, (&p->props)->atk, (&p->props)->element, (&p->props)->nature, -1);
   }
 
-  if (IsSpriteAnimEnd(p)) SET_WEAPON_ROUTINE(p, ENTITY_DIE)
+  if (IsSpriteAnimEnd(p)) SET_WEAPON_ROUTINE(p, ENTITY_DIE);
 }
 
-NON_MATCH static void saberAirSlash(struct ZeroSaber* p) {
-#if MODERN
-  struct ZeroSaberProps* b4 = &p->props;
-  struct Zero* z = b4->z;
-  if ((p->s).mode[1] != 0) {
-    motion_t m = MOTION_VALUE(z);
-    if ((m == MOTION(DM025_ZERO_SABER_AIR, 0)) && ((z->s).motion.cmdIdx == 0)) {
-      (p->s).flags &= ~DISPLAY;
-      (p->s).flags &= ~FLIPABLE;
+static void ZSaber_AirSlash(ZSaber* p) {
+  Player* z = (p->props).z;
+
+  // ゼロが空中斬りを最初からやり直したら, この斬撃は消える
+  if (p->mode[1] != 0) {
+    MotionID m = MOTION_VALUE(z);
+    if ((m == MOTION(CM025_ZERO_SABER_AIR, 0)) && (z->motion.cmdIdx == 0)) {
+      p->flags &= ~DISPLAY;
+      p->flags &= ~FLIPABLE;
       EXIT_BODY(p);
       SET_WEAPON_ROUTINE(p, ENTITY_DISAPPEAR);
       return;
     }
+  }
 
-  } else {
-    if ((p->s).work[2] < 2) {
-      SetDDP(&p->body, gSaberGeneralCollisions);
-      (p->s).flags &= ~DISPLAY;
-      (p->s).work[2]++;
+  // 最初の 2 フレームは表示しない
+  if (p->mode[1] == 0) {
+    if (p->work[2] > 1) {
+      p->flags |= DISPLAY;
+      p->mode[1]++;
     } else {
-      (p->s).flags |= DISPLAY;
-      (p->s).mode[1]++;
+      Hitbox_SetDefs(&p->body, gSaberGeneralHitboxDefs);
+      p->flags &= ~DISPLAY;
+      p->work[2]++;
     }
   }
 
-  if ((p->s).mode[1] == 1) {
+  if (p->mode[1] == 1) {
     UpdateSpriteAnimation(p);
-    if ((p->s).motion.cmdIdx > 3) {
-      if (MOTION_VALUE(z) == MOTION(DM025_ZERO_SABER_AIR, 0)) {
-        b4->atk = 10 + CalcSaberBonus(z);
-        b4->element = 0;
+    if (p->motion.cmdIdx > 3) {
+      MotionID m = MOTION_VALUE(z);
+      if (m != MOTION(CM025_ZERO_SABER_AIR, 0)) {
+        p->mode[1]++;
       } else {
-        (p->s).mode[1]++;
+        (&p->props)->atk = 10;
+        (&p->props)->atk += Zero_CalcSaberBonus(z);
+        (&p->props)->element = gSaberElements[0];
       }
     }
-    InitWeaponBody(&p->body, gSaberCollisions[(p->s).work[0]][(p->s).motion.cmdIdx], b4->atk, b4->element, b4->nature, -1);
+    Hitbox_InitWeaponBody(&p->body, gSaberHitboxDefs[p->work[0]][p->motion.cmdIdx], (&p->props)->atk, (&p->props)->element, (&p->props)->nature, -1);
     return;
   }
-  if ((p->s).mode[1] != 2) {
-    return;
+
+  if (p->mode[1] == 2) {
+    if (p->mode[2] == 0) {
+      SetSpriteAnimation(p, MOTION(CM098_SABER_CHARGE, 1));
+      Hitbox_SetDefs(&p->body, gSaberGeneralHitboxDefs);
+      p->mode[2]++;
+    }
+    UpdateSpriteAnimation(p);
+    if (IsSpriteAnimEnd(p)) SET_WEAPON_ROUTINE(p, ENTITY_DIE);
   }
-  if ((p->s).mode[2] == 0) {
-    SetSpriteAnimation(p, MOTION(DM098_SABER_CHARGE, 1));
-    SetDDP(&p->body, gSaberGeneralCollisions);
-    (p->s).mode[2]++;
-  }
-  UpdateSpriteAnimation(p);
-  if (IsSpriteAnimEnd(p)) SET_WEAPON_ROUTINE(p, ENTITY_DIE);
-#else
-  INCCODE("asm/wip/saberAirSlash.inc");
-#endif
 }
 
-NON_MATCH static void saberChargeAtk(struct ZeroSaber* p) {
-#if MODERN
-  struct ZeroSaberProps* b4 = &p->props;
-  struct Zero* z = b4->z;
-  if ((p->s).mode[2] == 0) {
-    if (z->chargeSaber != 0) {
-      motion_t m = sSaberMotions[z->chargeSaber + 7];
-      if (m != MOTION_VALUE(p)) {
-        if ((m == MOTION(DM098_SABER_CHARGE, 2)) && ((p->s).motion.cmdIdx > 6)) {
-          GotoMotion(&p->s, MOTION(DM098_SABER_CHARGE, 2), 7, 1);
-        } else {
-          GotoMotion(&p->s, m, (p->s).motion.cmdIdx, (p->s).motion.duration);
-        }
-      }
-      if ((((p->s).work[0] == 8) && ((p->s).motion.cmdIdx == 3)) && ((p->s).motion.duration < 2)) {
-        oz_080b3820(&(p->s).coord, ((p->s).flags >> 4) & 1);
-      }
-      UpdateSpriteAnimation(p);
-      InitWeaponBody(&p->body, gSaberCollisions[z->chargeSaber + 7][(p->s).motion.cmdIdx], b4->atk, b4->element, b4->nature, -1);
-      if (!IsSpriteAnimEnd(p)) {
-        return;
-      }
-      if (m == MOTION(DM098_SABER_CHARGE, 2)) {
-        (p->s).mode[2] = 1;
-        (p->s).mode[3] = 0;
-        b4->atk = 10 + CalcSaberBonus(z);
-        b4->element = 0;
-        return;
-      }
-    }
-  } else {
-    if ((p->s).mode[2] == 1) {
-      if ((p->s).mode[3] == 0) {
-        GotoMotion(&p->s, MOTION(DM098_SABER_CHARGE, 0), 4, 2);
-        (p->s).mode[3]++;
-      }
-      UpdateSpriteAnimation(p);
-      InitWeaponBody(&p->body, sSaberAirHitbox[(p->s).motion.cmdIdx], b4->atk, b4->element, b4->nature, -1);
-      motion_t m = MOTION_VALUE(z);
-      if (m == MOTION(DM025_ZERO_SABER_AIR, 0)) {
-        return;
-      }
-      if (m == MOTION(DM025_ZERO_SABER_AIR, 2)) {
-        return;
-      }
-      (p->s).mode[2] = 2;
-      (p->s).mode[3] = 0;
+static void ZSaber_ChargeAttack(ZSaber* p) {
+  struct ZSaberProps* b4 = &p->props;
+  Player* z = b4->z;
+
+  if (p->mode[2] == 0) {
+    u8 action = ZERO_B4(z)->chargeSaber + SABER_CHARGE - 1;
+    MotionID m, cur;
+
+    if (ZERO_B4(z)->chargeSaber == 0) {
+      SET_WEAPON_ROUTINE(p, ENTITY_DIE);
       return;
     }
-    if ((p->s).mode[3] == 0) {
-      SetSpriteAnimation(p, MOTION(DM098_SABER_CHARGE, 1));
-      (p->s).mode[3]++;
+
+    // ゼロのチャージ斬りの種類が変わったら, 今のコマのままモーションを差し替える
+    m = sSaberMotions[action];
+    cur = MOTION_VALUE(p);
+    if (m != cur) {
+      if ((m == MOTION(CM098_SABER_CHARGE, 2)) && (p->motion.cmdIdx > 6)) {
+        GotoSpriteAnimation(p, m, 7, 1);
+      } else {
+        GotoSpriteAnimation(p, m, p->motion.cmdIdx, p->motion.duration);
+      }
+    }
+    if ((p->work[0] == SABER_CHARGE) && (p->motion.cmdIdx == 3) && (p->motion.duration < 2)) {
+      CreateChargeSaberImpact(&p->pos, (p->flags >> 4) & 1);
     }
     UpdateSpriteAnimation(p);
-    SetDDP(&p->body, gSaberGeneralCollisions);
-    if (!IsSpriteAnimEnd(p)) {
-      return;
+    Hitbox_InitWeaponBody(&p->body, gSaberHitboxDefs[action][p->motion.cmdIdx], (&p->props)->atk, (&p->props)->element, (&p->props)->nature, -1);
+    if (IsSpriteAnimEnd(p)) {
+      if (m != MOTION(CM098_SABER_CHARGE, 2)) {
+        SET_WEAPON_ROUTINE(p, ENTITY_DIE);
+        return;
+      }
+      p->mode[2] = 1, p->mode[3] = 0;
+      (&p->props)->atk = 10;
+      (&p->props)->atk += Zero_CalcSaberBonus(z);
+      (&p->props)->element = gSaberElements[0];
     }
+    return;
   }
-  SET_WEAPON_ROUTINE(p, ENTITY_DIE);
-#else
-  INCCODE("asm/wip/saberChargeAtk.inc");
-#endif
+
+  if (p->mode[2] == 1) {
+    MotionID m;
+    if (p->mode[3] == 0) {
+      GotoSpriteAnimation(p, MOTION(CM098_SABER_CHARGE, 0), 4, 2);
+      p->mode[3]++;
+    }
+    UpdateSpriteAnimation(p);
+    Hitbox_InitWeaponBody(&p->body, gSaberHitboxDefs[SABER_AIR][p->motion.cmdIdx], b4->atk, b4->element, b4->nature, -1);
+    m = MOTION_VALUE(z);
+    if ((m != MOTION(CM025_ZERO_SABER_AIR, 0)) && (m != MOTION(CM025_ZERO_SABER_AIR, 2))) {
+      p->mode[2] = 2, p->mode[3] = 0;
+    }
+    return;
+  }
+
+  if (p->mode[3] == 0) {
+    SetSpriteAnimation(p, MOTION(CM098_SABER_CHARGE, 1));
+    p->mode[3]++;
+  }
+  UpdateSpriteAnimation(p);
+  Hitbox_SetDefs(&p->body, gSaberGeneralHitboxDefs);
+  if (IsSpriteAnimEnd(p)) SET_WEAPON_ROUTINE(p, ENTITY_DIE);
 }
 
 // 天裂刃, テンレツジン, Split Heavens
-static void saberSplitThrow(struct ZeroSaber* p) {
-  struct Zero* z = (p->props).z;
+static void ZSaber_SplitThrow(ZSaber* p) {
+  Player* z = (p->props).z;
 
-  if ((z->s).mode[1] != ZERO_AIR) {
-    (p->s).flags &= ~DISPLAY;
-    (p->s).flags &= ~FLIPABLE;
+  if (z->mode[1] != ZERO_AIR) {
+    p->flags &= ~DISPLAY;
+    p->flags &= ~FLIPABLE;
     EXIT_BODY(p);
     SET_WEAPON_ROUTINE(p, ENTITY_DISAPPEAR);
     return;
   }
 
-  if ((p->s).mode[2] == 0) {
-    if ((z->s).mode[2] != 1) {
-      motion_t m = MOTION_VALUE(p);
-      if (m == MOTION(DM092_TENRETSUJIN, 1)) {
-        SetSpriteAnimation(p, MOTION(DM092_TENRETSUJIN, 2));
+  if (p->mode[2] == 0) {
+    if (z->mode[2] != 1) {
+      MotionID m = MOTION_VALUE(p);
+      if (m == MOTION(CM092_TENRETSUJIN, 1)) {
+        SetSpriteAnimation(p, MOTION(CM092_TENRETSUJIN, 2));
       } else {
-        SetSpriteAnimation(p, MOTION(DM092_TENRETSUJIN, 5));
+        SetSpriteAnimation(p, MOTION(CM092_TENRETSUJIN, 5));
       }
       UpdateSpriteAnimation(p);
-      SetDDP(&p->body, gSaberGeneralCollisions);
-      (p->s).mode[2]++;
+      Hitbox_SetDefs(&p->body, gSaberGeneralHitboxDefs);
+      p->mode[2]++;
       return;
     }
 
     UpdateSpriteAnimation(p);
 
     {
-      struct Body* body = &p->body;
-      const struct Collision* collisions = (gSaberCollisions[(p->s).work[0]])[((p->s).motion.cmdIdx)];
-      InitWeaponBody(body, collisions, (&p->props)->atk, (&p->props)->element, (&p->props)->nature, -1);
+      HitboxBody* body = &p->body;
+      const HitboxDef* collisions = (gSaberHitboxDefs[p->work[0]])[(p->motion.cmdIdx)];
+      Hitbox_InitWeaponBody(body, collisions, (&p->props)->atk, (&p->props)->element, (&p->props)->nature, -1);
     }
     return;
   }
@@ -384,43 +366,43 @@ static void saberSplitThrow(struct ZeroSaber* p) {
   if (IsSpriteAnimEnd(p)) SET_WEAPON_ROUTINE(p, ENTITY_DIE);
 }
 
-static void saberGale(struct ZeroSaber* p) {
-  struct Zero* z = (p->props).z;
+static void ZSaber_Gale(ZSaber* p) {
+  Player* z = (p->props).z;
 
-  if ((z->s).mode[1] != ZERO_GROUND) {
-    (p->s).flags &= ~DISPLAY;
-    (p->s).flags &= ~FLIPABLE;
+  if (z->mode[1] != ZERO_GROUND) {
+    p->flags &= ~DISPLAY;
+    p->flags &= ~FLIPABLE;
     EXIT_BODY(p);
     SET_WEAPON_ROUTINE(p, ENTITY_DISAPPEAR);
     return;
   }
 
-  (p->s).work[2]++;
-  if ((p->s).mode[2] == 0) {
+  p->work[2]++;
+  if (p->mode[2] == 0) {
     u8 val;
 
-    motion_t m = MOTION_VALUE(z);
-    if (m != MOTION(DM024_ZERO_GALE, 0)) {
-      motion_t m = MOTION_VALUE(p);
-      if (m == MOTION(DM097_GALE_ATTACK, 0)) {
-        SetSpriteAnimation(p, MOTION(DM097_GALE_ATTACK, 1));
+    MotionID m = MOTION_VALUE(z);
+    if (m != MOTION(CM024_ZERO_GALE, 0)) {
+      MotionID m = MOTION_VALUE(p);
+      if (m == MOTION(CM097_GALE_ATTACK, 0)) {
+        SetSpriteAnimation(p, MOTION(CM097_GALE_ATTACK, 1));
       } else {
-        SetSpriteAnimation(p, MOTION(DM097_GALE_ATTACK, 3));
+        SetSpriteAnimation(p, MOTION(CM097_GALE_ATTACK, 3));
       }
       UpdateSpriteAnimation(p);
-      SetDDP(&p->body, gSaberGeneralCollisions);
-      (p->s).mode[2]++;
+      Hitbox_SetDefs(&p->body, gSaberGeneralHitboxDefs);
+      p->mode[2]++;
       return;
     }
 
     UpdateSpriteAnimation(p);
-    val = (p->s).work[2] >> 2;
+    val = p->work[2] >> 2;
     if (val > 2) val = 2;
 
     {
-      struct Body* body = &p->body;
-      const struct Collision* collisions = (gSaberCollisions[(p->s).work[0]])[0];
-      InitWeaponBody(body, collisions, (&p->props)->atk, (&p->props)->element, (&p->props)->nature, val + 1);
+      HitboxBody* body = &p->body;
+      const HitboxDef* collisions = (gSaberHitboxDefs[p->work[0]])[0];
+      Hitbox_InitWeaponBody(body, collisions, (&p->props)->atk, (&p->props)->element, (&p->props)->nature, val + 1);
     }
     return;
   }
@@ -429,127 +411,115 @@ static void saberGale(struct ZeroSaber* p) {
   if (IsSpriteAnimEnd(p)) SET_WEAPON_ROUTINE(p, ENTITY_DIE);
 }
 
-NON_MATCH static void saberJumpRolling(struct ZeroSaber* p) {
-#if MODERN
-  struct ZeroSaberProps* b4 = &p->props;
-  struct Zero* z = b4->z;
+static void ZSaber_JumpRolling(ZSaber* p) {
+  struct ZSaberProps* b4 = &p->props;
+  Player* z = b4->z;
 
-  if ((p->s).mode[2] == 0) {
-    const u8 idx = (p->s).motion.cmdIdx;
-    const motion_t m = MOTION_VALUE(z);
-    if ((m == MOTION(DM026_ZERO_SABER_AIR_ROLLING, 0)) || ((z->s).motion.cmdIdx == idx)) {
-      UpdateSpriteAnimation(p);
-      {
-        struct Body* body = &p->body;
-        const struct Collision* collisions = gSaberCollisions[(p->s).work[0]][idx];
-        const struct ZeroSaberProps* b4 = &p->props;
-        InitWeaponBody(body, collisions, b4->atk, b4->element, b4->nature, ((s8)idx >> 1) + 1);
-      }
-      if (IsSpriteAnimEnd(p)) {
-        (p->s).mode[2] = 1, (p->s).mode[3] = 0;
-        b4->atk = 10 + CalcSaberBonus(z);
-        b4->element = gSaberElements[0];
-      }
+  if (p->mode[2] == 0) {
+    MotionID m = MOTION_VALUE(z);
+
+    // ゼロが回転斬りのモーションでなくなり, コマもずれたら消える
+    if ((m != MOTION(CM026_ZERO_SABER_AIR_ROLLING, 0)) && (z->motion.cmdIdx != p->motion.cmdIdx)) {
+      p->flags &= ~DISPLAY;
+      p->flags &= ~FLIPABLE;
+      EXIT_BODY(p);
+      SET_WEAPON_ROUTINE(p, ENTITY_DISAPPEAR);
       return;
     }
-    (p->s).flags &= ~DISPLAY;
-    (p->s).flags &= ~FLIPABLE;
-    EXIT_BODY(p);
-    SET_WEAPON_ROUTINE(p, ENTITY_DISAPPEAR);
+    UpdateSpriteAnimation(p);
+    Hitbox_InitWeaponBody(&p->body, gSaberHitboxDefs[p->work[0]][p->motion.cmdIdx], (&p->props)->atk, (&p->props)->element, (&p->props)->nature, (p->motion.cmdIdx >> 1) + 1);
+    if (IsSpriteAnimEnd(p)) {
+      p->mode[2] = 1, p->mode[3] = 0;
+      (&p->props)->atk = 10;
+      (&p->props)->atk += Zero_CalcSaberBonus(z);
+      (&p->props)->element = gSaberElements[0];
+    }
     return;
   }
 
-  if ((p->s).mode[2] == 1) {
-    motion_t m;
-    if ((p->s).mode[3] == 0) {
-      GotoMotion(&p->s, MOTION(DM098_SABER_CHARGE, 0), 4, 2);
-      (p->s).mode[3]++;
+  if (p->mode[2] == 1) {
+    MotionID m;
+    if (p->mode[3] == 0) {
+      GotoSpriteAnimation(p, MOTION(CM098_SABER_CHARGE, 0), 4, 2);
+      p->mode[3]++;
     }
     UpdateSpriteAnimation(p);
-    {
-      struct Body* body = &p->body;
-      const struct Collision* collisions = gSaberCollisions[(p->s).work[0]][(p->s).motion.cmdIdx];
-      InitWeaponBody(&p->body, collisions, b4->atk, b4->element, b4->nature, -1);
-    }
-
+    Hitbox_InitWeaponBody(&p->body, gSaberHitboxDefs[SABER_AIR][p->motion.cmdIdx], b4->atk, b4->element, b4->nature, -1);
     m = MOTION_VALUE(z);
-    if ((m != MOTION(DM025_ZERO_SABER_AIR, 0)) && (m != MOTION(DM026_ZERO_SABER_AIR_ROLLING, 0x00))) {
-      (p->s).mode[2] = 2, (p->s).mode[3] = 0;
+    if ((m != MOTION(CM025_ZERO_SABER_AIR, 0)) && (m != MOTION(CM026_ZERO_SABER_AIR_ROLLING, 0))) {
+      p->mode[2] = 2, p->mode[3] = 0;
     }
     return;
   }
 
-  if ((p->s).mode[3] == 0) {
-    SetSpriteAnimation(p, MOTION(DM098_SABER_CHARGE, 1));
-    (p->s).mode[3]++;
+  if (p->mode[3] == 0) {
+    SetSpriteAnimation(p, MOTION(CM098_SABER_CHARGE, 1));
+    p->mode[3]++;
   }
   UpdateSpriteAnimation(p);
-  SetDDP(&p->body, gSaberGeneralCollisions);
+  Hitbox_SetDefs(&p->body, gSaberGeneralHitboxDefs);
   if (IsSpriteAnimEnd(p)) SET_WEAPON_ROUTINE(p, ENTITY_DIE);
-#else
-  INCCODE("asm/wip/saberJumpRolling.inc");
-#endif
 }
 
-static void saberDashRolling(struct ZeroSaber* p) {
-  motion_t m;
-  struct Zero* z = (p->props).z;
+static void ZSaber_DashRolling(ZSaber* p) {
+  MotionID m;
+  Player* z = (p->props).z;
   UpdateSpriteAnimation(p);
 
   m = MOTION_VALUE(z);
-  if ((m != MOTION(DM026_ZERO_SABER_AIR_ROLLING, 1)) || (((z->s).motion.cmdIdx != (p->s).motion.cmdIdx))) {
-    (p->s).flags &= ~DISPLAY;
-    (p->s).flags &= ~FLIPABLE;
+  if ((m != MOTION(CM026_ZERO_SABER_AIR_ROLLING, 1)) || ((z->motion.cmdIdx != p->motion.cmdIdx))) {
+    p->flags &= ~DISPLAY;
+    p->flags &= ~FLIPABLE;
     EXIT_BODY(p);
     SET_WEAPON_ROUTINE(p, ENTITY_DISAPPEAR);
   } else {
-    struct Body* body = &p->body;
-    const struct Collision* collisions = (gSaberCollisions[(p->s).work[0]])[(p->s).motion.cmdIdx];
-    InitWeaponBody(body, collisions, (&p->props)->atk, (&p->props)->element, (&p->props)->nature, ((p->s).motion.cmdIdx >> 1) + 1);
+    HitboxBody* body = &p->body;
+    const HitboxDef* collisions = (gSaberHitboxDefs[p->work[0]])[p->motion.cmdIdx];
+    Hitbox_InitWeaponBody(body, collisions, (&p->props)->atk, (&p->props)->element, (&p->props)->nature, (p->motion.cmdIdx >> 1) + 1);
   }
 }
 
-// 0x08038d94
-static void saberSmash(struct ZeroSaber* p) {
-  struct Zero* z = p->props.z;
+// 0x08038D94
+static void ZSaber_Smash(ZSaber* p) {
+  Player* z = p->props.z;
 
-  if ((p->s).mode[2] == 0) {
-    motion_t m = MOTION_VALUE(z);
+  if (p->mode[2] == 0) {
+    MotionID m = MOTION_VALUE(z);
     switch (m) {
-      case MOTION(DM027_ZERO_SABER_SMASH, 1): {
-        if ((p->s).work[0] == SABER_SMASH) {
-          SetSpriteAnimation(p, MOTION(DM100_RAKUSAIGA, 1));
+      case MOTION(CM027_ZERO_SABER_SMASH, 1): {
+        if (p->work[0] == SABER_SMASH) {
+          SetSpriteAnimation(p, MOTION(CM100_RAKUSAIGA, 1));
         } else {
-          SetSpriteAnimation(p, MOTION(DM100_RAKUSAIGA, 3));
-          if ((((&z->unk_b4)->status).element == ELEMENT_THUNDER) && (z->saberSmashElecCount == 0)) {
-            CreateSmashElec(z, &(p->s).coord, 0);
-            CreateSmashElec(z, &(p->s).coord, 1);
+          SetSpriteAnimation(p, MOTION(CM100_RAKUSAIGA, 3));
+          if (((ZERO_B4(z)->status).element == ELEMENT_THUNDER) && (ZERO_B4(z)->saberSmashElecCount == 0)) {
+            CreateSmashElec(z, &p->pos, 0);
+            CreateSmashElec(z, &p->pos, 1);
           }
         }
         UpdateSpriteAnimation(p);
-        (p->s).flags |= DISPLAY;
-        (p->s).mode[2]++;
+        p->flags |= DISPLAY;
+        p->mode[2]++;
         break;
       }
 
       default: {
-        (p->s).flags &= ~DISPLAY;
-        (p->s).flags &= ~FLIPABLE;
+        p->flags &= ~DISPLAY;
+        p->flags &= ~FLIPABLE;
         EXIT_BODY(p);
         SET_WEAPON_ROUTINE(p, ENTITY_DISAPPEAR);
         break;
       }
 
-      case MOTION(DM027_ZERO_SABER_SMASH, 0): {
-        (p->s).flags &= ~DISPLAY;
-        if ((p->s).work[2] > 1) {
+      case MOTION(CM027_ZERO_SABER_SMASH, 0): {
+        p->flags &= ~DISPLAY;
+        if (p->work[2] > 1) {
           UpdateSpriteAnimation(p);
-          (p->s).flags |= DISPLAY;
-          InitWeaponBody(&p->body, gSaberCollisions[(p->s).work[0]][(p->s).motion.cmdIdx], (&p->props)->atk, (&p->props)->element, (&p->props)->nature, -1);
-          (p->s).mode[3]++;
+          p->flags |= DISPLAY;
+          Hitbox_InitWeaponBody(&p->body, gSaberHitboxDefs[p->work[0]][p->motion.cmdIdx], (&p->props)->atk, (&p->props)->element, (&p->props)->nature, -1);
+          p->mode[3]++;
           break;
         }
-        (p->s).work[2]++;
+        p->work[2]++;
         break;
       }
     }
@@ -561,65 +531,63 @@ static void saberSmash(struct ZeroSaber* p) {
   if (IsSpriteAnimEnd(p)) SET_WEAPON_ROUTINE(p, ENTITY_DIE);
 }
 
-// --------------------------------------------
-
 // clang-format off
 
-// idx: (w->s).work[0]
-static const WeaponFunc sSaberActions[SABER_ACTION_COUNT] = {
-    [SABER_TRIPLE_1] =           (void*)saberTripleSlash,
-    [SABER_TRIPLE_2] =           (void*)saberTripleSlash,
-    [SABER_TRIPLE_3] =           (void*)saberTripleSlash,
-    [SABER_WALK] =               (void*)saberTripleSlash,
-    [SABER_DASH] =               (void*)saberTripleSlash,
-    [SABER_AIR] =                (void*)saberAirSlash,
-    [SABER_WALL] =               (void*)saberTripleSlash,
-    [SABER_LADDER] =             (void*)saberTripleSlash,
-    [SABER_CHARGE] =             (void*)saberChargeAtk,
-    [SABER_CHARGE_AIR] =         (void*)saberChargeAtk,
-    [SABER_CHARGE_WALL] =        (void*)saberChargeAtk,
-    [SABER_CHARGE_LADDER] =      (void*)saberChargeAtk,
-    [SABER_SLASH_UP] =           (void*)saberTripleSlash,
-    [SABER_ZANEIDAN] =           (void*)saberTripleSlash,
-    [SABER_TENRETUJIN] =         (void*)saberTripleSlash,
-    [SABER_TENRETUJIN_FIRE] =    (void*)saberTripleSlash,
-    [SABER_TENRETUJIN_2] =       (void*)saberSplitThrow,
-    [SABER_TENRETUJIN_FIRE_2] =  (void*)saberSplitThrow,
-    [SABER_REPUGEKI] =           (void*)saberGale,
-    [SABER_UNK_19] =             (void*)saberGale,
-    [SABER_AIR_ROLLING] =        (void*)saberJumpRolling,
-    [SABER_DASH_ROLLING] =       (void*)saberDashRolling,
-    [SABER_SMASH] =              (void*)saberSmash,
-    [SABER_SMASH_ELEC] =         (void*)saberSmash,
+// idx: w->work[0]
+static const ZSaberFunc sSaberActions[SABER_ACTION_COUNT] = {
+    [SABER_TRIPLE_1] =           ZSaber_TripleSlash,
+    [SABER_TRIPLE_2] =           ZSaber_TripleSlash,
+    [SABER_TRIPLE_3] =           ZSaber_TripleSlash,
+    [SABER_WALK] =               ZSaber_TripleSlash,
+    [SABER_DASH] =               ZSaber_TripleSlash,
+    [SABER_AIR] =                ZSaber_AirSlash,
+    [SABER_WALL] =               ZSaber_TripleSlash,
+    [SABER_LADDER] =             ZSaber_TripleSlash,
+    [SABER_CHARGE] =             ZSaber_ChargeAttack,
+    [SABER_CHARGE_AIR] =         ZSaber_ChargeAttack,
+    [SABER_CHARGE_WALL] =        ZSaber_ChargeAttack,
+    [SABER_CHARGE_LADDER] =      ZSaber_ChargeAttack,
+    [SABER_SLASH_UP] =           ZSaber_TripleSlash,
+    [SABER_ZANEIDAN] =           ZSaber_TripleSlash,
+    [SABER_TENRETUJIN] =         ZSaber_TripleSlash,
+    [SABER_TENRETUJIN_FIRE] =    ZSaber_TripleSlash,
+    [SABER_TENRETUJIN_2] =       ZSaber_SplitThrow,
+    [SABER_TENRETUJIN_FIRE_2] =  ZSaber_SplitThrow,
+    [SABER_REPUGEKI] =           ZSaber_Gale,
+    [SABER_UNK_19] =             ZSaber_Gale,
+    [SABER_AIR_ROLLING] =        ZSaber_JumpRolling,
+    [SABER_DASH_ROLLING] =       ZSaber_DashRolling,
+    [SABER_SMASH] =              ZSaber_Smash,
+    [SABER_SMASH_ELEC] =         ZSaber_Smash,
 };
 // clang-format on
 
 // clang-format off
-static const motion_t sSaberMotions[SABER_ACTION_COUNT] = {
-    [SABER_TRIPLE_1] = MOTION(DM088_TRIPLE_SLASH_1, 0),
-    [SABER_TRIPLE_2] = MOTION(DM089_TRIPLE_SLASH_2, 0),
-    [SABER_TRIPLE_3] = MOTION(DM090_TRIPLE_SLASH_3, 0),
-    [SABER_WALK] = MOTION(DM095_SABER_WALK, 0),
-    [SABER_DASH] = MOTION(DM096_SABER_DASH, 0),
-    [SABER_AIR] = MOTION(DM098_SABER_CHARGE, 0),
-    [SABER_WALL] =  MOTION(DM101_SABER_CHARGE_AIR, 0),
-    [SABER_LADDER] = MOTION(DM102_SABER, 0),
-    [SABER_CHARGE] = MOTION(DM094_SABER_CHARGE, 0),
-    [SABER_CHARGE_AIR] = MOTION(DM098_SABER_CHARGE, 2),
-    [SABER_CHARGE_WALL] = MOTION(DM101_SABER_CHARGE_AIR, 1),
-    [SABER_CHARGE_LADDER] = MOTION(DM102_SABER, 1),
-    [SABER_SLASH_UP] = MOTION(DM091_SLUSH_UP, 0),
-    [SABER_ZANEIDAN] = MOTION(DM093_ZANEIDAN, 0),
-    [SABER_TENRETUJIN] = MOTION(DM092_TENRETSUJIN, 0),
-    [SABER_TENRETUJIN_FIRE] = MOTION(DM092_TENRETSUJIN, 3),
-    [SABER_TENRETUJIN_2] = MOTION(DM092_TENRETSUJIN, 1),
-    [SABER_TENRETUJIN_FIRE_2] = MOTION(DM092_TENRETSUJIN, 4),
-    [SABER_REPUGEKI] = MOTION(DM097_GALE_ATTACK, 0),
-    [SABER_UNK_19] =  MOTION(DM097_GALE_ATTACK, 2),
-    [SABER_AIR_ROLLING] = MOTION(DM099_SABER, 0),
-    [SABER_DASH_ROLLING] = MOTION(DM099_SABER, 1),
-    [SABER_SMASH] = MOTION(DM100_RAKUSAIGA, 0),
-    [SABER_SMASH_ELEC] = MOTION(DM100_RAKUSAIGA, 2),
+static const MotionID sSaberMotions[SABER_ACTION_COUNT] = {
+    [SABER_TRIPLE_1] = MOTION(CM088_TRIPLE_SLASH_1, 0),
+    [SABER_TRIPLE_2] = MOTION(CM089_TRIPLE_SLASH_2, 0),
+    [SABER_TRIPLE_3] = MOTION(CM090_TRIPLE_SLASH_3, 0),
+    [SABER_WALK] = MOTION(CM095_SABER_WALK, 0),
+    [SABER_DASH] = MOTION(CM096_SABER_DASH, 0),
+    [SABER_AIR] = MOTION(CM098_SABER_CHARGE, 0),
+    [SABER_WALL] =  MOTION(CM101_SABER_CHARGE_AIR, 0),
+    [SABER_LADDER] = MOTION(CM102_SABER, 0),
+    [SABER_CHARGE] = MOTION(CM094_SABER_CHARGE, 0),
+    [SABER_CHARGE_AIR] = MOTION(CM098_SABER_CHARGE, 2),
+    [SABER_CHARGE_WALL] = MOTION(CM101_SABER_CHARGE_AIR, 1),
+    [SABER_CHARGE_LADDER] = MOTION(CM102_SABER, 1),
+    [SABER_SLASH_UP] = MOTION(CM091_SLUSH_UP, 0),
+    [SABER_ZANEIDAN] = MOTION(CM093_ZANEIDAN, 0),
+    [SABER_TENRETUJIN] = MOTION(CM092_TENRETSUJIN, 0),
+    [SABER_TENRETUJIN_FIRE] = MOTION(CM092_TENRETSUJIN, 3),
+    [SABER_TENRETUJIN_2] = MOTION(CM092_TENRETSUJIN, 1),
+    [SABER_TENRETUJIN_FIRE_2] = MOTION(CM092_TENRETSUJIN, 4),
+    [SABER_REPUGEKI] = MOTION(CM097_GALE_ATTACK, 0),
+    [SABER_UNK_19] =  MOTION(CM097_GALE_ATTACK, 2),
+    [SABER_AIR_ROLLING] = MOTION(CM099_SABER, 0),
+    [SABER_DASH_ROLLING] = MOTION(CM099_SABER, 1),
+    [SABER_SMASH] = MOTION(CM100_RAKUSAIGA, 0),
+    [SABER_SMASH_ELEC] = MOTION(CM100_RAKUSAIGA, 2),
 };
 // clang-format on
 
@@ -681,2209 +649,1926 @@ static const u8 sSaberDamages[SABER_ACTION_COUNT] = {
 };
 // clang-format on
 
-const u8 gSaberElements[4] = {0, 1, 2, 3};
+static const u8 gSaberElements[4] = {0, 1, 2, 3};
 
-static const struct Collision sTripleSlash1Collisions[3][2] = {
+static const HitboxDef sTripleSlash1HitboxDefs[3][2] = {
     // 0
     {
-        {
-          kind : DDP,
+     {
+          kind : HITBOX_ATTACK,
           faction : FACTION_ALLY,
-          special : HALFABLE,
+          role : ROLE_PLAYER,
           damage : 4,
-          atkType : ATK_SABER,
-          nature : BODY_NATURE_CUT,
-          comboLv : 1,
+          attr : {atk : {type : ATK_SABER, flags : ATKFLAG_SLASH, comboLv : 1}},
           remaining : 3,
-          layer : 0x20,
-          range : {0xE000, 0xEE00, 0x2600, 0x1A00},
-        },
-        {
-          kind : DRP,
+          layer : {atk : ATK_LAYER(ATK_SABER, ELEMENT_NONE)},
+          range : {PIXEL(224), PIXEL(238), PIXEL(38), PIXEL(26)},
+        }, {
+          kind : HITBOX_HURT,
           faction : FACTION_ALLY,
-          special : HALFABLE,
+          role : ROLE_PLAYER,
           damage : 0,
-          LAYER(0xFFFFFFFF),
+          attr : {hurtMask : 0xFFFFFFFF},
           hitzone : 0xFF,
           remaining : 2,
-          range : {0xE000, 0xEE00, 0x2600, 0x1A00},
-        },
-    },
+          range : {PIXEL(224), PIXEL(238), PIXEL(38), PIXEL(26)},
+        }, },
 
     // 1
     {
-        {
-          kind : DDP,
+     {
+          kind : HITBOX_ATTACK,
           faction : FACTION_ALLY,
-          special : HALFABLE,
+          role : ROLE_PLAYER,
           damage : 4,
-          atkType : ATK_SABER,
-          nature : BODY_NATURE_CUT,
-          comboLv : 1,
+          attr : {atk : {type : ATK_SABER, flags : ATKFLAG_SLASH, comboLv : 1}},
           remaining : 1,
-          layer : 0x20,
-          range : {0xF800, 0xDE00, 0x3A00, 0x800},
-        },
-        {
-          kind : DRP,
+          layer : {atk : ATK_LAYER(ATK_SABER, ELEMENT_NONE)},
+          range : {PIXEL(248), PIXEL(222), PIXEL(58), PIXEL(8)},
+        },   {
+          kind : HITBOX_HURT,
           faction : FACTION_ALLY,
-          special : HALFABLE,
+          role : ROLE_PLAYER,
           damage : 0,
-          LAYER(0xFFFFFFFF),
+          attr : {hurtMask : 0xFFFFFFFF},
           hitzone : 0xFF,
           remaining : 0,
-          range : {0xF800, 0xDE00, 0x3A00, 0x800},
-        },
-    },
+          range : {PIXEL(248), PIXEL(222), PIXEL(58), PIXEL(8)},
+        }, },
 
     // 2
     {
-        {
-          kind : DDP,
+     {
+          kind : HITBOX_ATTACK,
           faction : FACTION_ALLY,
-          special : HALFABLE,
+          role : ROLE_PLAYER,
           damage : 4,
-          atkType : ATK_SABER,
-          nature : BODY_NATURE_CUT,
-          comboLv : 1,
+          attr : {atk : {type : ATK_SABER, flags : ATKFLAG_SLASH, comboLv : 1}},
           remaining : 1,
-          layer : 0x20,
-          range : {0xD00, 0xDF00, 0x1000, 0xA00},
-        },
-        {
-          kind : DRP,
+          layer : {atk : ATK_LAYER(ATK_SABER, ELEMENT_NONE)},
+          range : {PIXEL(13), PIXEL(223), PIXEL(16), PIXEL(10)},
+        }, {
+          kind : HITBOX_HURT,
           faction : FACTION_ALLY,
-          special : HALFABLE,
+          role : ROLE_PLAYER,
           damage : 0,
-          LAYER(0xFFFFFFFF),
+          attr : {hurtMask : 0xFFFFFFFF},
           hitzone : 0xFF,
           remaining : 0,
-          range : {0xD00, 0xDF00, 0x1000, 0xA00},
-        },
-    }};
-
-static const struct Collision sTripleSlash2Collisions[4][2] = {
-    // 0
-    {
-        {
-          kind : DDP,
-          faction : FACTION_ALLY,
-          special : HALFABLE,
-          damage : 6,
-          atkType : ATK_SABER,
-          element : 0,
-          nature : BODY_NATURE_CUT,
-          comboLv : 2,
-          hitzone : 0,
-          remaining : 5,
-          layer : 0x20,
-          range : {0xF100, 0xDE00, 0x3800, 0xE00},
-        },
-        {
-          kind : DRP,
-          faction : FACTION_ALLY,
-          special : HALFABLE,
-          damage : 0,
-          LAYER(0xFFFFFFFF),
-          hitzone : 0xFF,
-          remaining : 4,
-          range : {0xF100, 0xDE00, 0x3800, 0xE00},
-        },
-    },
-
-    // 1
-    {
-        {
-          kind : DDP,
-          faction : FACTION_ALLY,
-          special : HALFABLE,
-          damage : 6,
-          atkType : ATK_SABER,
-          nature : BODY_NATURE_CUT,
-          comboLv : 2,
-          remaining : 3,
-          layer : 0x20,
-          range : {0xD900, 0xEE00, 0x1A00, 0x1600},
-        },
-        {
-          kind : DRP,
-          faction : FACTION_ALLY,
-          special : HALFABLE,
-          damage : 0,
-          LAYER(0xFFFFFFFF),
-          hitzone : 0xFF,
-          remaining : 2,
-          range : {0xD900, 0xEE00, 0x1A00, 0x1600},
-        },
-    },
-
-    // 2
-    {
-        {
-          kind : DDP,
-          faction : FACTION_ALLY,
-          special : HALFABLE,
-          damage : 6,
-          atkType : ATK_SABER,
-          nature : BODY_NATURE_CUT,
-          comboLv : 2,
-          remaining : 1,
-          layer : 0x20,
-          range : {0xEA00, 0x0, 0x2F00, 0xE00},
-        },
-        {
-          kind : DRP,
-          faction : FACTION_ALLY,
-          special : HALFABLE,
-          damage : 0,
-          LAYER(0xFFFFFFFF),
-          hitzone : 0xFF,
-          remaining : 0,
-          range : {0xEA00, 0x0, 0x2F00, 0xE00},
-        },
-    },
-
-    // 3
-    {
-        {
-          kind : DDP,
-          faction : FACTION_ALLY,
-          special : HALFABLE,
-          damage : 6,
-          atkType : ATK_SABER,
-          nature : BODY_NATURE_CUT,
-          comboLv : 2,
-          remaining : 1,
-          layer : 0x20,
-          range : {0xF200, 0x100, 0x1E00, 0xE00},
-        },
-        {
-          kind : DRP,
-          faction : FACTION_ALLY,
-          special : HALFABLE,
-          damage : 0,
-          LAYER(0xFFFFFFFF),
-          hitzone : 0xFF,
-          remaining : 0,
-          range : {0xF200, 0x100, 0x1E00, 0xE00},
-        },
-    },
+          range : {PIXEL(13), PIXEL(223), PIXEL(16), PIXEL(10)},
+        }, }
 };
 
-static const struct Collision sTripleSlash3Collisions[7][2] = {
+static const HitboxDef sTripleSlash2HitboxDefs[4][2] = {
     // 0
     {
-        {
-          kind : DDP,
+     {
+          kind : HITBOX_ATTACK,
           faction : FACTION_ALLY,
-          special : HALFABLE,
-          damage : 8,
-          atkType : ATK_SABER,
-          nature : BODY_NATURE_CUT,
-          comboLv : 3,
-          remaining : 1,
-          layer : 0x20,
-          range : {0x600, 0xFE00, 0x800, 0x1000},
-        },
-        {
-          kind : DRP,
+          role : ROLE_PLAYER,
+          damage : 6,
+          attr : {atk : {type : ATK_SABER, flags : ATKFLAG_SLASH, comboLv : 2}},
+          hitzone : 0,
+          remaining : 5,
+          layer : {atk : ATK_LAYER(ATK_SABER, ELEMENT_NONE)},
+          range : {PIXEL(241), PIXEL(222), PIXEL(56), PIXEL(14)},
+        }, {
+          kind : HITBOX_HURT,
           faction : FACTION_ALLY,
-          special : HALFABLE,
+          role : ROLE_PLAYER,
           damage : 0,
-          LAYER(0xFFFFFFFF),
+          attr : {hurtMask : 0xFFFFFFFF},
           hitzone : 0xFF,
-          remaining : 0,
-          range : {0x600, 0xFE00, 0x800, 0x1000},
-        },
-    },
+          remaining : 4,
+          range : {PIXEL(241), PIXEL(222), PIXEL(56), PIXEL(14)},
+        }, },
 
     // 1
     {
-        {
-          kind : DDP,
+     {
+          kind : HITBOX_ATTACK,
           faction : FACTION_ALLY,
-          special : HALFABLE,
-          damage : 8,
-          atkType : ATK_SABER,
-          nature : BODY_NATURE_CUT,
-          comboLv : 3,
-          remaining : 1,
-          layer : 0x20,
-          range : {0x1300, 0xEF00, 0x900, 0x1200},
-        },
-        {
-          kind : DRP,
+          role : ROLE_PLAYER,
+          damage : 6,
+          attr : {atk : {type : ATK_SABER, flags : ATKFLAG_SLASH, comboLv : 2}},
+          remaining : 3,
+          layer : {atk : ATK_LAYER(ATK_SABER, ELEMENT_NONE)},
+          range : {PIXEL(217), PIXEL(238), PIXEL(26), PIXEL(22)},
+        },   {
+          kind : HITBOX_HURT,
           faction : FACTION_ALLY,
-          special : HALFABLE,
+          role : ROLE_PLAYER,
           damage : 0,
-          LAYER(0xFFFFFFFF),
+          attr : {hurtMask : 0xFFFFFFFF},
           hitzone : 0xFF,
-          remaining : 0,
-          range : {0x1300, 0xEF00, 0x900, 0x1200},
-        },
-    },
+          remaining : 2,
+          range : {PIXEL(217), PIXEL(238), PIXEL(26), PIXEL(22)},
+        }, },
 
     // 2
     {
-        {
-          kind : DDP,
+     {
+          kind : HITBOX_ATTACK,
           faction : FACTION_ALLY,
-          special : HALFABLE,
-          damage : 8,
-          atkType : ATK_SABER,
-          nature : BODY_NATURE_CUT,
-          comboLv : 3,
-          remaining : 9,
-          layer : 0x20,
-          range : {0x1400, 0xE400, 0xE00, 0x2400},
-        },
-        {
-          kind : DRP,
+          role : ROLE_PLAYER,
+          damage : 6,
+          attr : {atk : {type : ATK_SABER, flags : ATKFLAG_SLASH, comboLv : 2}},
+          remaining : 1,
+          layer : {atk : ATK_LAYER(ATK_SABER, ELEMENT_NONE)},
+          range : {PIXEL(234), PIXEL(0), PIXEL(47), PIXEL(14)},
+        }, {
+          kind : HITBOX_HURT,
           faction : FACTION_ALLY,
-          special : HALFABLE,
+          role : ROLE_PLAYER,
           damage : 0,
-          LAYER(0xFFFFFFFF),
+          attr : {hurtMask : 0xFFFFFFFF},
           hitzone : 0xFF,
-          remaining : 8,
-          range : {0x1400, 0xE400, 0xE00, 0x2400},
-        },
-    },
+          remaining : 0,
+          range : {PIXEL(234), PIXEL(0), PIXEL(47), PIXEL(14)},
+        }, },
 
     // 3
     {
-        {
-          kind : DDP,
+     {
+          kind : HITBOX_ATTACK,
           faction : FACTION_ALLY,
-          special : HALFABLE,
-          damage : 8,
-          atkType : ATK_SABER,
-          nature : BODY_NATURE_CUT,
-          comboLv : 3,
-          remaining : 7,
-          layer : 0x20,
-          range : {0x0, 0xCF00, 0x2200, 0xC00},
-        },
-        {
-          kind : DRP,
+          role : ROLE_PLAYER,
+          damage : 6,
+          attr : {atk : {type : ATK_SABER, flags : ATKFLAG_SLASH, comboLv : 2}},
+          remaining : 1,
+          layer : {atk : ATK_LAYER(ATK_SABER, ELEMENT_NONE)},
+          range : {PIXEL(242), PIXEL(1), PIXEL(30), PIXEL(14)},
+        },   {
+          kind : HITBOX_HURT,
           faction : FACTION_ALLY,
-          special : HALFABLE,
+          role : ROLE_PLAYER,
           damage : 0,
-          LAYER(0xFFFFFFFF),
+          attr : {hurtMask : 0xFFFFFFFF},
+          hitzone : 0xFF,
+          remaining : 0,
+          range : {PIXEL(242), PIXEL(1), PIXEL(30), PIXEL(14)},
+        }, },
+};
+
+static const HitboxDef sTripleSlash3HitboxDefs[7][2] = {
+    // 0
+    {
+     {
+          kind : HITBOX_ATTACK,
+          faction : FACTION_ALLY,
+          role : ROLE_PLAYER,
+          damage : 8,
+          attr : {atk : {type : ATK_SABER, flags : ATKFLAG_SLASH, comboLv : 3}},
+          remaining : 1,
+          layer : {atk : ATK_LAYER(ATK_SABER, ELEMENT_NONE)},
+          range : {PIXEL(6), PIXEL(254), PIXEL(8), PIXEL(16)},
+        }, {
+          kind : HITBOX_HURT,
+          faction : FACTION_ALLY,
+          role : ROLE_PLAYER,
+          damage : 0,
+          attr : {hurtMask : 0xFFFFFFFF},
+          hitzone : 0xFF,
+          remaining : 0,
+          range : {PIXEL(6), PIXEL(254), PIXEL(8), PIXEL(16)},
+        }, },
+
+    // 1
+    {
+     {
+          kind : HITBOX_ATTACK,
+          faction : FACTION_ALLY,
+          role : ROLE_PLAYER,
+          damage : 8,
+          attr : {atk : {type : ATK_SABER, flags : ATKFLAG_SLASH, comboLv : 3}},
+          remaining : 1,
+          layer : {atk : ATK_LAYER(ATK_SABER, ELEMENT_NONE)},
+          range : {PIXEL(19), PIXEL(239), PIXEL(9), PIXEL(18)},
+        },   {
+          kind : HITBOX_HURT,
+          faction : FACTION_ALLY,
+          role : ROLE_PLAYER,
+          damage : 0,
+          attr : {hurtMask : 0xFFFFFFFF},
+          hitzone : 0xFF,
+          remaining : 0,
+          range : {PIXEL(19), PIXEL(239), PIXEL(9), PIXEL(18)},
+        }, },
+
+    // 2
+    {
+     {
+          kind : HITBOX_ATTACK,
+          faction : FACTION_ALLY,
+          role : ROLE_PLAYER,
+          damage : 8,
+          attr : {atk : {type : ATK_SABER, flags : ATKFLAG_SLASH, comboLv : 3}},
+          remaining : 9,
+          layer : {atk : ATK_LAYER(ATK_SABER, ELEMENT_NONE)},
+          range : {PIXEL(20), PIXEL(228), PIXEL(14), PIXEL(36)},
+        }, {
+          kind : HITBOX_HURT,
+          faction : FACTION_ALLY,
+          role : ROLE_PLAYER,
+          damage : 0,
+          attr : {hurtMask : 0xFFFFFFFF},
+          hitzone : 0xFF,
+          remaining : 8,
+          range : {PIXEL(20), PIXEL(228), PIXEL(14), PIXEL(36)},
+        }, },
+
+    // 3
+    {
+     {
+          kind : HITBOX_ATTACK,
+          faction : FACTION_ALLY,
+          role : ROLE_PLAYER,
+          damage : 8,
+          attr : {atk : {type : ATK_SABER, flags : ATKFLAG_SLASH, comboLv : 3}},
+          remaining : 7,
+          layer : {atk : ATK_LAYER(ATK_SABER, ELEMENT_NONE)},
+          range : {PIXEL(0), PIXEL(207), PIXEL(34), PIXEL(12)},
+        },   {
+          kind : HITBOX_HURT,
+          faction : FACTION_ALLY,
+          role : ROLE_PLAYER,
+          damage : 0,
+          attr : {hurtMask : 0xFFFFFFFF},
           hitzone : 0xFF,
           remaining : 6,
-          range : {0x0, 0xCF00, 0x2200, 0xC00},
-        },
-    },
+          range : {PIXEL(0), PIXEL(207), PIXEL(34), PIXEL(12)},
+        }, },
 
     // 4
     {
-        {
-          kind : DDP,
+     {
+          kind : HITBOX_ATTACK,
           faction : FACTION_ALLY,
-          special : HALFABLE,
+          role : ROLE_PLAYER,
           damage : 8,
-          atkType : ATK_SABER,
-          nature : BODY_NATURE_CUT,
-          comboLv : 3,
+          attr : {atk : {type : ATK_SABER, flags : ATKFLAG_SLASH, comboLv : 3}},
           remaining : 5,
-          layer : 0x20,
-          range : {0xE200, 0xCF00, 0x1C00, 0xC00},
-        },
-        {
-          kind : DRP,
+          layer : {atk : ATK_LAYER(ATK_SABER, ELEMENT_NONE)},
+          range : {PIXEL(226), PIXEL(207), PIXEL(28), PIXEL(12)},
+        }, {
+          kind : HITBOX_HURT,
           faction : FACTION_ALLY,
-          special : HALFABLE,
+          role : ROLE_PLAYER,
           damage : 0,
-          LAYER(0xFFFFFFFF),
+          attr : {hurtMask : 0xFFFFFFFF},
           hitzone : 0xFF,
           remaining : 4,
-          range : {0xE200, 0xCF00, 0x1C00, 0xC00},
-        },
-    },
+          range : {PIXEL(226), PIXEL(207), PIXEL(28), PIXEL(12)},
+        }, },
 
     // 5
     {
-        {
-          kind : DDP,
+     {
+          kind : HITBOX_ATTACK,
           faction : FACTION_ALLY,
-          special : HALFABLE,
+          role : ROLE_PLAYER,
           damage : 8,
-          atkType : ATK_SABER,
-          nature : BODY_NATURE_CUT,
-          comboLv : 3,
+          attr : {atk : {type : ATK_SABER, flags : ATKFLAG_SLASH, comboLv : 3}},
           remaining : 3,
-          layer : 0x20,
-          range : {0xD600, 0xE700, 0x1700, 0x2200},
-        },
-        {
-          kind : DRP,
+          layer : {atk : ATK_LAYER(ATK_SABER, ELEMENT_NONE)},
+          range : {PIXEL(214), PIXEL(231), PIXEL(23), PIXEL(34)},
+        },   {
+          kind : HITBOX_HURT,
           faction : FACTION_ALLY,
-          special : HALFABLE,
+          role : ROLE_PLAYER,
           damage : 0,
-          LAYER(0xFFFFFFFF),
+          attr : {hurtMask : 0xFFFFFFFF},
           hitzone : 0xFF,
           remaining : 2,
-          range : {0xD600, 0xE700, 0x1700, 0x2200},
-        },
-    },
+          range : {PIXEL(214), PIXEL(231), PIXEL(23), PIXEL(34)},
+        }, },
 
     // 6
     {
-        {
-          kind : DDP,
+     {
+          kind : HITBOX_ATTACK,
           faction : FACTION_ALLY,
-          special : HALFABLE,
+          role : ROLE_PLAYER,
           damage : 8,
-          atkType : ATK_SABER,
-          nature : BODY_NATURE_CUT,
-          comboLv : 3,
+          attr : {atk : {type : ATK_SABER, flags : ATKFLAG_SLASH, comboLv : 3}},
           remaining : 1,
-          layer : 0x20,
-          range : {0xDF00, 0xFD00, 0x1D00, 0xA00},
-        },
-        {
-          kind : DRP,
+          layer : {atk : ATK_LAYER(ATK_SABER, ELEMENT_NONE)},
+          range : {PIXEL(223), PIXEL(253), PIXEL(29), PIXEL(10)},
+        }, {
+          kind : HITBOX_HURT,
           faction : FACTION_ALLY,
-          special : HALFABLE,
+          role : ROLE_PLAYER,
           damage : 0,
-          LAYER(0xFFFFFFFF),
+          attr : {hurtMask : 0xFFFFFFFF},
           hitzone : 0xFF,
           remaining : 0,
-          range : {0xDF00, 0xFD00, 0x1D00, 0xA00},
-        },
-    },
+          range : {PIXEL(223), PIXEL(253), PIXEL(29), PIXEL(10)},
+        }, },
 };
 
-static const struct Collision sSaberWalkCollisions[5][2] = {
+static const HitboxDef sSaberWalkHitboxDefs[5][2] = {
     {
-        {
-          kind : DDP,
+     {
+          kind : HITBOX_ATTACK,
           faction : FACTION_ALLY,
-          special : HALFABLE,
+          role : ROLE_PLAYER,
           damage : 4,
-          atkType : ATK_SABER,
-          nature : BODY_NATURE_CUT,
-          comboLv : 1,
+          attr : {atk : {type : ATK_SABER, flags : ATKFLAG_SLASH, comboLv : 1}},
           remaining : 3,
-          layer : 0x00000020,
-          range : {-0x2100, -0x1500, 0x1200, 0x1500},
-        },
-        {
-          kind : DRP,
+          layer : {atk : ATK_LAYER(ATK_SABER, ELEMENT_NONE)},
+          range : {PIXEL(-33), PIXEL(-21), PIXEL(18), PIXEL(21)},
+        }, {
+          kind : HITBOX_HURT,
           faction : FACTION_ALLY,
-          special : HALFABLE,
+          role : ROLE_PLAYER,
           damage : 0,
-          LAYER(0xFFFFFFFF),
+          attr : {hurtMask : 0xFFFFFFFF},
           hitzone : 0xFF,
           remaining : 2,
-          range : {-0x2100, -0x1500, 0x1200, 0x1500},
-        },
-    },
+          range : {PIXEL(-33), PIXEL(-21), PIXEL(18), PIXEL(21)},
+        }, },
     {
-        {
-          kind : DDP,
+     {
+          kind : HITBOX_ATTACK,
           faction : FACTION_ALLY,
-          special : HALFABLE,
+          role : ROLE_PLAYER,
           damage : 4,
-          atkType : ATK_SABER,
-          nature : BODY_NATURE_CUT,
-          comboLv : 1,
+          attr : {atk : {type : ATK_SABER, flags : ATKFLAG_SLASH, comboLv : 1}},
           remaining : 1,
-          layer : 0x00000020,
-          range : {0x0500, -0x2100, 0x3900, 0x0B00},
-        },
-        {
-          kind : DRP,
+          layer : {atk : ATK_LAYER(ATK_SABER, ELEMENT_NONE)},
+          range : {PIXEL(5), PIXEL(-33), PIXEL(57), PIXEL(11)},
+        },   {
+          kind : HITBOX_HURT,
           faction : FACTION_ALLY,
-          special : HALFABLE,
+          role : ROLE_PLAYER,
           damage : 0,
-          LAYER(0xFFFFFFFF),
+          attr : {hurtMask : 0xFFFFFFFF},
           hitzone : 0xFF,
           remaining : 0,
-          range : {0x0500, -0x2100, 0x3900, 0x0B00},
-        },
-    },
+          range : {PIXEL(5), PIXEL(-33), PIXEL(57), PIXEL(11)},
+        }, },
     {
-        {
-          kind : DDP,
+     {
+          kind : HITBOX_ATTACK,
           faction : FACTION_ALLY,
-          special : HALFABLE,
+          role : ROLE_PLAYER,
           damage : 4,
-          atkType : ATK_SABER,
-          nature : BODY_NATURE_CUT,
-          comboLv : 1,
+          attr : {atk : {type : ATK_SABER, flags : ATKFLAG_SLASH, comboLv : 1}},
           remaining : 3,
-          layer : 0x00000020,
-          range : {-0x2100, -0x1500, 0x1200, 0x1500},
-        },
-        {
-          kind : DRP,
+          layer : {atk : ATK_LAYER(ATK_SABER, ELEMENT_NONE)},
+          range : {PIXEL(-33), PIXEL(-21), PIXEL(18), PIXEL(21)},
+        }, {
+          kind : HITBOX_HURT,
           faction : FACTION_ALLY,
-          special : HALFABLE,
+          role : ROLE_PLAYER,
           damage : 0,
-          LAYER(0xFFFFFFFF),
+          attr : {hurtMask : 0xFFFFFFFF},
           hitzone : 0xFF,
           remaining : 2,
-          range : {-0x2100, -0x1500, 0x1200, 0x1500},
-        },
-    },
+          range : {PIXEL(-33), PIXEL(-21), PIXEL(18), PIXEL(21)},
+        }, },
     {
-        {
-          kind : DDP,
+     {
+          kind : HITBOX_ATTACK,
           faction : FACTION_ALLY,
-          special : HALFABLE,
+          role : ROLE_PLAYER,
           damage : 4,
-          atkType : ATK_SABER,
-          nature : BODY_NATURE_CUT,
-          comboLv : 1,
+          attr : {atk : {type : ATK_SABER, flags : ATKFLAG_SLASH, comboLv : 1}},
           remaining : 1,
-          layer : 0x00000020,
-          range : {0x0500, -0x2100, 0x3900, 0x0B00},
-        },
-        {
-          kind : DRP,
+          layer : {atk : ATK_LAYER(ATK_SABER, ELEMENT_NONE)},
+          range : {PIXEL(5), PIXEL(-33), PIXEL(57), PIXEL(11)},
+        },   {
+          kind : HITBOX_HURT,
           faction : FACTION_ALLY,
-          special : HALFABLE,
+          role : ROLE_PLAYER,
           damage : 0,
-          LAYER(0xFFFFFFFF),
+          attr : {hurtMask : 0xFFFFFFFF},
           hitzone : 0xFF,
           remaining : 0,
-          range : {0x0500, -0x2100, 0x3900, 0x0B00},
-        },
-    },
+          range : {PIXEL(5), PIXEL(-33), PIXEL(57), PIXEL(11)},
+        }, },
     {
-        {
-          kind : DDP,
+     {
+          kind : HITBOX_ATTACK,
           faction : FACTION_ALLY,
-          special : HALFABLE,
+          role : ROLE_PLAYER,
           damage : 4,
-          atkType : ATK_SABER,
-          nature : BODY_NATURE_CUT,
-          comboLv : 1,
+          attr : {atk : {type : ATK_SABER, flags : ATKFLAG_SLASH, comboLv : 1}},
           remaining : 1,
-          layer : 0x00000020,
-          range : {0x1600, -0x2100, 0x1600, 0x0B00},
-        },
-        {
-          kind : DRP,
+          layer : {atk : ATK_LAYER(ATK_SABER, ELEMENT_NONE)},
+          range : {PIXEL(22), PIXEL(-33), PIXEL(22), PIXEL(11)},
+        }, {
+          kind : HITBOX_HURT,
           faction : FACTION_ALLY,
-          special : HALFABLE,
+          role : ROLE_PLAYER,
           damage : 0,
-          LAYER(0xFFFFFFFF),
+          attr : {hurtMask : 0xFFFFFFFF},
           hitzone : 0xFF,
           remaining : 0,
-          range : {0x1600, -0x2100, 0x1600, 0x0B00},
-        },
-    },
+          range : {PIXEL(22), PIXEL(-33), PIXEL(22), PIXEL(11)},
+        }, },
 };
 
-static const struct Collision sSaberDashCollisions[4][2] = {
+static const HitboxDef sSaberDashHitboxDefs[4][2] = {
     {
-        {
-          kind : DDP,
+     {
+          kind : HITBOX_ATTACK,
           faction : FACTION_ALLY,
-          special : HALFABLE,
+          role : ROLE_PLAYER,
           damage : 4,
-          atkType : ATK_SABER,
-          nature : BODY_NATURE_CUT,
-          comboLv : 1,
+          attr : {atk : {type : ATK_SABER, flags : ATKFLAG_SLASH, comboLv : 1}},
           remaining : 5,
-          layer : 0x00000020,
-          range : {-0x1600, -0x1800, 0x3400, 0x1400},
-        },
-        {
-          kind : DRP,
+          layer : {atk : ATK_LAYER(ATK_SABER, ELEMENT_NONE)},
+          range : {PIXEL(-22), PIXEL(-24), PIXEL(52), PIXEL(20)},
+        }, {
+          kind : HITBOX_HURT,
           faction : FACTION_ALLY,
-          special : HALFABLE,
+          role : ROLE_PLAYER,
           damage : 0,
-          LAYER(0xFFFFFFFF),
+          attr : {hurtMask : 0xFFFFFFFF},
           hitzone : 0xFF,
           remaining : 4,
-          range : {-0x1600, -0x1800, 0x3400, 0x1400},
-        },
-    },
+          range : {PIXEL(-22), PIXEL(-24), PIXEL(52), PIXEL(20)},
+        }, },
     {
-        {
-          kind : DDP,
+     {
+          kind : HITBOX_ATTACK,
           faction : FACTION_ALLY,
-          special : HALFABLE,
+          role : ROLE_PLAYER,
           damage : 4,
-          atkType : ATK_SABER,
-          nature : BODY_NATURE_CUT,
-          comboLv : 1,
+          attr : {atk : {type : ATK_SABER, flags : ATKFLAG_SLASH, comboLv : 1}},
           remaining : 3,
-          layer : 0x00000020,
-          range : {-0x2600, -0x0700, 0x1300, 0x1000},
-        },
-        {
-          kind : DRP,
+          layer : {atk : ATK_LAYER(ATK_SABER, ELEMENT_NONE)},
+          range : {PIXEL(-38), PIXEL(-7), PIXEL(19), PIXEL(16)},
+        },   {
+          kind : HITBOX_HURT,
           faction : FACTION_ALLY,
-          special : HALFABLE,
+          role : ROLE_PLAYER,
           damage : 0,
-          LAYER(0xFFFFFFFF),
+          attr : {hurtMask : 0xFFFFFFFF},
           hitzone : 0xFF,
           remaining : 2,
-          range : {-0x2600, -0x0700, 0x1300, 0x1000},
-        },
-    },
+          range : {PIXEL(-38), PIXEL(-7), PIXEL(19), PIXEL(16)},
+        }, },
     {
-        {
-          kind : DDP,
+     {
+          kind : HITBOX_ATTACK,
           faction : FACTION_ALLY,
-          special : HALFABLE,
+          role : ROLE_PLAYER,
           damage : 4,
-          atkType : ATK_SABER,
-          nature : BODY_NATURE_CUT,
-          comboLv : 1,
+          attr : {atk : {type : ATK_SABER, flags : ATKFLAG_SLASH, comboLv : 1}},
           remaining : 1,
-          layer : 0x00000020,
-          range : {-0x0900, 0x0200, 0x2A00, 0x0A00},
-        },
-        {
-          kind : DRP,
+          layer : {atk : ATK_LAYER(ATK_SABER, ELEMENT_NONE)},
+          range : {PIXEL(-9), PIXEL(2), PIXEL(42), PIXEL(10)},
+        }, {
+          kind : HITBOX_HURT,
           faction : FACTION_ALLY,
-          special : HALFABLE,
+          role : ROLE_PLAYER,
           damage : 0,
-          LAYER(0xFFFFFFFF),
+          attr : {hurtMask : 0xFFFFFFFF},
           hitzone : 0xFF,
           remaining : 0,
-          range : {-0x0900, 0x0200, 0x2A00, 0x0A00},
-        },
-    },
+          range : {PIXEL(-9), PIXEL(2), PIXEL(42), PIXEL(10)},
+        }, },
     {
-        {
-          kind : DDP,
+     {
+          kind : HITBOX_ATTACK,
           faction : FACTION_ALLY,
-          special : HALFABLE,
+          role : ROLE_PLAYER,
           damage : 4,
-          atkType : ATK_SABER,
-          nature : BODY_NATURE_CUT,
-          comboLv : 1,
+          attr : {atk : {type : ATK_SABER, flags : ATKFLAG_SLASH, comboLv : 1}},
           remaining : 1,
-          layer : 0x00000020,
-          range : {0x0700, 0x0200, 0x0C00, 0x0A00},
-        },
-        {
-          kind : DRP,
+          layer : {atk : ATK_LAYER(ATK_SABER, ELEMENT_NONE)},
+          range : {PIXEL(7), PIXEL(2), PIXEL(12), PIXEL(10)},
+        },   {
+          kind : HITBOX_HURT,
           faction : FACTION_ALLY,
-          special : HALFABLE,
+          role : ROLE_PLAYER,
           damage : 0,
-          LAYER(0xFFFFFFFF),
+          attr : {hurtMask : 0xFFFFFFFF},
           hitzone : 0xFF,
           remaining : 0,
-          range : {0x0700, 0x0200, 0x0C00, 0x0A00},
-        },
-    },
+          range : {PIXEL(7), PIXEL(2), PIXEL(12), PIXEL(10)},
+        }, },
 };
 
-static const struct Collision sSaberAirCollisions[8] = {
+static const HitboxDef sSaberAirHitboxDefs[8] = {
     {
-      kind : DDP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 4,
-      atkType : ATK_SABER,
-      element : 0x00,
-      nature : 0x10,
-      comboLv : 1,
-      remaining : 5,
-      layer : 0x00000020,
-      range : {-PIXEL(2), -PIXEL(34), PIXEL(42), PIXEL(22)},
-    },
+     kind : HITBOX_ATTACK,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 4,
+     attr : {atk : {type : ATK_SABER, flags : ATKFLAG_SLASH, comboLv : 1}},
+     remaining : 5,
+     layer : {atk : ATK_LAYER(ATK_SABER, ELEMENT_NONE)},
+     range : {-PIXEL(2), -PIXEL(34), PIXEL(42), PIXEL(22)},
+     },
     {
-      kind : DRP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 0,
-      LAYER(0xFFFFFFFF),
-      hitzone : 255,
-      remaining : 4,
-      range : {-PIXEL(2), -PIXEL(34), PIXEL(42), PIXEL(22)},
-    },
+     kind : HITBOX_HURT,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 0,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 255,
+     remaining : 4,
+     range : {-PIXEL(2), -PIXEL(34), PIXEL(42), PIXEL(22)},
+     },
     {
-      kind : DDP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 4,
-      atkType : ATK_SABER,
-      element : 0x00,
-      nature : 0x10,
-      comboLv : 1,
-      remaining : 3,
-      layer : 0x00000020,
-      range : {-PIXEL(32), -PIXEL(30), PIXEL(18), PIXEL(20)},
-    },
+     kind : HITBOX_ATTACK,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 4,
+     attr : {atk : {type : ATK_SABER, flags : ATKFLAG_SLASH, comboLv : 1}},
+     remaining : 3,
+     layer : {atk : ATK_LAYER(ATK_SABER, ELEMENT_NONE)},
+     range : {-PIXEL(32), -PIXEL(30), PIXEL(18), PIXEL(20)},
+     },
     {
-      kind : DRP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 0,
-      LAYER(0xFFFFFFFF),
-      hitzone : 255,
-      remaining : 2,
-      range : {-PIXEL(32), -PIXEL(30), PIXEL(18), PIXEL(20)},
-    },
+     kind : HITBOX_HURT,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 0,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 255,
+     remaining : 2,
+     range : {-PIXEL(32), -PIXEL(30), PIXEL(18), PIXEL(20)},
+     },
     {
-      kind : DDP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 4,
-      atkType : ATK_SABER,
-      element : 0x00,
-      nature : 0x10,
-      comboLv : 1,
-      remaining : 1,
-      layer : 0x00000020,
-      range : {-PIXEL(25), -PIXEL(8), PIXEL(31), PIXEL(24)},
-    },
+     kind : HITBOX_ATTACK,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 4,
+     attr : {atk : {type : ATK_SABER, flags : ATKFLAG_SLASH, comboLv : 1}},
+     remaining : 1,
+     layer : {atk : ATK_LAYER(ATK_SABER, ELEMENT_NONE)},
+     range : {-PIXEL(25), -PIXEL(8), PIXEL(31), PIXEL(24)},
+     },
     {
-      kind : DRP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 0,
-      LAYER(0xFFFFFFFF),
-      hitzone : 255,
-      remaining : 0,
-      range : {-PIXEL(25), -PIXEL(8), PIXEL(31), PIXEL(24)},
-    },
+     kind : HITBOX_HURT,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 0,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 255,
+     remaining : 0,
+     range : {-PIXEL(25), -PIXEL(8), PIXEL(31), PIXEL(24)},
+     },
     {
-      kind : DDP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 4,
-      atkType : ATK_SABER,
-      element : 0x00,
-      nature : 0x10,
-      comboLv : 1,
-      remaining : 1,
-      layer : 0x00000020,
-      range : {-PIXEL(19), -PIXEL(1), PIXEL(21), PIXEL(10)},
-    },
+     kind : HITBOX_ATTACK,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 4,
+     attr : {atk : {type : ATK_SABER, flags : ATKFLAG_SLASH, comboLv : 1}},
+     remaining : 1,
+     layer : {atk : ATK_LAYER(ATK_SABER, ELEMENT_NONE)},
+     range : {-PIXEL(19), -PIXEL(1), PIXEL(21), PIXEL(10)},
+     },
     {
-      kind : DRP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 0,
-      LAYER(0xFFFFFFFF),
-      hitzone : 255,
-      remaining : 0,
-      range : {-PIXEL(19), -PIXEL(1), PIXEL(21), PIXEL(10)},
-    },
+     kind : HITBOX_HURT,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 0,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 255,
+     remaining : 0,
+     range : {-PIXEL(19), -PIXEL(1), PIXEL(21), PIXEL(10)},
+     },
 };
 
-static const struct Collision sSaberWallCollisions[8] = {
+static const HitboxDef sSaberWallHitboxDefs[8] = {
     {
-      kind : DDP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 4,
-      atkType : ATK_SABER,
-      element : 0x00,
-      nature : 0x10,
-      comboLv : 1,
-      hitzone : 0,
-      remaining : 5,
-      layer : 0x00000020,
-      range : {PIXEL(16), -PIXEL(32), PIXEL(46), PIXEL(12)},
-    },
+     kind : HITBOX_ATTACK,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 4,
+     attr : {atk : {type : ATK_SABER, flags : ATKFLAG_SLASH, comboLv : 1}},
+     hitzone : 0,
+     remaining : 5,
+     layer : {atk : ATK_LAYER(ATK_SABER, ELEMENT_NONE)},
+     range : {PIXEL(16), -PIXEL(32), PIXEL(46), PIXEL(12)},
+     },
     {
-      kind : DRP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 0,
-      LAYER(0xFFFFFFFF),
-      hitzone : 255,
-      remaining : 4,
-      range : {PIXEL(16), -PIXEL(32), PIXEL(46), PIXEL(12)},
-    },
+     kind : HITBOX_HURT,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 0,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 255,
+     remaining : 4,
+     range : {PIXEL(16), -PIXEL(32), PIXEL(46), PIXEL(12)},
+     },
     {
-      kind : DDP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 4,
-      atkType : ATK_SABER,
-      element : 0x00,
-      nature : 0x10,
-      comboLv : 1,
-      hitzone : 0,
-      remaining : 3,
-      layer : 0x00000020,
-      range : {PIXEL(36), -PIXEL(16), PIXEL(18), PIXEL(21)},
-    },
+     kind : HITBOX_ATTACK,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 4,
+     attr : {atk : {type : ATK_SABER, flags : ATKFLAG_SLASH, comboLv : 1}},
+     hitzone : 0,
+     remaining : 3,
+     layer : {atk : ATK_LAYER(ATK_SABER, ELEMENT_NONE)},
+     range : {PIXEL(36), -PIXEL(16), PIXEL(18), PIXEL(21)},
+     },
     {
-      kind : DRP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 0,
-      LAYER(0xFFFFFFFF),
-      hitzone : 255,
-      remaining : 2,
-      range : {PIXEL(36), -PIXEL(16), PIXEL(18), PIXEL(21)},
-    },
+     kind : HITBOX_HURT,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 0,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 255,
+     remaining : 2,
+     range : {PIXEL(36), -PIXEL(16), PIXEL(18), PIXEL(21)},
+     },
     {
-      kind : DDP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 4,
-      atkType : ATK_SABER,
-      element : 0x00,
-      nature : 0x10,
-      comboLv : 1,
-      hitzone : 0,
-      remaining : 1,
-      layer : 0x00000020,
-      range : {PIXEL(23), PIXEL(0), PIXEL(36), PIXEL(12)},
-    },
+     kind : HITBOX_ATTACK,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 4,
+     attr : {atk : {type : ATK_SABER, flags : ATKFLAG_SLASH, comboLv : 1}},
+     hitzone : 0,
+     remaining : 1,
+     layer : {atk : ATK_LAYER(ATK_SABER, ELEMENT_NONE)},
+     range : {PIXEL(23), PIXEL(0), PIXEL(36), PIXEL(12)},
+     },
     {
-      kind : DRP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 0,
-      LAYER(0xFFFFFFFF),
-      hitzone : 255,
-      remaining : 0,
-      range : {PIXEL(23), PIXEL(0), PIXEL(36), PIXEL(12)},
-    },
+     kind : HITBOX_HURT,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 0,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 255,
+     remaining : 0,
+     range : {PIXEL(23), PIXEL(0), PIXEL(36), PIXEL(12)},
+     },
     {
-      kind : DDP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 4,
-      atkType : ATK_SABER,
-      element : 0x00,
-      nature : 0x10,
-      comboLv : 1,
-      hitzone : 0,
-      remaining : 1,
-      layer : 0x00000020,
-      range : {PIXEL(15), PIXEL(0), PIXEL(19), PIXEL(9)},
-    },
+     kind : HITBOX_ATTACK,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 4,
+     attr : {atk : {type : ATK_SABER, flags : ATKFLAG_SLASH, comboLv : 1}},
+     hitzone : 0,
+     remaining : 1,
+     layer : {atk : ATK_LAYER(ATK_SABER, ELEMENT_NONE)},
+     range : {PIXEL(15), PIXEL(0), PIXEL(19), PIXEL(9)},
+     },
     {
-      kind : DRP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 0,
-      LAYER(0xFFFFFFFF),
-      hitzone : 255,
-      remaining : 0,
-      range : {PIXEL(15), PIXEL(0), PIXEL(19), PIXEL(9)},
-    },
+     kind : HITBOX_HURT,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 0,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 255,
+     remaining : 0,
+     range : {PIXEL(15), PIXEL(0), PIXEL(19), PIXEL(9)},
+     },
 };
 
-static const struct Collision sSaberLadderCollisions[8] = {
+static const HitboxDef sSaberLadderHitboxDefs[8] = {
     {
-      kind : DDP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 4,
-      atkType : ATK_SABER,
-      element : 0x00,
-      nature : 0x10,
-      comboLv : 1,
-      hitzone : 0,
-      remaining : 2,
-      layer : 0x00000020,
-      range : {-PIXEL(28), -PIXEL(14), PIXEL(30), PIXEL(26)},
-    },
+     kind : HITBOX_ATTACK,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 4,
+     attr : {atk : {type : ATK_SABER, flags : ATKFLAG_SLASH, comboLv : 1}},
+     hitzone : 0,
+     remaining : 2,
+     layer : {atk : ATK_LAYER(ATK_SABER, ELEMENT_NONE)},
+     range : {-PIXEL(28), -PIXEL(14), PIXEL(30), PIXEL(26)},
+     },
     {
-      kind : DRP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 0,
-      LAYER(0xFFFFFFFF),
-      hitzone : 255,
-      remaining : 1,
-      range : {-PIXEL(28), -PIXEL(14), PIXEL(30), PIXEL(26)},
-    },
+     kind : HITBOX_HURT,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 0,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 255,
+     remaining : 1,
+     range : {-PIXEL(28), -PIXEL(14), PIXEL(30), PIXEL(26)},
+     },
     {
-      kind : DDP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 4,
-      atkType : ATK_SABER,
-      element : 0x00,
-      nature : 0x10,
-      comboLv : 1,
-      hitzone : 0,
-      remaining : 1,
-      layer : 0x00000020,
-      range : {-PIXEL(46), -PIXEL(13), PIXEL(10), PIXEL(17)},
-    },
+     kind : HITBOX_ATTACK,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 4,
+     attr : {atk : {type : ATK_SABER, flags : ATKFLAG_SLASH, comboLv : 1}},
+     hitzone : 0,
+     remaining : 1,
+     layer : {atk : ATK_LAYER(ATK_SABER, ELEMENT_NONE)},
+     range : {-PIXEL(46), -PIXEL(13), PIXEL(10), PIXEL(17)},
+     },
     {
-      kind : DRP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 0,
-      LAYER(0xFFFFFFFF),
-      hitzone : 255,
-      remaining : 0,
-      range : {-PIXEL(46), -PIXEL(13), PIXEL(10), PIXEL(17)},
-    },
+     kind : HITBOX_HURT,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 0,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 255,
+     remaining : 0,
+     range : {-PIXEL(46), -PIXEL(13), PIXEL(10), PIXEL(17)},
+     },
     {
-      kind : DDP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 4,
-      atkType : ATK_SABER,
-      element : 0x00,
-      nature : 0x10,
-      comboLv : 1,
-      hitzone : 0,
-      remaining : 3,
-      layer : 0x00000020,
-      range : {-PIXEL(46), -PIXEL(13), PIXEL(10), PIXEL(17)},
-    },
+     kind : HITBOX_ATTACK,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 4,
+     attr : {atk : {type : ATK_SABER, flags : ATKFLAG_SLASH, comboLv : 1}},
+     hitzone : 0,
+     remaining : 3,
+     layer : {atk : ATK_LAYER(ATK_SABER, ELEMENT_NONE)},
+     range : {-PIXEL(46), -PIXEL(13), PIXEL(10), PIXEL(17)},
+     },
     {
-      kind : DRP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 0,
-      LAYER(0xFFFFFFFF),
-      hitzone : 255,
-      remaining : 2,
-      range : {-PIXEL(46), -PIXEL(13), PIXEL(10), PIXEL(17)},
-    },
+     kind : HITBOX_HURT,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 0,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 255,
+     remaining : 2,
+     range : {-PIXEL(46), -PIXEL(13), PIXEL(10), PIXEL(17)},
+     },
     {
-      kind : DDP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 4,
-      atkType : ATK_SABER,
-      element : 0x00,
-      nature : 0x10,
-      comboLv : 1,
-      hitzone : 0,
-      remaining : 1,
-      layer : 0x00000020,
-      range : {-PIXEL(28), -PIXEL(5), PIXEL(30), PIXEL(9)},
-    },
+     kind : HITBOX_ATTACK,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 4,
+     attr : {atk : {type : ATK_SABER, flags : ATKFLAG_SLASH, comboLv : 1}},
+     hitzone : 0,
+     remaining : 1,
+     layer : {atk : ATK_LAYER(ATK_SABER, ELEMENT_NONE)},
+     range : {-PIXEL(28), -PIXEL(5), PIXEL(30), PIXEL(9)},
+     },
     {
-      kind : DRP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 0,
-      LAYER(0xFFFFFFFF),
-      hitzone : 255,
-      remaining : 0,
-      range : {-PIXEL(28), -PIXEL(5), PIXEL(30), PIXEL(9)},
-    },
+     kind : HITBOX_HURT,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 0,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 255,
+     remaining : 0,
+     range : {-PIXEL(28), -PIXEL(5), PIXEL(30), PIXEL(9)},
+     },
 };
 
-static const struct Collision sChargeGroundCollisions[8] = {
+static const HitboxDef sChargeGroundHitboxDefs[8] = {
     {
-      kind : DDP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 10,
-      atkType : ATK_SABER,
-      element : 0x00,
-      nature : ELEMENT_ENCHANTABLE,
-      comboLv : 1,
-      remaining : 1,
-      layer : 0x00000040,
-      range : {PIXEL(18), -PIXEL(24), PIXEL(8), PIXEL(8)},
-    },
+     kind : HITBOX_ATTACK,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 10,
+     attr : {atk : {type : ATK_SABER, flags : ATKFLAG_ENCHANTABLE, comboLv : 1}},
+     remaining : 1,
+     layer : {atk : ATK_LAYER_ENCHANTABLE(ATK_SABER, ELEMENT_NONE)},
+     range : {PIXEL(18), -PIXEL(24), PIXEL(8), PIXEL(8)},
+     },
     {
-      kind : DRP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 0,
-      LAYER(0xFFFFFFFF),
-      hitzone : 255,
-      remaining : 0,
-      range : {PIXEL(18), -PIXEL(24), PIXEL(8), PIXEL(8)},
-    },
+     kind : HITBOX_HURT,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 0,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 255,
+     remaining : 0,
+     range : {PIXEL(18), -PIXEL(24), PIXEL(8), PIXEL(8)},
+     },
     {
-      kind : DDP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 10,
-      atkType : ATK_SABER,
-      element : 0x00,
-      nature : ELEMENT_ENCHANTABLE,
-      comboLv : 1,
-      remaining : 5,
-      layer : 0x00000040,
-      range : {-PIXEL(9), -PIXEL(25), PIXEL(50), PIXEL(24)},
-    },
+     kind : HITBOX_ATTACK,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 10,
+     attr : {atk : {type : ATK_SABER, flags : ATKFLAG_ENCHANTABLE, comboLv : 1}},
+     remaining : 5,
+     layer : {atk : ATK_LAYER_ENCHANTABLE(ATK_SABER, ELEMENT_NONE)},
+     range : {-PIXEL(9), -PIXEL(25), PIXEL(50), PIXEL(24)},
+     },
     {
-      kind : DRP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 0,
-      LAYER(0xFFFFFFFF),
-      hitzone : 255,
-      remaining : 4,
-      range : {-PIXEL(9), -PIXEL(25), PIXEL(50), PIXEL(24)},
-    },
+     kind : HITBOX_HURT,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 0,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 255,
+     remaining : 4,
+     range : {-PIXEL(9), -PIXEL(25), PIXEL(50), PIXEL(24)},
+     },
     {
-      kind : DDP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 10,
-      atkType : ATK_SABER,
-      element : 0x00,
-      nature : ELEMENT_ENCHANTABLE,
-      comboLv : 1,
-      remaining : 3,
-      layer : 0x00000040,
-      range : {-PIXEL(30), -PIXEL(14), PIXEL(22), PIXEL(36)},
-    },
+     kind : HITBOX_ATTACK,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 10,
+     attr : {atk : {type : ATK_SABER, flags : ATKFLAG_ENCHANTABLE, comboLv : 1}},
+     remaining : 3,
+     layer : {atk : ATK_LAYER_ENCHANTABLE(ATK_SABER, ELEMENT_NONE)},
+     range : {-PIXEL(30), -PIXEL(14), PIXEL(22), PIXEL(36)},
+     },
     {
-      kind : DRP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 0,
-      LAYER(0xFFFFFFFF),
-      hitzone : 255,
-      remaining : 2,
-      range : {-PIXEL(30), -PIXEL(14), PIXEL(22), PIXEL(36)},
-    },
+     kind : HITBOX_HURT,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 0,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 255,
+     remaining : 2,
+     range : {-PIXEL(30), -PIXEL(14), PIXEL(22), PIXEL(36)},
+     },
     {
-      kind : DDP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 10,
-      atkType : ATK_SABER,
-      element : 0x00,
-      nature : ELEMENT_ENCHANTABLE,
-      comboLv : 1,
-      remaining : 1,
-      layer : 0x00000040,
-      range : {-PIXEL(55), -PIXEL(30), PIXEL(30), PIXEL(60)},
-    },
+     kind : HITBOX_ATTACK,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 10,
+     attr : {atk : {type : ATK_SABER, flags : ATKFLAG_ENCHANTABLE, comboLv : 1}},
+     remaining : 1,
+     layer : {atk : ATK_LAYER_ENCHANTABLE(ATK_SABER, ELEMENT_NONE)},
+     range : {-PIXEL(55), -PIXEL(30), PIXEL(30), PIXEL(60)},
+     },
     {
-      kind : DRP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 0,
-      LAYER(0xFFFFFFFF),
-      hitzone : 255,
-      remaining : 0,
-      range : {-PIXEL(55), -PIXEL(30), PIXEL(30), PIXEL(60)},
-    },
+     kind : HITBOX_HURT,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 0,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 255,
+     remaining : 0,
+     range : {-PIXEL(55), -PIXEL(30), PIXEL(30), PIXEL(60)},
+     },
 };
 
-static const struct Collision sChargeAirCollisions[8] = {
+static const HitboxDef sChargeAirHitboxDefs[8] = {
     {
-      kind : DDP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 10,
-      atkType : ATK_SABER,
-      element : 0x00,
-      nature : ELEMENT_ENCHANTABLE,
-      comboLv : 1,
-      hitzone : 0,
-      remaining : 1,
-      layer : 0x00000040,
-      range : {PIXEL(5), -PIXEL(15), PIXEL(8), PIXEL(8)},
-    },
+     kind : HITBOX_ATTACK,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 10,
+     attr : {atk : {type : ATK_SABER, flags : ATKFLAG_ENCHANTABLE, comboLv : 1}},
+     hitzone : 0,
+     remaining : 1,
+     layer : {atk : ATK_LAYER_ENCHANTABLE(ATK_SABER, ELEMENT_NONE)},
+     range : {PIXEL(5), -PIXEL(15), PIXEL(8), PIXEL(8)},
+     },
     {
-      kind : DRP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 0,
-      LAYER(0xFFFFFFFF),
-      hitzone : 255,
-      remaining : 0,
-      range : {PIXEL(5), -PIXEL(15), PIXEL(8), PIXEL(8)},
-    },
-
-    // --------------------------------------------
+     kind : HITBOX_HURT,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 0,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 255,
+     remaining : 0,
+     range : {PIXEL(5), -PIXEL(15), PIXEL(8), PIXEL(8)},
+     },
 
     {
-      kind : DDP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 10,
-      atkType : ATK_SABER,
-      element : 0x00,
-      nature : ELEMENT_ENCHANTABLE,
-      comboLv : 1,
-      hitzone : 0,
-      remaining : 5,
-      layer : 0x00000040,
-      range : {-PIXEL(5), -PIXEL(38), PIXEL(30), PIXEL(14)},
-    },
+     kind : HITBOX_ATTACK,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 10,
+     attr : {atk : {type : ATK_SABER, flags : ATKFLAG_ENCHANTABLE, comboLv : 1}},
+     hitzone : 0,
+     remaining : 5,
+     layer : {atk : ATK_LAYER_ENCHANTABLE(ATK_SABER, ELEMENT_NONE)},
+     range : {-PIXEL(5), -PIXEL(38), PIXEL(30), PIXEL(14)},
+     },
     {
-      kind : DRP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 0,
-      LAYER(0xFFFFFFFF),
-      hitzone : 255,
-      remaining : 4,
-      range : {-PIXEL(5), -PIXEL(38), PIXEL(30), PIXEL(14)},
-    },
+     kind : HITBOX_HURT,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 0,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 255,
+     remaining : 4,
+     range : {-PIXEL(5), -PIXEL(38), PIXEL(30), PIXEL(14)},
+     },
     {
-      kind : DDP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 10,
-      atkType : ATK_SABER,
-      element : 0x00,
-      nature : ELEMENT_ENCHANTABLE,
-      comboLv : 1,
-      hitzone : 0,
-      remaining : 3,
-      layer : 0x00000040,
-      range : {-PIXEL(30), -PIXEL(30), PIXEL(22), PIXEL(70)},
-    },
+     kind : HITBOX_ATTACK,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 10,
+     attr : {atk : {type : ATK_SABER, flags : ATKFLAG_ENCHANTABLE, comboLv : 1}},
+     hitzone : 0,
+     remaining : 3,
+     layer : {atk : ATK_LAYER_ENCHANTABLE(ATK_SABER, ELEMENT_NONE)},
+     range : {-PIXEL(30), -PIXEL(30), PIXEL(22), PIXEL(70)},
+     },
     {
-      kind : DRP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 0,
-      LAYER(0xFFFFFFFF),
-      hitzone : 255,
-      remaining : 2,
-      range : {-PIXEL(30), -PIXEL(30), PIXEL(22), PIXEL(70)},
-    },
+     kind : HITBOX_HURT,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 0,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 255,
+     remaining : 2,
+     range : {-PIXEL(30), -PIXEL(30), PIXEL(22), PIXEL(70)},
+     },
     {
-      kind : DDP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 10,
-      atkType : ATK_SABER,
-      element : 0x00,
-      nature : ELEMENT_ENCHANTABLE,
-      comboLv : 1,
-      hitzone : 0,
-      remaining : 1,
-      layer : 0x00000040,
-      range : {-PIXEL(49), -PIXEL(27), PIXEL(20), PIXEL(42)},
-    },
+     kind : HITBOX_ATTACK,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 10,
+     attr : {atk : {type : ATK_SABER, flags : ATKFLAG_ENCHANTABLE, comboLv : 1}},
+     hitzone : 0,
+     remaining : 1,
+     layer : {atk : ATK_LAYER_ENCHANTABLE(ATK_SABER, ELEMENT_NONE)},
+     range : {-PIXEL(49), -PIXEL(27), PIXEL(20), PIXEL(42)},
+     },
     {
-      kind : DRP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 0,
-      LAYER(0xFFFFFFFF),
-      hitzone : 255,
-      remaining : 0,
-      range : {-PIXEL(49), -PIXEL(27), PIXEL(20), PIXEL(42)},
-    },
+     kind : HITBOX_HURT,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 0,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 255,
+     remaining : 0,
+     range : {-PIXEL(49), -PIXEL(27), PIXEL(20), PIXEL(42)},
+     },
 };
 
-static const struct Collision sChargeWallCollisions[4] = {
+static const HitboxDef sChargeWallHitboxDefs[4] = {
     {
-      kind : DDP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 10,
-      atkType : ATK_SABER,
-      element : 0x00,
-      nature : ELEMENT_ENCHANTABLE,
-      comboLv : 1,
-      hitzone : 0,
-      remaining : 3,
-      layer : 0x00000040,
-      range : {PIXEL(22), -PIXEL(32), PIXEL(34), PIXEL(74)},
-    },
+     kind : HITBOX_ATTACK,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 10,
+     attr : {atk : {type : ATK_SABER, flags : ATKFLAG_ENCHANTABLE, comboLv : 1}},
+     hitzone : 0,
+     remaining : 3,
+     layer : {atk : ATK_LAYER_ENCHANTABLE(ATK_SABER, ELEMENT_NONE)},
+     range : {PIXEL(22), -PIXEL(32), PIXEL(34), PIXEL(74)},
+     },
     {
-      kind : DRP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 0,
-      LAYER(0xFFFFFFFF),
-      hitzone : 255,
-      remaining : 2,
-      range : {PIXEL(22), -PIXEL(32), PIXEL(34), PIXEL(74)},
-    },
+     kind : HITBOX_HURT,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 0,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 255,
+     remaining : 2,
+     range : {PIXEL(22), -PIXEL(32), PIXEL(34), PIXEL(74)},
+     },
     {
-      kind : DDP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 10,
-      atkType : ATK_SABER,
-      element : 0x00,
-      nature : ELEMENT_ENCHANTABLE,
-      comboLv : 1,
-      hitzone : 0,
-      remaining : 1,
-      layer : 0x00000040,
-      range : {PIXEL(49), -PIXEL(31), PIXEL(20), PIXEL(44)},
-    },
+     kind : HITBOX_ATTACK,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 10,
+     attr : {atk : {type : ATK_SABER, flags : ATKFLAG_ENCHANTABLE, comboLv : 1}},
+     hitzone : 0,
+     remaining : 1,
+     layer : {atk : ATK_LAYER_ENCHANTABLE(ATK_SABER, ELEMENT_NONE)},
+     range : {PIXEL(49), -PIXEL(31), PIXEL(20), PIXEL(44)},
+     },
     {
-      kind : DRP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 0,
-      LAYER(0xFFFFFFFF),
-      hitzone : 255,
-      remaining : 0,
-      range : {PIXEL(49), -PIXEL(31), PIXEL(20), PIXEL(44)},
-    },
+     kind : HITBOX_HURT,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 0,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 255,
+     remaining : 0,
+     range : {PIXEL(49), -PIXEL(31), PIXEL(20), PIXEL(44)},
+     },
 };
 
-static const struct Collision sChargeLadderCollisions[4] = {
+static const HitboxDef sChargeLadderHitboxDefs[4] = {
     {
-      kind : DDP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 10,
-      atkType : ATK_SABER,
-      element : 0x00,
-      nature : ELEMENT_ENCHANTABLE,
-      comboLv : 1,
-      hitzone : 0,
-      remaining : 3,
-      layer : 0x00000040,
-      range : {-PIXEL(30), -PIXEL(32), PIXEL(30), PIXEL(74)},
-    },
+     kind : HITBOX_ATTACK,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 10,
+     attr : {atk : {type : ATK_SABER, flags : ATKFLAG_ENCHANTABLE, comboLv : 1}},
+     hitzone : 0,
+     remaining : 3,
+     layer : {atk : ATK_LAYER_ENCHANTABLE(ATK_SABER, ELEMENT_NONE)},
+     range : {-PIXEL(30), -PIXEL(32), PIXEL(30), PIXEL(74)},
+     },
     {
-      kind : DRP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 0,
-      LAYER(0xFFFFFFFF),
-      hitzone : 255,
-      remaining : 2,
-      range : {-PIXEL(30), -PIXEL(32), PIXEL(30), PIXEL(74)},
-    },
+     kind : HITBOX_HURT,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 0,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 255,
+     remaining : 2,
+     range : {-PIXEL(30), -PIXEL(32), PIXEL(30), PIXEL(74)},
+     },
     {
-      kind : DDP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 10,
-      atkType : ATK_SABER,
-      element : 0x00,
-      nature : ELEMENT_ENCHANTABLE,
-      comboLv : 1,
-      hitzone : 0,
-      remaining : 1,
-      layer : 0x00000040,
-      range : {-PIXEL(54), -PIXEL(29), PIXEL(20), PIXEL(44)},
-    },
+     kind : HITBOX_ATTACK,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 10,
+     attr : {atk : {type : ATK_SABER, flags : ATKFLAG_ENCHANTABLE, comboLv : 1}},
+     hitzone : 0,
+     remaining : 1,
+     layer : {atk : ATK_LAYER_ENCHANTABLE(ATK_SABER, ELEMENT_NONE)},
+     range : {-PIXEL(54), -PIXEL(29), PIXEL(20), PIXEL(44)},
+     },
     {
-      kind : DRP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 0,
-      LAYER(0xFFFFFFFF),
-      hitzone : 255,
-      remaining : 0,
-      range : {-PIXEL(54), -PIXEL(29), PIXEL(20), PIXEL(44)},
-    },
+     kind : HITBOX_HURT,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 0,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 255,
+     remaining : 0,
+     range : {-PIXEL(54), -PIXEL(29), PIXEL(20), PIXEL(44)},
+     },
 };
 
-static const struct Collision sSlashUpCollisions[8] = {
+static const HitboxDef sSlashUpHitboxDefs[8] = {
     {
-      kind : DDP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 8,
-      atkType : ATK_SABER,
-      element : 0x00,
-      nature : 0x10,
-      comboLv : 3,
-      remaining : 1,
-      layer : 0x00000020,
-      range : {PIXEL(15), -PIXEL(12), PIXEL(14), PIXEL(8)},
-    },
+     kind : HITBOX_ATTACK,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 8,
+     attr : {atk : {type : ATK_SABER, flags : ATKFLAG_SLASH, comboLv : 3}},
+     remaining : 1,
+     layer : {atk : ATK_LAYER(ATK_SABER, ELEMENT_NONE)},
+     range : {PIXEL(15), -PIXEL(12), PIXEL(14), PIXEL(8)},
+     },
     {
-      kind : DRP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 0,
-      LAYER(0xFFFFFFFF),
-      hitzone : 255,
-      remaining : 0,
-      range : {PIXEL(15), -PIXEL(12), PIXEL(14), PIXEL(8)},
-    },
+     kind : HITBOX_HURT,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 0,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 255,
+     remaining : 0,
+     range : {PIXEL(15), -PIXEL(12), PIXEL(14), PIXEL(8)},
+     },
     {
-      kind : DDP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 8,
-      atkType : ATK_SABER,
-      element : 0x00,
-      nature : 0x10,
-      comboLv : 3,
-      remaining : 3,
-      layer : 0x00000020,
-      range : {-PIXEL(15), -PIXEL(13), PIXEL(58), PIXEL(36)},
-    },
+     kind : HITBOX_ATTACK,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 8,
+     attr : {atk : {type : ATK_SABER, flags : ATKFLAG_SLASH, comboLv : 3}},
+     remaining : 3,
+     layer : {atk : ATK_LAYER(ATK_SABER, ELEMENT_NONE)},
+     range : {-PIXEL(15), -PIXEL(13), PIXEL(58), PIXEL(36)},
+     },
     {
-      kind : DRP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 0,
-      LAYER(0xFFFFFFFF),
-      hitzone : 255,
-      remaining : 2,
-      range : {-PIXEL(15), -PIXEL(13), PIXEL(58), PIXEL(36)},
-    },
+     kind : HITBOX_HURT,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 0,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 255,
+     remaining : 2,
+     range : {-PIXEL(15), -PIXEL(13), PIXEL(58), PIXEL(36)},
+     },
     {
-      kind : DDP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 8,
-      atkType : ATK_SABER,
-      element : 0x00,
-      nature : 0x10,
-      comboLv : 3,
-      remaining : 1,
-      layer : 0x00000020,
-      range : {-PIXEL(26), -PIXEL(48), PIXEL(33), PIXEL(34)},
-    },
+     kind : HITBOX_ATTACK,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 8,
+     attr : {atk : {type : ATK_SABER, flags : ATKFLAG_SLASH, comboLv : 3}},
+     remaining : 1,
+     layer : {atk : ATK_LAYER(ATK_SABER, ELEMENT_NONE)},
+     range : {-PIXEL(26), -PIXEL(48), PIXEL(33), PIXEL(34)},
+     },
     {
-      kind : DRP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 0,
-      LAYER(0xFFFFFFFF),
-      hitzone : 255,
-      remaining : 0,
-      range : {-PIXEL(26), -PIXEL(48), PIXEL(33), PIXEL(34)},
-    },
+     kind : HITBOX_HURT,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 0,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 255,
+     remaining : 0,
+     range : {-PIXEL(26), -PIXEL(48), PIXEL(33), PIXEL(34)},
+     },
     {
-      kind : DDP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 8,
-      atkType : ATK_SABER,
-      element : 0x00,
-      nature : 0x10,
-      comboLv : 3,
-      remaining : 1,
-      layer : 0x00000020,
-      range : {-PIXEL(16), -PIXEL(50), PIXEL(13), PIXEL(28)},
-    },
+     kind : HITBOX_ATTACK,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 8,
+     attr : {atk : {type : ATK_SABER, flags : ATKFLAG_SLASH, comboLv : 3}},
+     remaining : 1,
+     layer : {atk : ATK_LAYER(ATK_SABER, ELEMENT_NONE)},
+     range : {-PIXEL(16), -PIXEL(50), PIXEL(13), PIXEL(28)},
+     },
     {
-      kind : DRP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 0,
-      LAYER(0xFFFFFFFF),
-      hitzone : 255,
-      remaining : 0,
-      range : {-PIXEL(16), -PIXEL(50), PIXEL(13), PIXEL(28)},
-    },
+     kind : HITBOX_HURT,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 0,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 255,
+     remaining : 0,
+     range : {-PIXEL(16), -PIXEL(50), PIXEL(13), PIXEL(28)},
+     },
 };
 
-static const struct Collision sThrowBladeCollisions[4] = {
+static const HitboxDef sThrowBladeHitboxDefs[4] = {
     {
-      kind : DDP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 8,
-      atkType : ATK_SABER,
-      element : 0x00,
-      nature : 0x10,
-      comboLv : 3,
-      remaining : 3,
-      layer : 0x00000020,
-      range : {-PIXEL(19), -PIXEL(18), PIXEL(44), PIXEL(31)},
-    },
+     kind : HITBOX_ATTACK,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 8,
+     attr : {atk : {type : ATK_SABER, flags : ATKFLAG_SLASH, comboLv : 3}},
+     remaining : 3,
+     layer : {atk : ATK_LAYER(ATK_SABER, ELEMENT_NONE)},
+     range : {-PIXEL(19), -PIXEL(18), PIXEL(44), PIXEL(31)},
+     },
     {
-      kind : DRP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 0,
-      LAYER(0xFFFFFFFF),
-      hitzone : 255,
-      remaining : 2,
-      range : {-PIXEL(19), -PIXEL(18), PIXEL(44), PIXEL(31)},
-    },
+     kind : HITBOX_HURT,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 0,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 255,
+     remaining : 2,
+     range : {-PIXEL(19), -PIXEL(18), PIXEL(44), PIXEL(31)},
+     },
     {
-      kind : DDP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 8,
-      atkType : ATK_SABER,
-      element : 0x00,
-      nature : 0x10,
-      comboLv : 3,
-      remaining : 1,
-      layer : 0x00000020,
-      range : {PIXEL(15), -PIXEL(12), PIXEL(26), PIXEL(15)},
-    },
+     kind : HITBOX_ATTACK,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 8,
+     attr : {atk : {type : ATK_SABER, flags : ATKFLAG_SLASH, comboLv : 3}},
+     remaining : 1,
+     layer : {atk : ATK_LAYER(ATK_SABER, ELEMENT_NONE)},
+     range : {PIXEL(15), -PIXEL(12), PIXEL(26), PIXEL(15)},
+     },
     {
-      kind : DRP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 0,
-      LAYER(0xFFFFFFFF),
-      hitzone : 255,
-      remaining : 0,
-      range : {PIXEL(15), -PIXEL(12), PIXEL(26), PIXEL(15)},
-    },
+     kind : HITBOX_HURT,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 0,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 255,
+     remaining : 0,
+     range : {PIXEL(15), -PIXEL(12), PIXEL(26), PIXEL(15)},
+     },
 };
 
-static const struct Collision sSplitHeavensCollisions[10] = {
+static const HitboxDef sSplitHeavensHitboxDefs[10] = {
     {
-      kind : DDP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 8,
-      atkType : ATK_SABER,
-      element : 0x00,
-      nature : (BODY_NATURE_CUT | ELEMENT_ENCHANTABLE),
-      comboLv : 4,
-      hitzone : 0,
-      remaining : 3,
-      layer : 0x00000040,
-      range : {-PIXEL(27), -PIXEL(6), PIXEL(28), PIXEL(16)},
-    },
+     kind : HITBOX_ATTACK,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 8,
+     attr : {atk : {type : ATK_SABER, flags : (ATKFLAG_SLASH | ATKFLAG_ENCHANTABLE), comboLv : 4}},
+     hitzone : 0,
+     remaining : 3,
+     layer : {atk : ATK_LAYER_ENCHANTABLE(ATK_SABER, ELEMENT_NONE)},
+     range : {-PIXEL(27), -PIXEL(6), PIXEL(28), PIXEL(16)},
+     },
     {
-      kind : DRP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 0,
-      LAYER(0xFFFFFFFF),
-      hitzone : 255,
-      remaining : 2,
-      range : {-PIXEL(27), -PIXEL(6), PIXEL(28), PIXEL(16)},
-    },
+     kind : HITBOX_HURT,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 0,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 255,
+     remaining : 2,
+     range : {-PIXEL(27), -PIXEL(6), PIXEL(28), PIXEL(16)},
+     },
     {
-      kind : DDP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 8,
-      atkType : ATK_SABER,
-      element : 0x00,
-      nature : 0x12,
-      comboLv : 4,
-      hitzone : 0,
-      remaining : 1,
-      layer : 0x00000040,
-      range : {PIXEL(1), -PIXEL(14), PIXEL(28), PIXEL(13)},
-    },
+     kind : HITBOX_ATTACK,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 8,
+     attr : {atk : {type : ATK_SABER, flags : (ATKFLAG_ENCHANTABLE | ATKFLAG_SLASH), comboLv : 4}},
+     hitzone : 0,
+     remaining : 1,
+     layer : {atk : ATK_LAYER_ENCHANTABLE(ATK_SABER, ELEMENT_NONE)},
+     range : {PIXEL(1), -PIXEL(14), PIXEL(28), PIXEL(13)},
+     },
     {
-      kind : DRP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 0,
-      LAYER(0xFFFFFFFF),
-      hitzone : 255,
-      remaining : 0,
-      range : {PIXEL(1), -PIXEL(14), PIXEL(28), PIXEL(13)},
-    },
+     kind : HITBOX_HURT,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 0,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 255,
+     remaining : 0,
+     range : {PIXEL(1), -PIXEL(14), PIXEL(28), PIXEL(13)},
+     },
     {
-      kind : DDP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 8,
-      atkType : ATK_SABER,
-      element : 0x00,
-      nature : 0x12,
-      comboLv : 4,
-      hitzone : 0,
-      remaining : 3,
-      layer : 0x00000040,
-      range : {-PIXEL(24), -PIXEL(16), PIXEL(29), PIXEL(57)},
-    },
+     kind : HITBOX_ATTACK,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 8,
+     attr : {atk : {type : ATK_SABER, flags : (ATKFLAG_ENCHANTABLE | ATKFLAG_SLASH), comboLv : 4}},
+     hitzone : 0,
+     remaining : 3,
+     layer : {atk : ATK_LAYER_ENCHANTABLE(ATK_SABER, ELEMENT_NONE)},
+     range : {-PIXEL(24), -PIXEL(16), PIXEL(29), PIXEL(57)},
+     },
     {
-      kind : DRP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 0,
-      LAYER(0xFFFFFFFF),
-      hitzone : 255,
-      remaining : 2,
-      range : {-PIXEL(24), -PIXEL(16), PIXEL(29), PIXEL(57)},
-    },
+     kind : HITBOX_HURT,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 0,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 255,
+     remaining : 2,
+     range : {-PIXEL(24), -PIXEL(16), PIXEL(29), PIXEL(57)},
+     },
     {
-      kind : DDP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 8,
-      atkType : ATK_SABER,
-      element : 0x00,
-      nature : 0x12,
-      comboLv : 4,
-      hitzone : 0,
-      remaining : 1,
-      layer : 0x00000040,
-      range : {-PIXEL(17), -PIXEL(41), PIXEL(32), PIXEL(21)},
-    },
+     kind : HITBOX_ATTACK,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 8,
+     attr : {atk : {type : ATK_SABER, flags : (ATKFLAG_ENCHANTABLE | ATKFLAG_SLASH), comboLv : 4}},
+     hitzone : 0,
+     remaining : 1,
+     layer : {atk : ATK_LAYER_ENCHANTABLE(ATK_SABER, ELEMENT_NONE)},
+     range : {-PIXEL(17), -PIXEL(41), PIXEL(32), PIXEL(21)},
+     },
     {
-      kind : DRP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 0,
-      LAYER(0xFFFFFFFF),
-      hitzone : 255,
-      remaining : 0,
-      range : {-PIXEL(17), -PIXEL(41), PIXEL(32), PIXEL(21)},
-    },
+     kind : HITBOX_HURT,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 0,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 255,
+     remaining : 0,
+     range : {-PIXEL(17), -PIXEL(41), PIXEL(32), PIXEL(21)},
+     },
     {
-      kind : DDP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 8,
-      atkType : ATK_SABER,
-      element : 0x00,
-      nature : 0x12,
-      comboLv : 4,
-      hitzone : 0,
-      remaining : 1,
-      layer : 0x00000040,
-      range : {-PIXEL(13), -PIXEL(43), PIXEL(26), PIXEL(17)},
-    },
+     kind : HITBOX_ATTACK,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 8,
+     attr : {atk : {type : ATK_SABER, flags : (ATKFLAG_ENCHANTABLE | ATKFLAG_SLASH), comboLv : 4}},
+     hitzone : 0,
+     remaining : 1,
+     layer : {atk : ATK_LAYER_ENCHANTABLE(ATK_SABER, ELEMENT_NONE)},
+     range : {-PIXEL(13), -PIXEL(43), PIXEL(26), PIXEL(17)},
+     },
     {
-      kind : DRP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 0,
-      LAYER(0xFFFFFFFF),
-      hitzone : 255,
-      remaining : 0,
-      range : {-PIXEL(13), -PIXEL(43), PIXEL(26), PIXEL(17)},
-    },
+     kind : HITBOX_HURT,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 0,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 255,
+     remaining : 0,
+     range : {-PIXEL(13), -PIXEL(43), PIXEL(26), PIXEL(17)},
+     },
 };
 
-static const struct Collision sGaleAttackCollisions[2] = {
+static const HitboxDef sGaleAttackHitboxDefs[2] = {
     {
-      kind : DDP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 8,
-      atkType : ATK_SABER,
-      element : 0x00,
-      nature : 0x10,
-      comboLv : 4,
-      remaining : 1,
-      layer : 0x00000020,
-      range : {-PIXEL(37), -PIXEL(10), PIXEL(29), PIXEL(13)},
-    },
+     kind : HITBOX_ATTACK,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 8,
+     attr : {atk : {type : ATK_SABER, flags : ATKFLAG_SLASH, comboLv : 4}},
+     remaining : 1,
+     layer : {atk : ATK_LAYER(ATK_SABER, ELEMENT_NONE)},
+     range : {-PIXEL(37), -PIXEL(10), PIXEL(29), PIXEL(13)},
+     },
     {
-      kind : DRP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 0,
-      LAYER(0xFFFFFFFF),
-      hitzone : 255,
-      remaining : 0,
-      range : {-PIXEL(37), -PIXEL(10), PIXEL(29), PIXEL(13)},
-    },
+     kind : HITBOX_HURT,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 0,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 255,
+     remaining : 0,
+     range : {-PIXEL(37), -PIXEL(10), PIXEL(29), PIXEL(13)},
+     },
 };
 
-static const struct Collision sAction19Collisions[2] = {
+static const HitboxDef sAction19HitboxDefs[2] = {
     {
-      kind : DDP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 8,
-      atkType : ATK_SABER,
-      element : 0x00,
-      nature : 0x10,
-      comboLv : 1,
-      remaining : 1,
-      layer : 0x00000020,
-      range : {-PIXEL(46), -PIXEL(10), PIXEL(35), PIXEL(8)},
-    },
+     kind : HITBOX_ATTACK,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 8,
+     attr : {atk : {type : ATK_SABER, flags : ATKFLAG_SLASH, comboLv : 1}},
+     remaining : 1,
+     layer : {atk : ATK_LAYER(ATK_SABER, ELEMENT_NONE)},
+     range : {-PIXEL(46), -PIXEL(10), PIXEL(35), PIXEL(8)},
+     },
     {
-      kind : DRP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 0,
-      LAYER(0xFFFFFFFF),
-      hitzone : 255,
-      remaining : 0,
-      range : {-PIXEL(46), -PIXEL(10), PIXEL(35), PIXEL(8)},
-    },
+     kind : HITBOX_HURT,
+     faction : FACTION_ALLY,
+     role : ROLE_PLAYER,
+     damage : 0,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 255,
+     remaining : 0,
+     range : {-PIXEL(46), -PIXEL(10), PIXEL(35), PIXEL(8)},
+     },
 };
 
-static const struct Collision sRollingCollisions[22] = {
+static const HitboxDef sRollingHitboxDefs[22] = {
     [0] = {
-      kind : DDP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 8,
-      atkType : ATK_SABER,
-      nature : BODY_NATURE_CUT,
-      comboLv : 0,
-      remaining : 1,
-      layer : 0x00000020,
-      range : {PIXEL(3), -PIXEL(26), PIXEL(36), PIXEL(44)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ALLY,
+           role : ROLE_PLAYER,
+           damage : 8,
+           attr : {atk : {type : ATK_SABER, flags : ATKFLAG_SLASH}},
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_SABER, ELEMENT_NONE)},
+           range : {PIXEL(3), -PIXEL(26), PIXEL(36), PIXEL(44)},
+           },
     [1] = {
-      kind : DRP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 0,
-      LAYER(0xFFFFFFFF),
-      hitzone : 255,
-      remaining : 0,
-      range : {PIXEL(3), -PIXEL(26), PIXEL(36), PIXEL(44)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ALLY,
+           role : ROLE_PLAYER,
+           damage : 0,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 255,
+           remaining : 0,
+           range : {PIXEL(3), -PIXEL(26), PIXEL(36), PIXEL(44)},
+           },
     [2] = {
-      kind : DDP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 8,
-      atkType : ATK_SABER,
-      nature : BODY_NATURE_CUT,
-      comboLv : 0,
-      remaining : 1,
-      layer : 0x00000020,
-      range : {-PIXEL(5), -PIXEL(38), PIXEL(42), PIXEL(29)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ALLY,
+           role : ROLE_PLAYER,
+           damage : 8,
+           attr : {atk : {type : ATK_SABER, flags : ATKFLAG_SLASH}},
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_SABER, ELEMENT_NONE)},
+           range : {-PIXEL(5), -PIXEL(38), PIXEL(42), PIXEL(29)},
+           },
     [3] = {
-      kind : DRP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 0,
-      LAYER(0xFFFFFFFF),
-      hitzone : 255,
-      remaining : 0,
-      range : {-PIXEL(5), -PIXEL(38), PIXEL(42), PIXEL(29)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ALLY,
+           role : ROLE_PLAYER,
+           damage : 0,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 255,
+           remaining : 0,
+           range : {-PIXEL(5), -PIXEL(38), PIXEL(42), PIXEL(29)},
+           },
     [4] = {
-      kind : DDP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 8,
-      atkType : ATK_SABER,
-      nature : BODY_NATURE_CUT,
-      comboLv : 0,
-      remaining : 1,
-      layer : 0x00000020,
-      range : {-PIXEL(26), -PIXEL(31), PIXEL(31), PIXEL(40)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ALLY,
+           role : ROLE_PLAYER,
+           damage : 8,
+           attr : {atk : {type : ATK_SABER, flags : ATKFLAG_SLASH}},
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_SABER, ELEMENT_NONE)},
+           range : {-PIXEL(26), -PIXEL(31), PIXEL(31), PIXEL(40)},
+           },
     [5] = {
-      kind : DRP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 0,
-      LAYER(0xFFFFFFFF),
-      hitzone : 255,
-      remaining : 0,
-      range : {-PIXEL(26), -PIXEL(31), PIXEL(31), PIXEL(40)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ALLY,
+           role : ROLE_PLAYER,
+           damage : 0,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 255,
+           remaining : 0,
+           range : {-PIXEL(26), -PIXEL(31), PIXEL(31), PIXEL(40)},
+           },
     [6] = {
-      kind : DDP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 8,
-      atkType : ATK_SABER,
-      nature : BODY_NATURE_CUT,
-      comboLv : 0,
-      remaining : 1,
-      layer : 0x00000020,
-      range : {-PIXEL(28), -PIXEL(13), PIXEL(30), PIXEL(44)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ALLY,
+           role : ROLE_PLAYER,
+           damage : 8,
+           attr : {atk : {type : ATK_SABER, flags : ATKFLAG_SLASH}},
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_SABER, ELEMENT_NONE)},
+           range : {-PIXEL(28), -PIXEL(13), PIXEL(30), PIXEL(44)},
+           },
     [7] = {
-      kind : DRP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 0,
-      LAYER(0xFFFFFFFF),
-      hitzone : 255,
-      remaining : 0,
-      range : {-PIXEL(28), -PIXEL(13), PIXEL(30), PIXEL(44)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ALLY,
+           role : ROLE_PLAYER,
+           damage : 0,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 255,
+           remaining : 0,
+           range : {-PIXEL(28), -PIXEL(13), PIXEL(30), PIXEL(44)},
+           },
     [8] = {
-      kind : DDP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 8,
-      atkType : ATK_SABER,
-      nature : BODY_NATURE_CUT,
-      comboLv : 0,
-      remaining : 1,
-      layer : 0x00000020,
-      range : {-PIXEL(20), PIXEL(10), PIXEL(40), PIXEL(31)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ALLY,
+           role : ROLE_PLAYER,
+           damage : 8,
+           attr : {atk : {type : ATK_SABER, flags : ATKFLAG_SLASH}},
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_SABER, ELEMENT_NONE)},
+           range : {-PIXEL(20), PIXEL(10), PIXEL(40), PIXEL(31)},
+           },
     [9] = {
-      kind : DRP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 0,
-      LAYER(0xFFFFFFFF),
-      hitzone : 255,
-      remaining : 0,
-      range : {-PIXEL(20), PIXEL(10), PIXEL(40), PIXEL(31)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ALLY,
+           role : ROLE_PLAYER,
+           damage : 0,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 255,
+           remaining : 0,
+           range : {-PIXEL(20), PIXEL(10), PIXEL(40), PIXEL(31)},
+           },
     [10] = {
-      kind : DDP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 8,
-      atkType : ATK_SABER,
-      nature : BODY_NATURE_CUT,
-      comboLv : 0,
-      remaining : 1,
-      layer : 0x00000020,
-      range : {PIXEL(0), PIXEL(12), PIXEL(42), PIXEL(29)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ALLY,
+           role : ROLE_PLAYER,
+           damage : 8,
+           attr : {atk : {type : ATK_SABER, flags : ATKFLAG_SLASH}},
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_SABER, ELEMENT_NONE)},
+           range : {PIXEL(0), PIXEL(12), PIXEL(42), PIXEL(29)},
+           },
     [11] = {
-      kind : DRP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 0,
-      LAYER(0xFFFFFFFF),
-      hitzone : 255,
-      remaining : 0,
-      range : {PIXEL(0), PIXEL(12), PIXEL(42), PIXEL(29)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ALLY,
+           role : ROLE_PLAYER,
+           damage : 0,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 255,
+           remaining : 0,
+           range : {PIXEL(0), PIXEL(12), PIXEL(42), PIXEL(29)},
+           },
     [12] = {
-      kind : DDP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 8,
-      atkType : ATK_SABER,
-      nature : BODY_NATURE_CUT,
-      comboLv : 0,
-      remaining : 1,
-      layer : 0x00000020,
-      range : {PIXEL(19), PIXEL(3), PIXEL(31), PIXEL(40)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ALLY,
+           role : ROLE_PLAYER,
+           damage : 8,
+           attr : {atk : {type : ATK_SABER, flags : ATKFLAG_SLASH}},
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_SABER, ELEMENT_NONE)},
+           range : {PIXEL(19), PIXEL(3), PIXEL(31), PIXEL(40)},
+           },
     [13] = {
-      kind : DRP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 0,
-      LAYER(0xFFFFFFFF),
-      hitzone : 255,
-      remaining : 0,
-      range : {PIXEL(19), PIXEL(3), PIXEL(31), PIXEL(40)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ALLY,
+           role : ROLE_PLAYER,
+           damage : 0,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 255,
+           remaining : 0,
+           range : {PIXEL(19), PIXEL(3), PIXEL(31), PIXEL(40)},
+           },
     [14] = {
-      kind : DDP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 8,
-      atkType : ATK_SABER,
-      nature : BODY_NATURE_CUT,
-      comboLv : 0,
-      remaining : 1,
-      layer : 0x00000020,
-      range : {PIXEL(22), -PIXEL(14), PIXEL(30), PIXEL(44)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ALLY,
+           role : ROLE_PLAYER,
+           damage : 8,
+           attr : {atk : {type : ATK_SABER, flags : ATKFLAG_SLASH}},
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_SABER, ELEMENT_NONE)},
+           range : {PIXEL(22), -PIXEL(14), PIXEL(30), PIXEL(44)},
+           },
     [15] = {
-      kind : DRP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 0,
-      LAYER(0xFFFFFFFF),
-      hitzone : 255,
-      remaining : 0,
-      range : {PIXEL(22), -PIXEL(14), PIXEL(30), PIXEL(44)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ALLY,
+           role : ROLE_PLAYER,
+           damage : 0,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 255,
+           remaining : 0,
+           range : {PIXEL(22), -PIXEL(14), PIXEL(30), PIXEL(44)},
+           },
     [16] = {
-      kind : DDP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 8,
-      atkType : ATK_SABER,
-      nature : BODY_NATURE_CUT,
-      comboLv : 0,
-      remaining : 1,
-      layer : 0x00000020,
-      range : {PIXEL(13), -PIXEL(35), PIXEL(40), PIXEL(31)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ALLY,
+           role : ROLE_PLAYER,
+           damage : 8,
+           attr : {atk : {type : ATK_SABER, flags : ATKFLAG_SLASH}},
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_SABER, ELEMENT_NONE)},
+           range : {PIXEL(13), -PIXEL(35), PIXEL(40), PIXEL(31)},
+           },
     [17] = {
-      kind : DRP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 0,
-      LAYER(0xFFFFFFFF),
-      hitzone : 255,
-      remaining : 0,
-      range : {PIXEL(13), -PIXEL(35), PIXEL(40), PIXEL(31)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ALLY,
+           role : ROLE_PLAYER,
+           damage : 0,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 255,
+           remaining : 0,
+           range : {PIXEL(13), -PIXEL(35), PIXEL(40), PIXEL(31)},
+           },
     [18] = {
-      kind : DDP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 8,
-      atkType : ATK_SABER,
-      nature : BODY_NATURE_CUT,
-      comboLv : 0,
-      remaining : 1,
-      layer : 0x00000020,
-      range : {-PIXEL(25), -PIXEL(19), PIXEL(32), PIXEL(50)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ALLY,
+           role : ROLE_PLAYER,
+           damage : 8,
+           attr : {atk : {type : ATK_SABER, flags : ATKFLAG_SLASH}},
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_SABER, ELEMENT_NONE)},
+           range : {-PIXEL(25), -PIXEL(19), PIXEL(32), PIXEL(50)},
+           },
     [19] = {
-      kind : DRP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 0,
-      LAYER(0xFFFFFFFF),
-      hitzone : 255,
-      remaining : 0,
-      range : {-PIXEL(25), -PIXEL(19), PIXEL(32), PIXEL(50)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ALLY,
+           role : ROLE_PLAYER,
+           damage : 0,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 255,
+           remaining : 0,
+           range : {-PIXEL(25), -PIXEL(19), PIXEL(32), PIXEL(50)},
+           },
     [20] = {
-      kind : DDP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 8,
-      atkType : ATK_SABER,
-      nature : BODY_NATURE_CUT,
-      comboLv : 0,
-      remaining : 1,
-      layer : 0x00000020,
-      range : {-PIXEL(23), -PIXEL(7), PIXEL(28), PIXEL(24)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ALLY,
+           role : ROLE_PLAYER,
+           damage : 8,
+           attr : {atk : {type : ATK_SABER, flags : ATKFLAG_SLASH}},
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_SABER, ELEMENT_NONE)},
+           range : {-PIXEL(23), -PIXEL(7), PIXEL(28), PIXEL(24)},
+           },
     [21] = {
-      kind : DRP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 0,
-      LAYER(0xFFFFFFFF),
-      hitzone : 255,
-      remaining : 0,
-      range : {-PIXEL(23), -PIXEL(7), PIXEL(28), PIXEL(24)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ALLY,
+           role : ROLE_PLAYER,
+           damage : 0,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 255,
+           remaining : 0,
+           range : {-PIXEL(23), -PIXEL(7), PIXEL(28), PIXEL(24)},
+           },
 };
 
-static const struct Collision sSmashCollisions[6] = {
+static const HitboxDef sSmashHitboxDefs[6] = {
     [0] = {
-      kind : DDP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 8,
-      atkType : ATK_SABER,
-      nature : BODY_NATURE_CUT,
-      comboLv : 5,
-      hitzone : 0,
-      remaining : 1,
-      layer : 0x00000020,
-      range : {PIXEL(4), -PIXEL(40), PIXEL(8), PIXEL(8)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ALLY,
+           role : ROLE_PLAYER,
+           damage : 8,
+           attr : {atk : {type : ATK_SABER, flags : ATKFLAG_SLASH, comboLv : 5}},
+           hitzone : 0,
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_SABER, ELEMENT_NONE)},
+           range : {PIXEL(4), -PIXEL(40), PIXEL(8), PIXEL(8)},
+           },
     [1] = {
-      kind : DRP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 0,
-      LAYER(0xFFFFFFFF),
-      hitzone : 255,
-      remaining : 0,
-      range : {PIXEL(4), -PIXEL(40), PIXEL(8), PIXEL(8)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ALLY,
+           role : ROLE_PLAYER,
+           damage : 0,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 255,
+           remaining : 0,
+           range : {PIXEL(4), -PIXEL(40), PIXEL(8), PIXEL(8)},
+           },
     [2] = {
-      kind : DDP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 8,
-      atkType : ATK_SABER,
-      nature : BODY_NATURE_CUT,
-      comboLv : 5,
-      remaining : 3,
-      layer : 0x00000020,
-      range : {-PIXEL(14), -PIXEL(30), PIXEL(20), PIXEL(22)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ALLY,
+           role : ROLE_PLAYER,
+           damage : 8,
+           attr : {atk : {type : ATK_SABER, flags : ATKFLAG_SLASH, comboLv : 5}},
+           remaining : 3,
+           layer : {atk : ATK_LAYER(ATK_SABER, ELEMENT_NONE)},
+           range : {-PIXEL(14), -PIXEL(30), PIXEL(20), PIXEL(22)},
+           },
     [3] = {
-      kind : DRP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 0,
-      LAYER(0xFFFFFFFF),
-      hitzone : 255,
-      remaining : 2,
-      range : {-PIXEL(14), -PIXEL(30), PIXEL(20), PIXEL(22)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ALLY,
+           role : ROLE_PLAYER,
+           damage : 0,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 255,
+           remaining : 2,
+           range : {-PIXEL(14), -PIXEL(30), PIXEL(20), PIXEL(22)},
+           },
     [4] = {
-      kind : DDP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 8,
-      atkType : ATK_SABER,
-      nature : BODY_NATURE_CUT,
-      comboLv : 5,
-      remaining : 1,
-      layer : 0x00000020,
-      range : {-PIXEL(16), -PIXEL(1), PIXEL(29), PIXEL(36)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ALLY,
+           role : ROLE_PLAYER,
+           damage : 8,
+           attr : {atk : {type : ATK_SABER, flags : ATKFLAG_SLASH, comboLv : 5}},
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_SABER, ELEMENT_NONE)},
+           range : {-PIXEL(16), -PIXEL(1), PIXEL(29), PIXEL(36)},
+           },
     [5] = {
-      kind : DRP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 0,
-      LAYER(0xFFFFFFFF),
-      hitzone : 255,
-      remaining : 0,
-      range : {-PIXEL(16), -PIXEL(1), PIXEL(29), PIXEL(36)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ALLY,
+           role : ROLE_PLAYER,
+           damage : 0,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 255,
+           remaining : 0,
+           range : {-PIXEL(16), -PIXEL(1), PIXEL(29), PIXEL(36)},
+           },
 };
 
-static const struct Collision sSmashElecCollisions[6] = {
+static const HitboxDef sSmashElecHitboxDefs[6] = {
     [0] = {
-      kind : DDP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 8,
-      atkType : ATK_SABER,
-      nature : (BODY_NATURE_CUT | ELEMENT_ENCHANTABLE),
-      comboLv : 5,
-      remaining : 1,
-      layer : 0x00000040,
-      range : {PIXEL(4), -PIXEL(40), PIXEL(8), PIXEL(8)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ALLY,
+           role : ROLE_PLAYER,
+           damage : 8,
+           attr : {atk : {type : ATK_SABER, flags : (ATKFLAG_SLASH | ATKFLAG_ENCHANTABLE), comboLv : 5}},
+           remaining : 1,
+           layer : {atk : ATK_LAYER_ENCHANTABLE(ATK_SABER, ELEMENT_NONE)},
+           range : {PIXEL(4), -PIXEL(40), PIXEL(8), PIXEL(8)},
+           },
     [1] = {
-      kind : DRP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 0,
-      LAYER(0xFFFFFFFF),
-      hitzone : 255,
-      remaining : 0,
-      range : {PIXEL(4), -PIXEL(40), PIXEL(8), PIXEL(8)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ALLY,
+           role : ROLE_PLAYER,
+           damage : 0,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 255,
+           remaining : 0,
+           range : {PIXEL(4), -PIXEL(40), PIXEL(8), PIXEL(8)},
+           },
     [2] = {
-      kind : DDP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 8,
-      atkType : ATK_SABER,
-      nature : (BODY_NATURE_CUT | ELEMENT_ENCHANTABLE),
-      comboLv : 5,
-      remaining : 3,
-      layer : 0x00000040,
-      range : {-PIXEL(14), -PIXEL(30), PIXEL(20), PIXEL(22)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ALLY,
+           role : ROLE_PLAYER,
+           damage : 8,
+           attr : {atk : {type : ATK_SABER, flags : (ATKFLAG_SLASH | ATKFLAG_ENCHANTABLE), comboLv : 5}},
+           remaining : 3,
+           layer : {atk : ATK_LAYER_ENCHANTABLE(ATK_SABER, ELEMENT_NONE)},
+           range : {-PIXEL(14), -PIXEL(30), PIXEL(20), PIXEL(22)},
+           },
     [3] = {
-      kind : DRP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 0,
-      LAYER(0xFFFFFFFF),
-      hitzone : 255,
-      remaining : 2,
-      range : {-PIXEL(14), -PIXEL(30), PIXEL(20), PIXEL(22)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ALLY,
+           role : ROLE_PLAYER,
+           damage : 0,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 255,
+           remaining : 2,
+           range : {-PIXEL(14), -PIXEL(30), PIXEL(20), PIXEL(22)},
+           },
     [4] = {
-      kind : DDP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 8,
-      atkType : ATK_SABER,
-      nature : (BODY_NATURE_CUT | ELEMENT_ENCHANTABLE),
-      comboLv : 5,
-      remaining : 1,
-      layer : 0x00000040,
-      range : {-PIXEL(16), -PIXEL(1), PIXEL(21), PIXEL(40)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ALLY,
+           role : ROLE_PLAYER,
+           damage : 8,
+           attr : {atk : {type : ATK_SABER, flags : (ATKFLAG_SLASH | ATKFLAG_ENCHANTABLE), comboLv : 5}},
+           remaining : 1,
+           layer : {atk : ATK_LAYER_ENCHANTABLE(ATK_SABER, ELEMENT_NONE)},
+           range : {-PIXEL(16), -PIXEL(1), PIXEL(21), PIXEL(40)},
+           },
     [5] = {
-      kind : DRP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 0,
-      LAYER(0xFFFFFFFF),
-      hitzone : 255,
-      remaining : 0,
-      range : {-PIXEL(16), -PIXEL(1), PIXEL(21), PIXEL(40)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ALLY,
+           role : ROLE_PLAYER,
+           damage : 0,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 255,
+           remaining : 0,
+           range : {-PIXEL(16), -PIXEL(1), PIXEL(21), PIXEL(40)},
+           },
 };
 
-const struct Collision gSaberGeneralCollisions[2] = {
+static const HitboxDef gSaberGeneralHitboxDefs[2] = {
     [0] = {
-      kind : DDP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 0,
-      atkType : ATK_SABER,
-      nature : BODY_NATURE_CUT,
-      comboLv : 0,
-      remaining : 0,
-      layer : 0x00000020,
-      range : {PIXEL(0), PIXEL(0), PIXEL(0), PIXEL(0)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ALLY,
+           role : ROLE_PLAYER,
+           damage : 0,
+           attr : {atk : {type : ATK_SABER, flags : ATKFLAG_SLASH}},
+           remaining : 0,
+           layer : {atk : ATK_LAYER(ATK_SABER, ELEMENT_NONE)},
+           range : {PIXEL(0), PIXEL(0), PIXEL(0), PIXEL(0)},
+           },
     [1] = {
-      kind : DDP,
-      faction : FACTION_ALLY,
-      special : HALFABLE,
-      damage : 0,
-      atkType : ATK_SABER,
-      nature : (BODY_NATURE_CUT | ELEMENT_ENCHANTABLE),
-      comboLv : 0x00,
-      remaining : 0,
-      layer : 0x00000040,
-      range : {PIXEL(0), PIXEL(0), PIXEL(0), PIXEL(0)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ALLY,
+           role : ROLE_PLAYER,
+           damage : 0,
+           attr : {atk : {type : ATK_SABER, flags : (ATKFLAG_SLASH | ATKFLAG_ENCHANTABLE)}},
+           remaining : 0,
+           layer : {atk : ATK_LAYER_ENCHANTABLE(ATK_SABER, ELEMENT_NONE)},
+           range : {PIXEL(0), PIXEL(0), PIXEL(0), PIXEL(0)},
+           },
+};
+
+static const HitboxDef* const sTripleSlash1Hitbox[8] = {
+    sTripleSlash1HitboxDefs[0],
+    sTripleSlash1HitboxDefs[0],
+    sTripleSlash1HitboxDefs[1],
+    sTripleSlash1HitboxDefs[2],
+    gSaberGeneralHitboxDefs,
+    gSaberGeneralHitboxDefs,
+    gSaberGeneralHitboxDefs,
+    gSaberGeneralHitboxDefs,
+};
+
+const HitboxDef* const sTripleSlash2Hitbox[7] = {
+    sTripleSlash2HitboxDefs[0],
+    sTripleSlash2HitboxDefs[0],
+    sTripleSlash2HitboxDefs[2],
+    sTripleSlash2HitboxDefs[3],
+    gSaberGeneralHitboxDefs,
+    gSaberGeneralHitboxDefs,
+    gSaberGeneralHitboxDefs,
+};
+
+const HitboxDef* const sTripleSlash3Hitbox[11] = {
+    sTripleSlash3HitboxDefs[0],
+    sTripleSlash3HitboxDefs[1],
+    sTripleSlash3HitboxDefs[1],
+    sTripleSlash3HitboxDefs[1],
+    sTripleSlash3HitboxDefs[2],
+    sTripleSlash3HitboxDefs[2],
+    sTripleSlash3HitboxDefs[4],
+    sTripleSlash3HitboxDefs[6],
+    gSaberGeneralHitboxDefs,
+    gSaberGeneralHitboxDefs,
+    gSaberGeneralHitboxDefs,
+};
+
+static const HitboxDef* const sSaberWalkHitbox[7] = {
+    sSaberWalkHitboxDefs[0],
+    sSaberWalkHitboxDefs[0],
+    sSaberWalkHitboxDefs[2],
+    sSaberWalkHitboxDefs[3],
+    gSaberGeneralHitboxDefs,
+    gSaberGeneralHitboxDefs,
+    gSaberGeneralHitboxDefs,
+};
+
+static const HitboxDef* const sSaberDashHitbox[7] = {
+    sSaberDashHitboxDefs[0],
+    sSaberDashHitboxDefs[0],
+    sSaberDashHitboxDefs[1],
+    sSaberDashHitboxDefs[2],
+    sSaberDashHitboxDefs[3],
+    gSaberGeneralHitboxDefs,
+    gSaberGeneralHitboxDefs,
+};
+
+static const HitboxDef* const sSaberAirHitbox[7] = {
+    &sSaberAirHitboxDefs[0],
+    &sSaberAirHitboxDefs[0],
+    &sSaberAirHitboxDefs[2],
+    &sSaberAirHitboxDefs[4],
+    &sSaberAirHitboxDefs[6],
+    &sSaberAirHitboxDefs[6],
+    &sSaberAirHitboxDefs[6],
+};
+
+static const HitboxDef* const sSaberWallHitbox[6] = {
+    &sSaberWallHitboxDefs[0],
+    &sSaberWallHitboxDefs[0],
+    &sSaberWallHitboxDefs[2],
+    &sSaberWallHitboxDefs[4],
+    &sSaberWallHitboxDefs[6],
+    gSaberGeneralHitboxDefs,
+};
+
+static const HitboxDef* const sSaberLadderHitbox[6] = {
+    &sSaberLadderHitboxDefs[0],
+    &sSaberLadderHitboxDefs[0],
+    &sSaberLadderHitboxDefs[4],
+    &sSaberLadderHitboxDefs[6],
+    gSaberGeneralHitboxDefs,
+    gSaberGeneralHitboxDefs,
+};
+
+static const HitboxDef* const sChargeGroundHitbox[9] = {
+    &sChargeGroundHitboxDefs[0],
+    &sChargeGroundHitboxDefs[0],
+    &sChargeGroundHitboxDefs[2],
+    &sChargeGroundHitboxDefs[4],
+    &sChargeGroundHitboxDefs[4],
+    &sChargeGroundHitboxDefs[4],
+    &sChargeGroundHitboxDefs[4],
+    &sChargeGroundHitboxDefs[4],
+    gSaberGeneralHitboxDefs,
+};
+
+static const HitboxDef* const sChargeAirHitbox[8] = {
+    &sChargeAirHitboxDefs[0],
+    &sChargeAirHitboxDefs[0],
+    &sChargeAirHitboxDefs[2],
+    &sChargeAirHitboxDefs[4],
+    &sChargeAirHitboxDefs[4],
+    &sChargeAirHitboxDefs[4],
+    &sChargeAirHitboxDefs[4],
+    &sChargeAirHitboxDefs[4],
+};
+
+static const HitboxDef* const sChargeWallHitbox[9] = {
+    &gSaberGeneralHitboxDefs[1],
+    &gSaberGeneralHitboxDefs[1],
+    &sChargeWallHitboxDefs[0],
+    &sChargeWallHitboxDefs[0],
+    &sChargeWallHitboxDefs[0],
+    &sChargeWallHitboxDefs[0],
+    &sChargeWallHitboxDefs[0],
+    &sChargeWallHitboxDefs[0],
+    &gSaberGeneralHitboxDefs[1],
+};
+
+static const HitboxDef* const sChargeLadderHitbox[9] = {
+    &gSaberGeneralHitboxDefs[1],
+    &gSaberGeneralHitboxDefs[1],
+    &sChargeLadderHitboxDefs[0],
+    &sChargeLadderHitboxDefs[0],
+    &sChargeLadderHitboxDefs[0],
+    &sChargeLadderHitboxDefs[0],
+    &sChargeLadderHitboxDefs[0],
+    &sChargeLadderHitboxDefs[0],
+    &gSaberGeneralHitboxDefs[1],
+};
+
+static const HitboxDef* const sSlashUpHitbox[8] = {
+    &sSlashUpHitboxDefs[0],
+    &sSlashUpHitboxDefs[2],
+    &sSlashUpHitboxDefs[2],
+    &sSlashUpHitboxDefs[4],
+    &sSlashUpHitboxDefs[6],
+    &sSlashUpHitboxDefs[6],
+    gSaberGeneralHitboxDefs,
+    gSaberGeneralHitboxDefs,
+};
+
+static const HitboxDef* const sThrowBladeHitbox[8] = {
+    gSaberGeneralHitboxDefs,
+    &sThrowBladeHitboxDefs[0],
+    &sThrowBladeHitboxDefs[0],
+    &sThrowBladeHitboxDefs[2],
+    gSaberGeneralHitboxDefs,
+    gSaberGeneralHitboxDefs,
+    gSaberGeneralHitboxDefs,
+    gSaberGeneralHitboxDefs,
+};
+
+static const HitboxDef* const sSplitHeavens1Hitbox[2] = {
+    &sSplitHeavensHitboxDefs[2],
+    &sSplitHeavensHitboxDefs[0],
+};
+
+static const HitboxDef* const sSplitHeavens2Hitbox[7] = {
+    &sSplitHeavensHitboxDefs[4],
+    &sSplitHeavensHitboxDefs[4],
+    &sSplitHeavensHitboxDefs[6],
+    &sSplitHeavensHitboxDefs[8],
+    &sSplitHeavensHitboxDefs[8],
+    &sSplitHeavensHitboxDefs[8],
+    &sSplitHeavensHitboxDefs[8],
+};
+
+static const HitboxDef* const sGaleAttackHitbox[1] = {
+    &sGaleAttackHitboxDefs[0],
+};
+
+static const HitboxDef* const sAction19Hitbox[1] = {
+    &sAction19HitboxDefs[0],
+};
+
+static const HitboxDef* const sAirRollingHitbox[12] = {
+    &sRollingHitboxDefs[0],
+    &sRollingHitboxDefs[2],
+    &sRollingHitboxDefs[4],
+    &sRollingHitboxDefs[6],
+    &sRollingHitboxDefs[8],
+    &sRollingHitboxDefs[10],
+    &sRollingHitboxDefs[12],
+    &sRollingHitboxDefs[14],
+    &sRollingHitboxDefs[16],
+    &sRollingHitboxDefs[2],
+    &sRollingHitboxDefs[18],
+    &sRollingHitboxDefs[20],
+};
+
+static const HitboxDef* const sDashRollingHitbox[8] = {
+    &sRollingHitboxDefs[6],
+    &sRollingHitboxDefs[8],
+    &sRollingHitboxDefs[10],
+    &sRollingHitboxDefs[12],
+    &sRollingHitboxDefs[14],
+    &sRollingHitboxDefs[16],
+    &sRollingHitboxDefs[2],
+    &sRollingHitboxDefs[4],
+};
+
+static const HitboxDef* const sSmashHitbox[8] = {
+    &sSmashHitboxDefs[0],
+    &sSmashHitboxDefs[2],
+    &sSmashHitboxDefs[2],
+    &sSmashHitboxDefs[4],
+    &sSmashHitboxDefs[4],
+    &sSmashHitboxDefs[4],
+    &sSmashHitboxDefs[4],
+    &sSmashHitboxDefs[4],
+};
+
+static const HitboxDef* const sSmashElecHitbox[8] = {
+    &sSmashElecHitboxDefs[0],
+    &sSmashElecHitboxDefs[2],
+    &sSmashElecHitboxDefs[2],
+    &sSmashElecHitboxDefs[4],
+    &sSmashElecHitboxDefs[4],
+    &sSmashElecHitboxDefs[4],
+    &sSmashElecHitboxDefs[4],
+    &sSmashElecHitboxDefs[4],
+};
+
+const HitboxDef* const PTR_ARRAY_08360200[18] = {
+    gSaberGeneralHitboxDefs,
+    gSaberGeneralHitboxDefs,
+    gSaberGeneralHitboxDefs,
+    gSaberGeneralHitboxDefs,
+    gSaberGeneralHitboxDefs,
+    gSaberGeneralHitboxDefs,
+    gSaberGeneralHitboxDefs,
+    gSaberGeneralHitboxDefs,
+    gSaberGeneralHitboxDefs,
+    gSaberGeneralHitboxDefs,
+    gSaberGeneralHitboxDefs,
+    gSaberGeneralHitboxDefs,
+    gSaberGeneralHitboxDefs,
+    gSaberGeneralHitboxDefs,
+    gSaberGeneralHitboxDefs,
+    gSaberGeneralHitboxDefs,
+    gSaberGeneralHitboxDefs,
+    gSaberGeneralHitboxDefs,
 };
 
 // clang-format off
-static const struct Collision* const sTripleSlash1Hitbox[8] = {
-    sTripleSlash1Collisions[0],
-    sTripleSlash1Collisions[0],
-    sTripleSlash1Collisions[1],
-    sTripleSlash1Collisions[2],
-    gSaberGeneralCollisions,
-    gSaberGeneralCollisions,
-    gSaberGeneralCollisions,
-    gSaberGeneralCollisions,
-};
-// clang-format on
-
-// clang-format off
-const struct Collision* const sTripleSlash2Hitbox[7] = {
-    sTripleSlash2Collisions[0],
-    sTripleSlash2Collisions[0],
-    sTripleSlash2Collisions[2],
-    sTripleSlash2Collisions[3],
-    gSaberGeneralCollisions,
-    gSaberGeneralCollisions,
-    gSaberGeneralCollisions,
-};
-// clang-format on
-
-// clang-format off
-const struct Collision* const sTripleSlash3Hitbox[11] = {
-    sTripleSlash3Collisions[0],
-    sTripleSlash3Collisions[1],
-    sTripleSlash3Collisions[1],
-    sTripleSlash3Collisions[1],
-    sTripleSlash3Collisions[2],
-    sTripleSlash3Collisions[2],
-    sTripleSlash3Collisions[4],
-    sTripleSlash3Collisions[6],
-    gSaberGeneralCollisions,
-    gSaberGeneralCollisions,
-    gSaberGeneralCollisions,
-};
-// clang-format on
-
-// clang-format off
-static const struct Collision* const sSaberWalkHitbox[7] = {
-    sSaberWalkCollisions[0],
-    sSaberWalkCollisions[0],
-    sSaberWalkCollisions[2],
-    sSaberWalkCollisions[3],
-    gSaberGeneralCollisions,
-    gSaberGeneralCollisions,
-    gSaberGeneralCollisions,
-};
-// clang-format on
-
-// clang-format off
-static const struct Collision* const sSaberDashHitbox[7] = {
-    sSaberDashCollisions[0],
-    sSaberDashCollisions[0],
-    sSaberDashCollisions[1],
-    sSaberDashCollisions[2],
-    sSaberDashCollisions[3],
-    gSaberGeneralCollisions,
-    gSaberGeneralCollisions,
-};
-// clang-format on
-
-// clang-format off
-static const struct Collision* const sSaberAirHitbox[7] = {
-    &sSaberAirCollisions[0],
-    &sSaberAirCollisions[0],
-    &sSaberAirCollisions[2],
-    &sSaberAirCollisions[4],
-    &sSaberAirCollisions[6],
-    &sSaberAirCollisions[6],
-    &sSaberAirCollisions[6],
-};
-// clang-format on
-
-// clang-format off
-static const struct Collision* const sSaberWallHitbox[6] = {
-    &sSaberWallCollisions[0],
-    &sSaberWallCollisions[0],
-    &sSaberWallCollisions[2],
-    &sSaberWallCollisions[4],
-    &sSaberWallCollisions[6],
-    gSaberGeneralCollisions,
-};
-// clang-format on
-
-// clang-format off
-static const struct Collision* const sSaberLadderHitbox[6] = {
-    &sSaberLadderCollisions[0],
-    &sSaberLadderCollisions[0],
-    &sSaberLadderCollisions[4],
-    &sSaberLadderCollisions[6],
-    gSaberGeneralCollisions,
-    gSaberGeneralCollisions,
-};
-// clang-format on
-
-// clang-format off
-static const struct Collision* const sChargeGroundHitbox[9] = {
-    &sChargeGroundCollisions[0],
-    &sChargeGroundCollisions[0],
-    &sChargeGroundCollisions[2],
-    &sChargeGroundCollisions[4],
-    &sChargeGroundCollisions[4],
-    &sChargeGroundCollisions[4],
-    &sChargeGroundCollisions[4],
-    &sChargeGroundCollisions[4],
-    gSaberGeneralCollisions,
-};
-// clang-format on
-
-// clang-format off
-static const struct Collision* const sChargeAirHitbox[8] = {
-    &sChargeAirCollisions[0],
-    &sChargeAirCollisions[0],
-    &sChargeAirCollisions[2],
-    &sChargeAirCollisions[4],
-    &sChargeAirCollisions[4],
-    &sChargeAirCollisions[4],
-    &sChargeAirCollisions[4],
-    &sChargeAirCollisions[4],
-};
-// clang-format on
-
-// clang-format off
-static const struct Collision* const sChargeWallHitbox[9] = {
-    &gSaberGeneralCollisions[1],
-    &gSaberGeneralCollisions[1],
-    &sChargeWallCollisions[0],
-    &sChargeWallCollisions[0],
-    &sChargeWallCollisions[0],
-    &sChargeWallCollisions[0],
-    &sChargeWallCollisions[0],
-    &sChargeWallCollisions[0],
-    &gSaberGeneralCollisions[1],
-};
-// clang-format on
-
-// clang-format off
-static const struct Collision* const sChargeLadderHitbox[9] = {
-    &gSaberGeneralCollisions[1],
-    &gSaberGeneralCollisions[1],
-    &sChargeLadderCollisions[0],
-    &sChargeLadderCollisions[0],
-    &sChargeLadderCollisions[0],
-    &sChargeLadderCollisions[0],
-    &sChargeLadderCollisions[0],
-    &sChargeLadderCollisions[0],
-    &gSaberGeneralCollisions[1],
-};
-// clang-format on
-
-// clang-format off
-static const struct Collision* const sSlashUpHitbox[8] = {
-    &sSlashUpCollisions[0],
-    &sSlashUpCollisions[2],
-    &sSlashUpCollisions[2],
-    &sSlashUpCollisions[4],
-    &sSlashUpCollisions[6],
-    &sSlashUpCollisions[6],
-    gSaberGeneralCollisions,
-    gSaberGeneralCollisions,
-};
-// clang-format on
-
-// clang-format off
-static const struct Collision* const sThrowBladeHitbox[8] = {
-    gSaberGeneralCollisions,
-    &sThrowBladeCollisions[0],
-    &sThrowBladeCollisions[0],
-    &sThrowBladeCollisions[2],
-    gSaberGeneralCollisions,
-    gSaberGeneralCollisions,
-    gSaberGeneralCollisions,
-    gSaberGeneralCollisions,
-};
-// clang-format on
-
-static const struct Collision* const sSplitHeavens1Hitbox[2] = {
-    &sSplitHeavensCollisions[2],
-    &sSplitHeavensCollisions[0],
-};
-
-// clang-format off
-static const struct Collision* const sSplitHeavens2Hitbox[7] = {
-    &sSplitHeavensCollisions[4],
-    &sSplitHeavensCollisions[4],
-    &sSplitHeavensCollisions[6],
-    &sSplitHeavensCollisions[8],
-    &sSplitHeavensCollisions[8],
-    &sSplitHeavensCollisions[8],
-    &sSplitHeavensCollisions[8],
-};
-// clang-format on
-
-static const struct Collision* const sGaleAttackHitbox[1] = {
-    &sGaleAttackCollisions[0],
-};
-
-static const struct Collision* const sAction19Hitbox[1] = {
-    &sAction19Collisions[0],
-};
-
-// clang-format off
-static const struct Collision* const sAirRollingHitbox[12] = {
-    &sRollingCollisions[0],
-    &sRollingCollisions[2],
-    &sRollingCollisions[4],
-    &sRollingCollisions[6],
-    &sRollingCollisions[8],
-    &sRollingCollisions[10],
-    &sRollingCollisions[12],
-    &sRollingCollisions[14],
-    &sRollingCollisions[16],
-    &sRollingCollisions[2],
-    &sRollingCollisions[18],
-    &sRollingCollisions[20],
-};
-// clang-format on
-
-// clang-format off
-static const struct Collision* const sDashRollingHitbox[8] = {
-    &sRollingCollisions[6],
-    &sRollingCollisions[8],
-    &sRollingCollisions[10],
-    &sRollingCollisions[12],
-    &sRollingCollisions[14],
-    &sRollingCollisions[16],
-    &sRollingCollisions[2],
-    &sRollingCollisions[4],
-};
-// clang-format on
-
-// clang-format off
-static const struct Collision* const sSmashHitbox[8] = {
-    &sSmashCollisions[0],
-    &sSmashCollisions[2],
-    &sSmashCollisions[2],
-    &sSmashCollisions[4],
-    &sSmashCollisions[4],
-    &sSmashCollisions[4],
-    &sSmashCollisions[4],
-    &sSmashCollisions[4],
-};
-// clang-format on
-
-// clang-format off
-static const struct Collision* const sSmashElecHitbox[8] = {
-    &sSmashElecCollisions[0],
-    &sSmashElecCollisions[2],
-    &sSmashElecCollisions[2],
-    &sSmashElecCollisions[4],
-    &sSmashElecCollisions[4],
-    &sSmashElecCollisions[4],
-    &sSmashElecCollisions[4],
-    &sSmashElecCollisions[4],
-};
-// clang-format on
-
-// clang-format off
-const struct Collision* const PTR_ARRAY_08360200[18] = {
-    gSaberGeneralCollisions,
-    gSaberGeneralCollisions,
-    gSaberGeneralCollisions,
-    gSaberGeneralCollisions,
-    gSaberGeneralCollisions,
-    gSaberGeneralCollisions,
-    gSaberGeneralCollisions,
-    gSaberGeneralCollisions,
-    gSaberGeneralCollisions,
-    gSaberGeneralCollisions,
-    gSaberGeneralCollisions,
-    gSaberGeneralCollisions,
-    gSaberGeneralCollisions,
-    gSaberGeneralCollisions,
-    gSaberGeneralCollisions,
-    gSaberGeneralCollisions,
-    gSaberGeneralCollisions,
-    gSaberGeneralCollisions,
-};
-// clang-format on
-
-// clang-format off
-const struct Collision *const *const gSaberCollisions[SABER_ACTION_COUNT+1] = {
+static const HitboxDef *const *const gSaberHitboxDefs[SABER_ACTION_COUNT+1] = {
     [SABER_TRIPLE_1] = sTripleSlash1Hitbox,
     [SABER_TRIPLE_2] = sTripleSlash2Hitbox,
     [SABER_TRIPLE_3] = sTripleSlash3Hitbox,
@@ -2916,12 +2601,10 @@ static const bool8 gIlethasables[25] = {
     1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0,
 };
 
-// clang-format off
 const WeaponRoutine gSaberRoutine = {
-    [ENTITY_INIT] =      (void*)Saber_Init,
-    [ENTITY_UPDATE] =    (void*)Saber_Update,
-    [ENTITY_DIE] =       (void*)Saber_Die,
+    [ENTITY_INIT] = (void*)ZSaber_Init,
+    [ENTITY_UPDATE] = (void*)ZSaber_Update,
+    [ENTITY_DIE] = (void*)ZSaber_Die,
     [ENTITY_DISAPPEAR] = (void*)DeleteWeapon,
-    [ENTITY_EXIT] =      (void*)DeleteEntity,    
+    [ENTITY_EXIT] = (void*)DeleteEntity,
 };
-// clang-format on

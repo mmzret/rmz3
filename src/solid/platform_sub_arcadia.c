@@ -1,216 +1,240 @@
-#include "collision.h"
 #include "entity.h"
+#include "entity_pool.h"
 #include "global.h"
+#include "hitbox.h"
+#include "motion.h"
+#include "player.h"
 #include "solid.h"
+#include "tile.h"
 
 // SubArcadia's platform
 
-static const struct Collision sCollisions[];
-static const struct Rect sSize;
-static const u8 sInitMode[];
+static const HitboxDef sSubArcadiaPlatformHitboxDefs[];
+static const Rect sSubArcadiaPlatformSize;
+static const u8 sSubArcadiaPlatformInitModes[];
+static const MotionID sSubArcadiaPlatformIdleMotions[4];
+static const MotionID sSubArcadiaPlatformRiddenMotions[4];
+static const MotionID sSubArcadiaPlatformEmptyMotions[4];
+static const s16 sSubArcadiaPlatformVelocities[4][2];
+static const s16 sSubArcadiaPlatformProbes[4][4];
 
-static void Solid17_Init(Object* p);
-static void Solid17_Update(struct Entity* p);
-static void Solid17_Die(struct Entity* p);
+static void SubArcadiaPlatform_Init(Solid* p);
+static void SubArcadiaPlatform_Update(Solid* p);
+static void SubArcadiaPlatform_Die(Solid* p);
 
-// clang-format off
 const SolidRoutine gSubArcadiaPlatformRoutine = {
-    [ENTITY_INIT] =      (SolidFunc)Solid17_Init,
-    [ENTITY_UPDATE] =    (SolidFunc)Solid17_Update,
-    [ENTITY_DIE] =       (SolidFunc)Solid17_Die,
+    [ENTITY_INIT] = (SolidFunc)SubArcadiaPlatform_Init,
+    [ENTITY_UPDATE] = (SolidFunc)SubArcadiaPlatform_Update,
+    [ENTITY_DIE] = (SolidFunc)SubArcadiaPlatform_Die,
     [ENTITY_DISAPPEAR] = (SolidFunc)DeleteSolid,
-    [ENTITY_EXIT] =      (SolidFunc)DeleteEntity,
+    [ENTITY_EXIT] = (SolidFunc)DeleteEntity,
 };
-// clang-format on
 
-// ------------------------------------------------------------------------------------------------------------------------------------
-
-// 0x080cf098
-NAKED static void onCollision(struct Body* body, Coords32* c1, Coords32* c2) {
-  asm(".syntax unified\n\
-	push {r4, lr}\n\
-	adds r3, r0, #0\n\
-	ldr r0, [r3, #0xc]\n\
-	ldr r4, [r0, #0x2c]\n\
-	ldr r2, [r3, #0x2c]\n\
-	ldr r0, [r3, #0x14]\n\
-	movs r1, #4\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	beq _080CF0CE\n\
-	movs r0, #8\n\
-	ldrsb r0, [r4, r0]\n\
-	cmp r0, #0\n\
-	bne _080CF0CE\n\
-	ldr r0, _080CF0F4 @ =pZero2\n\
-	ldr r0, [r0]\n\
-	ldr r1, [r0, #0x58]\n\
-	ldr r0, [r2, #0x58]\n\
-	cmp r1, r0\n\
-	bgt _080CF0CE\n\
-	movs r1, #1\n\
-	strb r1, [r2, #0x12]\n\
-	ldrb r0, [r2, #0xd]\n\
-	cmp r0, #0\n\
-	bne _080CF0CE\n\
-	strb r1, [r2, #0xd]\n\
-	strb r0, [r2, #0xe]\n\
-_080CF0CE:\n\
-	ldr r0, [r3, #0x14]\n\
-	movs r1, #0x20\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	beq _080CF0EE\n\
-	ldrh r1, [r4, #8]\n\
-	ldr r0, _080CF0F8 @ =0x00001106\n\
-	cmp r1, r0\n\
-	bne _080CF0EE\n\
-	ldrb r0, [r2, #0xd]\n\
-	cmp r0, #1\n\
-	bne _080CF0EE\n\
-	movs r1, #0\n\
-	movs r0, #2\n\
-	strb r0, [r2, #0xd]\n\
-	strb r1, [r2, #0xe]\n\
-_080CF0EE:\n\
-	pop {r4}\n\
-	pop {r0}\n\
-	bx r0\n\
-	.align 2, 0\n\
-_080CF0F4: .4byte pZero2\n\
-_080CF0F8: .4byte 0x00001106\n\
- .syntax divided\n");
+// プレイヤーが上から乗ったら動きだし, 動いている途中で別の台座にぶつかったら戻りはじめる
+static void SubArcadiaPlatform_OnHit(HitboxBody* body, Coords32* c1, Coords32* c2) {
+  Entity* q = (Entity*)body->opponent->owner;
+  Solid* p = (Solid*)body->owner;
+  if ((body->hitStatus & BODY_STATUS_HIT) && (q->kind == ENTITY_PLAYER) && (pZero2->pos.y <= p->pos.y)) {
+    p->work[2] = TRUE;
+    if (p->mode[1] == 0) {
+      p->mode[1] = 1, p->mode[2] = 0;
+    }
+  }
+  if ((body->hitStatus & BODY_STATUS_DEALT_NO_DAMAGE) && (q->kind == ENTITY_SOLID) && (q->id == SOLID_PLATFORM_SUBARCADIA) && (p->mode[1] == 1)) {
+    p->mode[1] = 2, p->mode[2] = 0;
+  }
 }
 
-// --------------------------------------------
-
-static void Solid17_Init(Object* p) {
+static void SubArcadiaPlatform_Init(Solid* p) {
   SET_SOLID_ROUTINE(p, ENTITY_UPDATE);
-  (p->s).mode[1] = sInitMode[(p->s).work[0]];
-  (p->s).flags |= FLIPABLE;
-  (p->s).flags |= DISPLAY;
-  InitNonAffineMotion(&p->s);
-  _INIT_BODY(p, sCollisions, 1);
-  (p->s).flags2 &= ~WHITE_PAINTABLE;
-  (p->s).invincibleID = (p->s).uniqueID;
-  SET_BODY_INTERSECT_HANDLER(p, onCollision);
-  (p->s).flags2 |= ENTI_PHYSICS;
-  (p->s).size = &sSize;
-  (p->s).physicsAttr = MTATTR_CONVEYOR1 | SHAPE_BLOCK;
-  (p->s).coord.x -= PIXEL(8);
-  (p->s).coord.y -= PIXEL(8);
-  (p->s).unk_coord.x = (p->s).coord.x;
-  (p->s).unk_coord.y = (p->s).coord.y;
-  (p->s).work[3] = 0;
-  Solid17_Update((void*)p);
+  p->mode[1] = sSubArcadiaPlatformInitModes[p->work[0]];
+  p->flags |= FLIPABLE;
+  p->flags |= DISPLAY;
+  EnableSpriteAnimation_Normal(p);
+  INIT_BODY(p, sSubArcadiaPlatformHitboxDefs, 1, NULL);
+  p->flags2 &= ~WHITE_PAINTABLE;
+  p->invincibleID = p->uniqueID;
+  HitboxBody_SetOnHit(SubArcadiaPlatform_OnHit, &p->body);
+  p->flags2 |= ENTI_PHYSICS;
+  p->size = &sSubArcadiaPlatformSize;
+  p->physicsAttr = TATTR_CONVEYOR1 | SHAPE_BLOCK;
+  p->pos.x -= PIXEL(8);
+  p->pos.y -= PIXEL(8);
+  UNK_COORD(p)->x = p->pos.x;
+  UNK_COORD(p)->y = p->pos.y;
+  p->work[3] = 0;
+  SubArcadiaPlatform_Update(p);
 }
 
-static void nop_080cf208(void* _ UNUSED);
-void FUN_080cf20c(struct Solid* p);
-void FUN_080cf250(struct Solid* p);
-void FUN_080cf378(struct Solid* p);
+static void SubArcadiaPlatform_PreUpdateNop(Solid* _);
+static void SubArcadiaPlatform_Wait(Solid* p);
+static void SubArcadiaPlatform_Move(Solid* p);
+static void SubArcadiaPlatform_Return(Solid* p);
 
-static void Solid17_Update(struct Entity* p) {
-  static const SolidFunc sUpdates1[] = {
-      (SolidFunc)nop_080cf208,
-      (SolidFunc)nop_080cf208,
-      (SolidFunc)nop_080cf208,
+static void SubArcadiaPlatform_Update(Solid* p) {
+  static const SolidFunc sSubArcadiaPlatformPreUpdates[] = {
+      SubArcadiaPlatform_PreUpdateNop,
+      SubArcadiaPlatform_PreUpdateNop,
+      SubArcadiaPlatform_PreUpdateNop,
   };
-  static const SolidFunc sUpdates2[] = {
-      (SolidFunc)FUN_080cf20c,
-      (SolidFunc)FUN_080cf250,
-      (SolidFunc)FUN_080cf378,
+  static const SolidFunc sSubArcadiaPlatformModes[] = {
+      SubArcadiaPlatform_Wait,
+      SubArcadiaPlatform_Move,
+      SubArcadiaPlatform_Return,
   };
-  (sUpdates1[(p->mode)[1]])((void*)p);
-  (sUpdates2[(p->mode)[1]])((void*)p);
+  (sSubArcadiaPlatformPreUpdates[(p->mode)[1]])(p);
+  (sSubArcadiaPlatformModes[(p->mode)[1]])(p);
   p->work[3] = p->work[2];
   p->work[2] = 0;
 }
 
-static void Solid17_Die(struct Entity* p) {
+static void SubArcadiaPlatform_Die(Solid* p) {
   p->flags2 &= ~ENTI_PHYSICS;
   SET_SOLID_ROUTINE(p, ENTITY_EXIT);
 }
 
-// --------------------------------------------
+static void SubArcadiaPlatform_PreUpdateNop(Solid* _) {}
 
-static void nop_080cf208(void* _ UNUSED) {}
+// 元の位置で止まって待つ
+static void SubArcadiaPlatform_Wait(Solid* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      Hitbox_SetDefs(&p->body, &sSubArcadiaPlatformHitboxDefs[1]);
+      SetSpriteAnimation(p, sSubArcadiaPlatformIdleMotions[p->work[0]]);
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      UpdateSpriteAnimation(p);
+      break;
+    }
+  }
+}
 
-INCASM("asm/solid/platform_sub_arcadia.inc");
+// 向き (work[0]) の方へ 1 ピクセルずつ進み, 進む側の辺が地形に当たったら戻りはじめる
+static void SubArcadiaPlatform_Move(Solid* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      SetSpriteAnimation(p, sSubArcadiaPlatformRiddenMotions[p->work[0]]);
+      VELOCITY(p)->x = sSubArcadiaPlatformVelocities[p->work[0]][0];
+      VELOCITY(p)->y = sSubArcadiaPlatformVelocities[p->work[0]][1];
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      if ((p->work[2] == 1) && (p->work[3] == 0)) {
+        GotoSpriteAnimation(p, sSubArcadiaPlatformRiddenMotions[p->work[0]], p->motion.cmdIdx, p->motion.duration);
+      }
+      if ((p->work[2] == 0) && (p->work[3] == 1)) {
+        GotoSpriteAnimation(p, sSubArcadiaPlatformEmptyMotions[p->work[0]], p->motion.cmdIdx, p->motion.duration);
+      }
+      p->pos.x += VELOCITY(p)->x;
+      p->pos.y += VELOCITY(p)->y;
+      UpdateSpriteAnimation(p);
+      if ((Collision_GetAttrAt(p->pos.x + sSubArcadiaPlatformProbes[p->work[0]][0], p->pos.y + sSubArcadiaPlatformProbes[p->work[0]][1]) != 0) ||
+          (Collision_GetAttrAt(p->pos.x + sSubArcadiaPlatformProbes[p->work[0]][2], p->pos.y + sSubArcadiaPlatformProbes[p->work[0]][3]) != 0)) {
+        p->mode[1] = 2, p->mode[2] = 0;
+      }
+      break;
+    }
+  }
+}
 
-// --------------------------------------------
+// 来た道を戻り, 元の位置に着いたら待機に戻る
+static void SubArcadiaPlatform_Return(Solid* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      p->mode[2] = 1;
+      FALLTHROUGH;
+    }
+    case 1: {
+      if ((p->work[2] == 1) && (p->work[3] == 0)) {
+        GotoSpriteAnimation(p, sSubArcadiaPlatformRiddenMotions[p->work[0]], p->motion.cmdIdx, p->motion.duration);
+      }
+      if ((p->work[2] == 0) && (p->work[3] == 1)) {
+        GotoSpriteAnimation(p, sSubArcadiaPlatformEmptyMotions[p->work[0]], p->motion.cmdIdx, p->motion.duration);
+      }
+      p->pos.x -= VELOCITY(p)->x;
+      p->pos.y -= VELOCITY(p)->y;
+      if ((p->pos.x == UNK_COORD(p)->x) && (p->pos.y == UNK_COORD(p)->y)) {
+        p->mode[1] = 0, p->mode[2] = 0;
+      }
+      UpdateSpriteAnimation(p);
+      break;
+    }
+  }
+}
 
-// 0x083705BC
-static const struct Collision sCollisions[3] = {
+static const HitboxDef sSubArcadiaPlatformHitboxDefs[3] = {
     [0] = {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      LAYER(0xFFFFFFFF),
-      hitzone : 0,
-      hardness : HARDNESS_B3,
-      remaining : 0,
-      range : {PIXEL(0), PIXEL(0), PIXEL(8), PIXEL(8)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ENEMY,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 0,
+           hardness : HARDNESS_B3,
+           remaining : 0,
+           range : {PIXEL(0), PIXEL(0), PIXEL(8), PIXEL(8)},
+           },
     [1] = {
-      kind : DDP,
-      faction : FACTION_NEUTRAL,
-      damage : 255,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {PIXEL(0), PIXEL(12), PIXEL(30), PIXEL(32)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_NEUTRAL,
+           damage : 255,
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(0), PIXEL(12), PIXEL(30), PIXEL(32)},
+           },
     [2] = {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      LAYER(0xFFFFFFFF),
-      hitzone : 0,
-      hardness : HARDNESS_B3,
-      remaining : 0,
-      priorityLayer : 0xFFFFFFFF,
-      range : {PIXEL(0), PIXEL(14), PIXEL(30), PIXEL(28)},
-    },
-};
+           kind : HITBOX_HURT,
+           faction : FACTION_ENEMY,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 0,
+           hardness : HARDNESS_B3,
+           remaining : 0,
+           layer : {noDamage : 0xFFFFFFFF},
+           range : {PIXEL(0), PIXEL(14), PIXEL(30), PIXEL(28)},
+           },
+};  // 0x083705BC
 
-// --------------------------------------------
+// 向き (work[0]) ごとの止まっているときのモーション
+static const MotionID sSubArcadiaPlatformIdleMotions[4] = {
+    MOTION(OM108_SUBARCADIA_PLATFORM, 6),
+    MOTION(OM108_SUBARCADIA_PLATFORM, 4),
+    MOTION(OM108_SUBARCADIA_PLATFORM, 2),
+    MOTION(OM108_SUBARCADIA_PLATFORM, 8),
+};  // 0x08370604
 
-// clang-format off
-const motion_t sSolid17Motions[3][4] = {
-    {
-        MOTION(SM108_SUBARCADIA_PLATFORM, 6),
-        MOTION(SM108_SUBARCADIA_PLATFORM, 4),
-        MOTION(SM108_SUBARCADIA_PLATFORM, 2),
-        MOTION(SM108_SUBARCADIA_PLATFORM, 8),
-    },
-    {
-        MOTION(SM108_SUBARCADIA_PLATFORM, 7),
-        MOTION(SM108_SUBARCADIA_PLATFORM, 5),
-        MOTION(SM108_SUBARCADIA_PLATFORM, 3),
-        MOTION(SM108_SUBARCADIA_PLATFORM, 9),
-    },
-    {
-        MOTION(SM108_SUBARCADIA_PLATFORM, 12),
-        MOTION(SM108_SUBARCADIA_PLATFORM, 11),
-        MOTION(SM108_SUBARCADIA_PLATFORM, 10),
-        MOTION(SM108_SUBARCADIA_PLATFORM, 13),
-    },
-};
-// clang-format on
+// プレイヤーが乗っているときのモーション
+static const MotionID sSubArcadiaPlatformRiddenMotions[4] = {
+    MOTION(OM108_SUBARCADIA_PLATFORM, 7),
+    MOTION(OM108_SUBARCADIA_PLATFORM, 5),
+    MOTION(OM108_SUBARCADIA_PLATFORM, 3),
+    MOTION(OM108_SUBARCADIA_PLATFORM, 9),
+};  // 0x0837060C
 
-// --------------------------------------------
+// 動いている途中でプレイヤーが降りたときのモーション
+static const MotionID sSubArcadiaPlatformEmptyMotions[4] = {
+    MOTION(OM108_SUBARCADIA_PLATFORM, 12),
+    MOTION(OM108_SUBARCADIA_PLATFORM, 11),
+    MOTION(OM108_SUBARCADIA_PLATFORM, 10),
+    MOTION(OM108_SUBARCADIA_PLATFORM, 13),
+};  // 0x08370614
 
-// 0x0837061c
-static const struct Rect sSize = {PIXEL(0), PIXEL(14), PIXEL(30), PIXEL(28)};
+static const Rect sSubArcadiaPlatformSize = {PIXEL(0), PIXEL(14), PIXEL(30), PIXEL(28)};  // 0x0837061C
 
-// 0x08370624
-static const u8 sInitMode[4] = {0, 0, 0, 0};
+static const u8 sSubArcadiaPlatformInitModes[4] = {0, 0, 0, 0};  // 0x08370624
 
-// clang-format off
-const struct Rect Rect_ARRAY_08370628[6] = {
-    { PIXEL(0), PIXEL(1), -PIXEL(1), PIXEL(0) },
-    { PIXEL(0), -PIXEL(1), PIXEL(1), PIXEL(0) },
-    { -PIXEL(15), PIXEL(28), PIXEL(15), PIXEL(28) },
-    { -PIXEL(15), PIXEL(0), -PIXEL(15), PIXEL(28) },
-    { -PIXEL(15), PIXEL(0), PIXEL(15), PIXEL(0) },
-    { PIXEL(15), PIXEL(0), PIXEL(15), PIXEL(28) },
-}; // 0x08370628
-// clang-format on
+// 向き (work[0]) ごとの動く方向 (x, y)
+static const s16 sSubArcadiaPlatformVelocities[4][2] = {
+    {PIXEL(0),  PIXEL(1) },
+    {-PIXEL(1), PIXEL(0) },
+    {PIXEL(0),  -PIXEL(1)},
+    {PIXEL(1),  PIXEL(0) },
+};  // 0x08370628
+
+// 向きごとに進む側の辺の両端 (x1, y1, x2, y2), どちらかが地形に当たったら止まって戻る
+static const s16 sSubArcadiaPlatformProbes[4][4] = {
+    {-PIXEL(15), PIXEL(28), PIXEL(15),  PIXEL(28)},
+    {-PIXEL(15), PIXEL(0),  -PIXEL(15), PIXEL(28)},
+    {-PIXEL(15), PIXEL(0),  PIXEL(15),  PIXEL(0) },
+    {PIXEL(15),  PIXEL(0),  PIXEL(15),  PIXEL(28)},
+};  // 0x08370638

@@ -1,0 +1,129 @@
+#include "entity.h"
+#include "entity_pool.h"
+#include "global.h"
+#include "progress.h"
+#include "vfx.h"
+#include "vfx/battle.h"
+#include "vfx/enemy_debris.h"
+
+// ペタトリアが撃破されたときに飛び散る破片
+
+static const Coords32* const sPetatriaDebrisSpeeds[3];
+
+static void PetatriaDebris_Init(EnemyDebris*);
+static void PetatriaDebris_Update(EnemyDebris*);
+static void PetatriaDebris_Die(EnemyDebris*);
+
+const VFXRoutine gPetatriaDebrisRoutine = {
+    [ENTITY_INIT] = (void*)PetatriaDebris_Init,
+    [ENTITY_UPDATE] = (void*)PetatriaDebris_Update,
+    [ENTITY_DIE] = (void*)PetatriaDebris_Die,
+    [ENTITY_DISAPPEAR] = (void*)DeleteVFX,
+    [ENTITY_EXIT] = (void*)DeleteEntity,
+};
+
+Entity* CreatePetatriaDebrisParts(Coords32* c, u8 kind, MotionID m, u32 n) {
+  EnemyDebris* p = AllocEntityLast(gVFXHeaderPtr);
+  if (p != NULL) {
+    INIT_VFX_ROUTINE(p, VFX_PETATRIA_DEBRIS);
+    p->work[0] = kind, p->work[1] = 0;
+    p->pos.x = c->x, p->pos.y = c->y;
+    p->partMotion = m;
+    p->speedIdx = n;
+  }
+  return (void*)p;
+}
+
+static void PetatriaDebris_Init(EnemyDebris* p) {
+  EnableSpriteAnimation_Normal(p);
+  p->flags |= DISPLAY;
+  p->flags |= FLIPABLE;
+  if (p->work[0] == 0) {
+    SET_FACING(p, FALSE);
+  } else {
+    SET_FACING(p, TRUE);
+  }
+  if (p->work[0] == 0) {
+    VELOCITY(p)->x = -PIXEL(3) / 4;
+  } else {
+    VELOCITY(p)->x = PIXEL(3) / 4;
+  }
+  VELOCITY(p)->y = 0;
+
+  if (p->work[1] == 0) {
+    p->work[2] = 127 + (RANDOM(gRng) & 7);
+    SET_VFX_ROUTINE(p, ENTITY_UPDATE);
+    p->mode[1] = 0, p->mode[2] = 0, p->mode[3] = 0;
+  }
+  PetatriaDebris_Update(p);
+}
+
+static void PetatriaDebris_UpdatePart(EnemyDebris*);
+
+static void PetatriaDebris_Update(EnemyDebris* p) {
+  static const EnemyDebrisFunc sPetatriaDebrisUpdates[1] = {
+      PetatriaDebris_UpdatePart,
+  };
+
+  if (IS_METTAUR) {
+    SET_VFX_ROUTINE(p, ENTITY_DIE);
+    PetatriaDebris_Die(p);
+    return;
+  }
+  (sPetatriaDebrisUpdates[(p->mode)[1]])(p);
+}
+
+static void PetatriaDebris_Die(EnemyDebris* p) {
+  p->flags &= ~DISPLAY;
+  SET_VFX_ROUTINE(p, ENTITY_EXIT);
+}
+
+// 0x080C4AAC
+// 跳ね上がって点滅しながら落ち, 時間切れか地形に当たると煙を出して消える
+static void PetatriaDebris_UpdatePart(EnemyDebris* p) {
+  TileAttr attr;
+  if (--p->work[2] == 0 || ((attr = Collision_GetAttrAt(p->pos.x, p->pos.y)) != 0 && !(attr & TATTR_SOFT_PLATFORM) && VELOCITY(p)->y > 0)) {
+    CreateBattleVFX(BATTLE_VFX_EXPLOSION_S, &p->pos);
+    SET_VFX_ROUTINE(p, ENTITY_DIE);
+    return;
+  }
+  switch (p->mode[2]) {
+    case 0: {
+      const Coords32* speeds = sPetatriaDebrisSpeeds[p->partMotion % 3];
+      VELOCITY(p)->y = speeds[p->speedIdx].y + (RANDOM(gRng) & 0x1F);
+      VELOCITY(p)->x = speeds[p->speedIdx].x - (RANDOM(gRng) & 0x3F);
+      SetSpriteAnimation(p, p->partMotion);
+      p->work[3] = 0;
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      if (++p->work[3] & 1) {
+        p->flags |= DISPLAY;
+      } else {
+        p->flags &= ~DISPLAY;
+      }
+      VELOCITY(p)->y += 32;
+      if (VELOCITY(p)->y > PIXEL(7)) VELOCITY(p)->y = PIXEL(7);
+      p->pos.y += VELOCITY(p)->y;
+      p->pos.x += VELOCITY(p)->x;
+      UpdateSpriteAnimation(p);
+      break;
+    }
+  }
+}
+
+// 破片の初速, モーションごとに 4 通りあり, Create 側の n で選ぶ
+// clang-format off
+static const Coords32 sPetatriaDebrisSpeedRows[3][4] = {
+    {{PIXEL(1.125), -PIXEL(2.375)}, {-PIXEL(0.6875), -PIXEL(1.625)}, {-PIXEL(0.6875), -PIXEL(2.375)}, {PIXEL(1.125), -PIXEL(1.625)}},
+    {{-PIXEL(0.6875), -PIXEL(1.625)}, {-PIXEL(0.6875), -PIXEL(2.375)}, {PIXEL(1.125), -PIXEL(1.625)}, {PIXEL(1.125), -PIXEL(2.375)}},
+    {{-PIXEL(0.6875), -PIXEL(2.375)}, {PIXEL(1.125), -PIXEL(1.625)}, {PIXEL(1.125), -PIXEL(2.375)}, {-PIXEL(0.6875), -PIXEL(1.625)}},
+};
+// clang-format on
+
+static const Coords32* const sPetatriaDebrisSpeeds[3] = {
+    sPetatriaDebrisSpeedRows[0],
+    sPetatriaDebrisSpeedRows[1],
+    sPetatriaDebrisSpeedRows[2],
+};

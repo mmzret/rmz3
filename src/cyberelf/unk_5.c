@@ -1,80 +1,75 @@
 #include "cyberelf.h"
+#include "cyberelf_collection.h"
 #include "entity.h"
+#include "entity_pool.h"
 #include "global.h"
+#include "player.h"
+#include "player/zero.h"
 #include "score.h"
 #include "vfx.h"
-#include "zero.h"
 
-struct CyberElf5 {
-  OBJECT_HDR;
-  // props (16bytes, offset: 0xB4..)
-  struct Zero* player;  // 0xB4
-  u8 unk_b8[12];        // 0xB8
-};
-static_assert(sizeof(struct CyberElf5) == sizeof(struct Elf));
+typedef struct CyberElf5 {
+  HITBOX_ENTITY_HDR;  // 0x00
+  Player* player;     // 0xB4
+  u8 unk_b8[12];      // 0xB8
+} CyberElf5;
+static_assert(sizeof(CyberElf5) == sizeof(CyberElf));
 
-static void Elf5_Init(struct CyberElf5* p);
-static void Elf5_Update(struct CyberElf5* p);
-static void Elf5_Die(struct CyberElf5* p);
+static void Elf5_Init(CyberElf5* p);
+static void Elf5_Update(CyberElf5* p);
+static void Elf5_Die(CyberElf5* p);
 
-// clang-format off
 const ElfRoutine gElf5Routine = {
-    [ENTITY_INIT] =      (void*)Elf5_Init,
-    [ENTITY_UPDATE] =    (void*)Elf5_Update,
-    [ENTITY_DIE] =       (void*)Elf5_Die,
+    [ENTITY_INIT] = (void*)Elf5_Init,
+    [ENTITY_UPDATE] = (void*)Elf5_Update,
+    [ENTITY_DIE] = (void*)Elf5_Die,
     [ENTITY_DISAPPEAR] = (void*)DeleteElf,
-    [ENTITY_EXIT] =      (void*)DeleteEntity,
+    [ENTITY_EXIT] = (void*)DeleteEntity,
 };
-// clang-format on
 
-struct Entity* CreateElf5(struct Zero* player, u8 breed, u8 availability, u8 _) {
-  struct CyberElf5* p = (struct CyberElf5*)AllocEntityLast(gElfHeaderPtr);
+Entity* CreateElf5(Player* player, u8 variant, bool8 upgraded, u8 _) {
+  CyberElf5* p = AllocEntityLast(gElfHeaderPtr);
   if (p != NULL) {
-    INIT_ELF_ROUTINE(p, 5);
+    INIT_ELF_ROUTINE(p, CYBERELF_5);
     p->player = player;
-    (p->s).work[0] = breed, (p->s).work[1] = availability;
+    p->work[0] = variant, p->work[1] = upgraded;
   }
-  return (struct Entity*)p;
+  return (Entity*)p;
 }
 
-// --------------------------------------------
-
-static void Elf5_Init(struct CyberElf5* p) {
-  struct Zero* z = p->player;
-  struct Rect r = gZeroRanges[z->posture];
+static void Elf5_Init(CyberElf5* p) {
+  Player* z = p->player;
+  Rect r = gZeroTerrainBoxes[ZERO_B4(z)->bodyShape];
   gPause = TRUE;
   SET_ELF_ROUTINE(p, ENTITY_UPDATE);
-  InitNonAffineMotion(&p->s);
-  ResetDynamicMotion(&p->s);
-  (p->s).flags |= DISPLAY;
-  (p->s).flags |= FLIPABLE;
-  SetSpriteAnimation(p, MOTION(DM144_CYBERELF_NURSE, 0));
-  (p->s).spr.xflip = FALSE, (p->s).spr.oam.xflip = FALSE;
-  (p->s).flags &= ~X_FLIP;
-  (p->s).spr.oam.priority = 0;
-  (p->s).coord.x = (z->s).coord.x + r.x;
-  (p->s).coord.y = (z->s).coord.y + r.y;
+  EnableSpriteAnimation_Normal(p);
+  SetSpriteTableChara(p);
+  p->flags |= DISPLAY;
+  p->flags |= FLIPABLE;
+  SetSpriteAnimation(p, MOTION(CM144_CYBERELF_NURSE, 0));
+  SET_FACING_2(p, FALSE);
+  p->spr.oam.priority = 0;
+  p->pos.x = z->pos.x + r.x;
+  p->pos.y = z->pos.y + r.y;
   Elf5_Update(p);
 }
 
-static void Elf5_Update(struct CyberElf5* p) {
+static void Elf5_Update(CyberElf5* p) {
   UpdateSpriteAnimation(p);
   SET_ELF_ROUTINE(p, ENTITY_DIE);
   Elf5_Die(p);
 }
 
-// 0x080e35a8
-static void Elf5_Die(struct CyberElf5* p) {
+// 0x080E35A8
+static void Elf5_Die(CyberElf5* p) {
   u8** flags;
-  struct Zero_b4* b4;
-  struct Zero* z = p->player;
+  Player* z = p->player;
   gPause = FALSE;
-  flags = &gElfAvailability;
-  b4 = &(z->unk_b4);
-  (*flags)[z->unk_121] |= ELF_AVABILITY_USED;
-  (b4->status).fusions += 3;
+  flags = &gElfFlags;
+  (*flags)[ZERO_B4(z)->usingElf] |= ELF_FLAG_USED;
+  (ZERO_B4(z)->status).fusions += 3;
   if ((gScore.total)->fusionCount < 99) (gScore.total)->fusionCount++;
-  FUN_080bfce8(&(p->s).coord, 0);
-  (p->s).flags &= ~DISPLAY;
+  CreateElfParticleRing(&p->pos, 0);
+  p->flags &= ~DISPLAY;
   SET_ELF_ROUTINE(p, ENTITY_EXIT);
 }

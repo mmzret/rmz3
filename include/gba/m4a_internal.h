@@ -36,14 +36,15 @@
 #define SOUND_MODE_DA_BIT 0x00B00000
 #define SOUND_MODE_DA_BIT_SHIFT 20
 
-struct WaveData {
-  u16 type;
-  u16 status;
-  u32 freq;
-  u32 loopStart;
-  u32 size;    // number of samples
-  s8 data[1];  // samples
-};
+// 波形データの構造
+typedef struct WaveData {
+  u16 type;       // 0x00, タイプ
+  u16 status;     // 0x02, ステータス
+  u32 freq;       // 0x04, 周波数計算値
+  u32 loopStart;  // 0x08, ループ開始位置
+  u32 size;       // 0x0C, サンプリング数
+  s8 data[1];     // 0x10, サンプリングデータ配列(可変長)
+} WaveData;
 
 #define TONEDATA_TYPE_CGB 0x07
 #define TONEDATA_TYPE_FIX 0x08
@@ -53,17 +54,19 @@ struct WaveData {
 #define TONEDATA_P_S_PAN 0xc0
 #define TONEDATA_P_S_PAM TONEDATA_P_S_PAN
 
-struct ToneData {
-  u8 type;
-  u8 key;
-  u8 length;     // sound length (compatible sound)
-  u8 pan_sweep;  // pan or sweep (compatible sound ch. 1)
-  struct WaveData* wav;
-  u8 attack;
-  u8 decay;
-  u8 sustain;
-  u8 release;
-};
+// 音色データの構造
+typedef struct ToneData {
+  u8 type;        // 0x0, タイプ
+  u8 key;         // 0x1, オリジナルキー
+  u8 length;      // 0x2, 音の長さ（互換サウンド)
+  u8 pan_sweep;   // 0x3, パンポット or スイープ（互換サウンド１）
+  WaveData* wav;  // 0x4, 波形データのアドレス
+  u8 attack;      // 0x8, アタック
+  u8 decay;       // 0x9, ディケイ
+  u8 sustain;     // 0xA, サスティン
+  u8 release;     // 0xB, リリース
+} ToneData;       // 12 bytes
+static_assert(sizeof(ToneData) == 12);
 
 #define SOUND_CHANNEL_SF_START 0x80
 #define SOUND_CHANNEL_SF_STOP 0x40
@@ -82,7 +85,7 @@ struct ToneData {
 #define CGB_NRx2_ENV_DIR_DEC 0x00
 #define CGB_NRx2_ENV_DIR_INC 0x08
 
-struct CgbChannel {
+typedef struct CgbChannel {
   u8 statusFlags;
   u8 type;
   u8 rightVolume;
@@ -120,11 +123,12 @@ struct CgbChannel {
   void* prevChannelPointer;
   void* nextChannelPointer;
   u8 dummy4[8];
-};
+} CgbChannel;
+static_assert(sizeof(CgbChannel) == 64);
 
 struct MusicPlayerTrack;
 
-struct SoundChannel {
+typedef struct SoundChannel {
   u8 statusFlags;
   u8 type;
   u8 rightVolume;
@@ -158,7 +162,8 @@ struct SoundChannel {
   u32 dummy4;
   u16 xpi;
   u16 xpc;
-};
+} SoundChannel;
+static_assert(sizeof(SoundChannel) == 64);
 
 #define MAX_DIRECTSOUND_CHANNELS 12
 
@@ -178,7 +183,7 @@ typedef u32 (*MidiKeyToCgbFreqFunc)(u8, u8, u8);
 typedef void (*ExtVolPitFunc)(void);
 typedef void (*MPlayMainFunc)(struct MusicPlayerInfo*);
 
-struct SoundInfo {
+typedef struct SoundInfo {
   // This field is normally equal to ID_NUMBER but it is set to other
   // values during sensitive operations for locking purposes.
   // This field should be volatile but isn't. This could potentially cause
@@ -211,18 +216,18 @@ struct SoundInfo {
   PlyNoteFunc plynote;
   ExtVolPitFunc ExtVolPit;
   u8 gap2[16];
-  struct SoundChannel chans[MAX_DIRECTSOUND_CHANNELS];
-  s8 pcmBuffer[PCM_DMA_BUF_SIZE * 2];
-};
+  SoundChannel chans[MAX_DIRECTSOUND_CHANNELS];
+  s8 ALIGNED(4) pcmBuffer[PCM_DMA_BUF_SIZE * 2];
+} SoundInfo;
 
-struct SongHeader {
-  u8 trackCount;
-  u8 blockCount;
-  u8 priority;
-  u8 reverb;
-  struct ToneData* tone;
-  u8* part[1];
-};
+typedef struct SongHeader {
+  u8 trackCount;   // 0x00
+  u8 blockCount;   // 0x01
+  u8 priority;     // 0x02
+  u8 reverb;       // 0x03
+  ToneData* tone;  // 0x04
+  u8* part[1];     // 0x08
+} SongHeader;
 
 #define MPT_FLG_VOLSET 0x01
 #define MPT_FLG_VOLCHG 0x03
@@ -231,7 +236,7 @@ struct SongHeader {
 #define MPT_FLG_START 0x40
 #define MPT_FLG_EXIST 0x80
 
-struct MusicPlayerTrack {
+typedef struct MusicPlayerTrack {
   u8 flags;
   u8 wait;
   u8 patternLevel;
@@ -264,14 +269,15 @@ struct MusicPlayerTrack {
   u8 priority;
   u8 pseudoEchoVolume;
   u8 pseudoEchoLength;
-  struct SoundChannel* chan;
-  struct ToneData tone;
+  SoundChannel* chan;
+  ToneData tone;
   u8 gap[10];
   u16 unk_3A;
   u32 unk_3C;
   u8* cmdPtr;
   u8* patternStack[3];
-};
+} MusicPlayerTrack;
+static_assert(sizeof(MusicPlayerTrack) == 80);
 
 #define MUSICPLAYER_STATUS_TRACK 0x0000ffff
 #define MUSICPLAYER_STATUS_PAUSE 0x80000000
@@ -283,8 +289,9 @@ struct MusicPlayerTrack {
 #define FADE_VOL_MAX 64
 #define FADE_VOL_SHIFT 2
 
-struct MusicPlayerInfo {
-  struct SongHeader* songHeader;
+// a.k.a. MusicPlayerArea
+typedef struct MusicPlayerInfo {
+  SongHeader* songHeader;
   u32 status;
   u8 trackCount;
   u8 priority;
@@ -301,27 +308,30 @@ struct MusicPlayerInfo {
   u16 fadeOC;
   u16 fadeOV;
   struct MusicPlayerTrack* tracks;
-  struct ToneData* tone;
+  ToneData* tone;
   u32 ident;
   MPlayMainFunc MPlayMainNext;
   struct MusicPlayerInfo* musicPlayerNext;
-};
+} MusicPlayerInfo;
+static_assert(sizeof(MusicPlayerInfo) == 64);
 
-struct MusicPlayer {
-  struct MusicPlayerInfo* info;
-  struct MusicPlayerTrack* track;
-  u8 unk_8;
-  u16 unk_A;
-};
+typedef struct {
+  struct MusicPlayerInfo* info;    // 0x0
+  struct MusicPlayerTrack* track;  // 0x4
+  u8 unk_8;                        // 0x8
+  u16 unk_A;                       // 0xA
+} MusicPlayer;
+static_assert(sizeof(MusicPlayer) == 12);
 
-struct Song {
-  struct SongHeader* header;
-  u16 ms;
-  u16 me;
-};
+typedef struct {
+  SongHeader* header;  // 0x0
+  u16 ms;              // 0x4
+  u16 me;              // 0x6
+} Song;
+static_assert(sizeof(Song) == 8);
 
-extern const struct MusicPlayer gMPlayTable[];
-extern const struct Song gSongTable[];
+extern const MusicPlayer gMPlayTable[];
+extern const Song gSongTable[];
 
 extern u8 gMPlayMemAccArea[];
 
@@ -356,7 +366,7 @@ void MPlayMain(struct MusicPlayerInfo*);
 void RealClearChain(void* x);
 
 void MPlayContinue(struct MusicPlayerInfo* mplayInfo);
-void MPlayStart(struct MusicPlayerInfo* mplayInfo, struct SongHeader* songHeader);
+void MPlayStart(struct MusicPlayerInfo* mplayInfo, SongHeader* songHeader);
 void m4aMPlayStop(struct MusicPlayerInfo* mplayInfo);
 void FadeOutBody(struct MusicPlayerInfo* mplayInfo);
 void TrkVolPitSet(struct MusicPlayerInfo* mplayInfo, struct MusicPlayerTrack* track);

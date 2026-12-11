@@ -1,18 +1,20 @@
 #include "pickup.h"
 
 #include "entity.h"
+#include "entity_pool.h"
 #include "global.h"
+
+EntityHeader* gPickupHeaderPtr;
 
 extern const PickupRoutine gPickupItemRoutine;
 extern const PickupRoutine gPickupDiskRoutine;
 
-// 0x08371a10
 const PickupRoutine* const gPickupFnTable[2] = {
-    &gPickupItemRoutine,
-    &gPickupDiskRoutine,
-};
+    [ITEM_GENERAL] = &gPickupItemRoutine,
+    [ITEM_DISK] = &gPickupDiskRoutine,
+};  // 0x08371A10
 
-void InitPickupHeader(struct EntityHeader* h, Pickup* p, s16 len) {
+void InitPickupHeader(EntityHeader* h, Pickup* p, s16 len) {
   s16 i;
 
   InitEntityHeader(h, ENTITY_ITEM, (void*)p, sizeof(Pickup), len);
@@ -23,7 +25,7 @@ void InitPickupHeader(struct EntityHeader* h, Pickup* p, s16 len) {
   gPickupHeaderPtr = h;
 }
 
-void DeletePickup(struct Entity* p) {
+void DeletePickup(Entity* p) {
   p->flags &= ~DISPLAY;
   SET_ITEM_ROUTINE(p, ENTITY_EXIT);
 }

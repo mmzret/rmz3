@@ -6,17 +6,7 @@
 .section .rodata
 .set BGP, 16
 
-.macro ac_data target duration
-	.byte \target, \duration
-.endm
-
-.macro ac_goto dst
-	.byte \dst, 254
-.endm
-
-.macro ac_end
-	.byte 0, 255
-.endm
+.include "asm/macros/anim.inc"
 
 .global gPlttAnimDataOffsets
 gPlttAnimDataOffsets: @ 0x085B5CD0
@@ -3447,1759 +3437,1759 @@ gPlttAnimScriptTable: @ 0x085BE764
 gPlttAnimScript000: @ 0x085BEBC8
 	.4byte PlttAnimScript000_0
 	PlttAnimScript000_0:
-		ac_data 0, 10 @ 0
-		ac_data 1, 5 @ 1
-		ac_data 2, 5 @ 2
-		ac_data 3, 3 @ 3
-		ac_data 4, 3 @ 4
-		ac_data 5, 10 @ 5
+		ac_frame idx=0, duration=10 @ 0
+		ac_frame idx=1, duration=5 @ 1
+		ac_frame idx=2, duration=5 @ 2
+		ac_frame idx=3, duration=3 @ 3
+		ac_frame idx=4, duration=3 @ 4
+		ac_frame idx=5, duration=10 @ 5
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript001: @ 0x085BEBDC
 	.4byte PlttAnimScript001_0
 	PlttAnimScript001_0:
-		ac_data 0, 10 @ 0
-		ac_data 1, 5 @ 1
-		ac_data 2, 5 @ 2
-		ac_data 3, 3 @ 3
-		ac_data 4, 3 @ 4
-		ac_data 5, 10 @ 5
+		ac_frame idx=0, duration=10 @ 0
+		ac_frame idx=1, duration=5 @ 1
+		ac_frame idx=2, duration=5 @ 2
+		ac_frame idx=3, duration=3 @ 3
+		ac_frame idx=4, duration=3 @ 4
+		ac_frame idx=5, duration=10 @ 5
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript002: @ 0x085BEBF0
 	.4byte PlttAnimScript002_0
 	PlttAnimScript002_0:
-		ac_data 0, 10 @ 0
-		ac_data 1, 5 @ 1
-		ac_data 2, 5 @ 2
-		ac_data 3, 3 @ 3
-		ac_data 4, 3 @ 4
-		ac_data 5, 10 @ 5
+		ac_frame idx=0, duration=10 @ 0
+		ac_frame idx=1, duration=5 @ 1
+		ac_frame idx=2, duration=5 @ 2
+		ac_frame idx=3, duration=3 @ 3
+		ac_frame idx=4, duration=3 @ 4
+		ac_frame idx=5, duration=10 @ 5
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript003: @ 0x085BEC04
 	.4byte PlttAnimScript003_0
 	PlttAnimScript003_0:
-		ac_data 0, 10 @ 0
+		ac_frame idx=0, duration=10 @ 0
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript004: @ 0x085BEC0C
 	.4byte PlttAnimScript004_0
 	PlttAnimScript004_0:
-		ac_data 0, 30 @ 0
-		ac_data 1, 10 @ 1
-		ac_data 2, 10 @ 2
-		ac_data 3, 10 @ 3
-		ac_data 4, 30 @ 4
-		ac_data 3, 10 @ 5
-		ac_data 2, 10 @ 6
-		ac_data 1, 10 @ 7
+		ac_frame idx=0, duration=30 @ 0
+		ac_frame idx=1, duration=10 @ 1
+		ac_frame idx=2, duration=10 @ 2
+		ac_frame idx=3, duration=10 @ 3
+		ac_frame idx=4, duration=30 @ 4
+		ac_frame idx=3, duration=10 @ 5
+		ac_frame idx=2, duration=10 @ 6
+		ac_frame idx=1, duration=10 @ 7
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript005: @ 0x085BEC24
 	.4byte PlttAnimScript005_0
 	PlttAnimScript005_0:
-		ac_data 0, 75 @ 0
-		ac_data 1, 9 @ 1
-		ac_data 2, 9 @ 2
-		ac_data 3, 9 @ 3
-		ac_data 4, 9 @ 4
-		ac_data 5, 9 @ 5
-		ac_data 6, 9 @ 6
-		ac_data 7, 9 @ 7
-		ac_data 8, 80 @ 8
-		ac_data 7, 9 @ 9
-		ac_data 6, 9 @ 10
-		ac_data 5, 9 @ 11
-		ac_data 4, 9 @ 12
-		ac_data 3, 9 @ 13
-		ac_data 2, 9 @ 14
-		ac_data 1, 9 @ 15
+		ac_frame idx=0, duration=75 @ 0
+		ac_frame idx=1, duration=9 @ 1
+		ac_frame idx=2, duration=9 @ 2
+		ac_frame idx=3, duration=9 @ 3
+		ac_frame idx=4, duration=9 @ 4
+		ac_frame idx=5, duration=9 @ 5
+		ac_frame idx=6, duration=9 @ 6
+		ac_frame idx=7, duration=9 @ 7
+		ac_frame idx=8, duration=80 @ 8
+		ac_frame idx=7, duration=9 @ 9
+		ac_frame idx=6, duration=9 @ 10
+		ac_frame idx=5, duration=9 @ 11
+		ac_frame idx=4, duration=9 @ 12
+		ac_frame idx=3, duration=9 @ 13
+		ac_frame idx=2, duration=9 @ 14
+		ac_frame idx=1, duration=9 @ 15
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript006: @ 0x085BEC4C
 	.4byte PlttAnimScript006_0
 	PlttAnimScript006_0:
-		ac_data 0, 54 @ 0
-		ac_data 1, 6 @ 1
-		ac_data 2, 9 @ 2
-		ac_data 3, 15 @ 3
-		ac_data 4, 30 @ 4
-		ac_data 3, 15 @ 5
-		ac_data 2, 9 @ 6
-		ac_data 1, 6 @ 7
+		ac_frame idx=0, duration=54 @ 0
+		ac_frame idx=1, duration=6 @ 1
+		ac_frame idx=2, duration=9 @ 2
+		ac_frame idx=3, duration=15 @ 3
+		ac_frame idx=4, duration=30 @ 4
+		ac_frame idx=3, duration=15 @ 5
+		ac_frame idx=2, duration=9 @ 6
+		ac_frame idx=1, duration=6 @ 7
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript007: @ 0x085BEC64
 	.4byte PlttAnimScript007_0
 	PlttAnimScript007_0:
-		ac_data 0, 80 @ 0
-		ac_data 1, 9 @ 1
-		ac_data 2, 9 @ 2
-		ac_data 3, 9 @ 3
-		ac_data 4, 9 @ 4
-		ac_data 5, 9 @ 5
-		ac_data 6, 9 @ 6
-		ac_data 7, 9 @ 7
-		ac_data 8, 80 @ 8
-		ac_data 7, 9 @ 9
-		ac_data 6, 9 @ 10
-		ac_data 5, 9 @ 11
-		ac_data 4, 9 @ 12
-		ac_data 3, 9 @ 13
-		ac_data 2, 9 @ 14
-		ac_data 1, 9 @ 15
+		ac_frame idx=0, duration=80 @ 0
+		ac_frame idx=1, duration=9 @ 1
+		ac_frame idx=2, duration=9 @ 2
+		ac_frame idx=3, duration=9 @ 3
+		ac_frame idx=4, duration=9 @ 4
+		ac_frame idx=5, duration=9 @ 5
+		ac_frame idx=6, duration=9 @ 6
+		ac_frame idx=7, duration=9 @ 7
+		ac_frame idx=8, duration=80 @ 8
+		ac_frame idx=7, duration=9 @ 9
+		ac_frame idx=6, duration=9 @ 10
+		ac_frame idx=5, duration=9 @ 11
+		ac_frame idx=4, duration=9 @ 12
+		ac_frame idx=3, duration=9 @ 13
+		ac_frame idx=2, duration=9 @ 14
+		ac_frame idx=1, duration=9 @ 15
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript008: @ 0x085BEC8C
 	.4byte PlttAnimScript008_0
 	PlttAnimScript008_0:
-		ac_data 0, 9 @ 0
-		ac_data 1, 9 @ 1
-		ac_data 2, 9 @ 2
-		ac_data 3, 9 @ 3
-		ac_data 4, 9 @ 4
-		ac_data 5, 9 @ 5
-		ac_data 6, 9 @ 6
-		ac_data 7, 9 @ 7
-		ac_data 8, 80 @ 8
-		ac_data 9, 9 @ 9
-		ac_data 10, 9 @ 10
-		ac_data 11, 9 @ 11
+		ac_frame idx=0, duration=9 @ 0
+		ac_frame idx=1, duration=9 @ 1
+		ac_frame idx=2, duration=9 @ 2
+		ac_frame idx=3, duration=9 @ 3
+		ac_frame idx=4, duration=9 @ 4
+		ac_frame idx=5, duration=9 @ 5
+		ac_frame idx=6, duration=9 @ 6
+		ac_frame idx=7, duration=9 @ 7
+		ac_frame idx=8, duration=80 @ 8
+		ac_frame idx=9, duration=9 @ 9
+		ac_frame idx=10, duration=9 @ 10
+		ac_frame idx=11, duration=9 @ 11
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript009: @ 0x085BECAC
 	.4byte PlttAnimScript009_0
 	PlttAnimScript009_0:
-		ac_data 0, 45 @ 0
-		ac_data 1, 12 @ 1
-		ac_data 2, 12 @ 2
-		ac_data 3, 12 @ 3
-		ac_data 4, 12 @ 4
-		ac_data 5, 12 @ 5
-		ac_data 6, 12 @ 6
-		ac_data 7, 12 @ 7
-		ac_data 8, 75 @ 8
-		ac_data 7, 12 @ 9
-		ac_data 6, 12 @ 10
-		ac_data 5, 12 @ 11
-		ac_data 4, 12 @ 12
-		ac_data 3, 12 @ 13
-		ac_data 2, 12 @ 14
-		ac_data 1, 12 @ 15
+		ac_frame idx=0, duration=45 @ 0
+		ac_frame idx=1, duration=12 @ 1
+		ac_frame idx=2, duration=12 @ 2
+		ac_frame idx=3, duration=12 @ 3
+		ac_frame idx=4, duration=12 @ 4
+		ac_frame idx=5, duration=12 @ 5
+		ac_frame idx=6, duration=12 @ 6
+		ac_frame idx=7, duration=12 @ 7
+		ac_frame idx=8, duration=75 @ 8
+		ac_frame idx=7, duration=12 @ 9
+		ac_frame idx=6, duration=12 @ 10
+		ac_frame idx=5, duration=12 @ 11
+		ac_frame idx=4, duration=12 @ 12
+		ac_frame idx=3, duration=12 @ 13
+		ac_frame idx=2, duration=12 @ 14
+		ac_frame idx=1, duration=12 @ 15
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript010: @ 0x085BECD4
 	.4byte PlttAnimScript010_0
 	PlttAnimScript010_0:
-		ac_data 0, 60 @ 0
-		ac_data 1, 12 @ 1
-		ac_data 2, 12 @ 2
-		ac_data 3, 12 @ 3
-		ac_data 4, 12 @ 4
-		ac_data 5, 75 @ 5
-		ac_data 4, 12 @ 6
-		ac_data 3, 12 @ 7
-		ac_data 2, 12 @ 8
-		ac_data 1, 12 @ 9
+		ac_frame idx=0, duration=60 @ 0
+		ac_frame idx=1, duration=12 @ 1
+		ac_frame idx=2, duration=12 @ 2
+		ac_frame idx=3, duration=12 @ 3
+		ac_frame idx=4, duration=12 @ 4
+		ac_frame idx=5, duration=75 @ 5
+		ac_frame idx=4, duration=12 @ 6
+		ac_frame idx=3, duration=12 @ 7
+		ac_frame idx=2, duration=12 @ 8
+		ac_frame idx=1, duration=12 @ 9
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript011: @ 0x085BECF0
 	.4byte PlttAnimScript011_0
 	PlttAnimScript011_0:
-		ac_data 0, 2 @ 0
-		ac_data 1, 2 @ 1
-		ac_data 2, 2 @ 2
-		ac_data 3, 2 @ 3
-		ac_data 4, 2 @ 4
-		ac_data 5, 2 @ 5
-		ac_data 6, 2 @ 6
-		ac_data 7, 2 @ 7
-		ac_data 8, 2 @ 8
-		ac_data 9, 2 @ 9
-		ac_data 10, 2 @ 10
-		ac_data 11, 2 @ 11
+		ac_frame idx=0, duration=2 @ 0
+		ac_frame idx=1, duration=2 @ 1
+		ac_frame idx=2, duration=2 @ 2
+		ac_frame idx=3, duration=2 @ 3
+		ac_frame idx=4, duration=2 @ 4
+		ac_frame idx=5, duration=2 @ 5
+		ac_frame idx=6, duration=2 @ 6
+		ac_frame idx=7, duration=2 @ 7
+		ac_frame idx=8, duration=2 @ 8
+		ac_frame idx=9, duration=2 @ 9
+		ac_frame idx=10, duration=2 @ 10
+		ac_frame idx=11, duration=2 @ 11
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript012: @ 0x085BED10
 	.4byte PlttAnimScript012_0
 	PlttAnimScript012_0:
-		ac_data 0, 3 @ 0
-		ac_data 1, 3 @ 1
-		ac_data 2, 3 @ 2
-		ac_data 3, 3 @ 3
-		ac_data 4, 3 @ 4
-		ac_data 5, 3 @ 5
+		ac_frame idx=0, duration=3 @ 0
+		ac_frame idx=1, duration=3 @ 1
+		ac_frame idx=2, duration=3 @ 2
+		ac_frame idx=3, duration=3 @ 3
+		ac_frame idx=4, duration=3 @ 4
+		ac_frame idx=5, duration=3 @ 5
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript013: @ 0x085BED24
 	.4byte PlttAnimScript013_0
 	PlttAnimScript013_0:
-		ac_data 5, 3 @ 0
-		ac_data 4, 3 @ 1
-		ac_data 3, 3 @ 2
-		ac_data 2, 3 @ 3
-		ac_data 1, 3 @ 4
-		ac_data 0, 3 @ 5
+		ac_frame idx=5, duration=3 @ 0
+		ac_frame idx=4, duration=3 @ 1
+		ac_frame idx=3, duration=3 @ 2
+		ac_frame idx=2, duration=3 @ 3
+		ac_frame idx=1, duration=3 @ 4
+		ac_frame idx=0, duration=3 @ 5
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript014: @ 0x085BED38
 	.4byte PlttAnimScript014_0
 	PlttAnimScript014_0:
-		ac_data 0, 10 @ 0
-		ac_data 1, 3 @ 1
-		ac_data 2, 3 @ 2
-		ac_data 3, 3 @ 3
-		ac_data 4, 3 @ 4
+		ac_frame idx=0, duration=10 @ 0
+		ac_frame idx=1, duration=3 @ 1
+		ac_frame idx=2, duration=3 @ 2
+		ac_frame idx=3, duration=3 @ 3
+		ac_frame idx=4, duration=3 @ 4
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript015: @ 0x085BED48
 	.4byte PlttAnimScript015_0
 	PlttAnimScript015_0:
-		ac_data 0, 3 @ 0
-		ac_data 1, 3 @ 1
-		ac_data 2, 3 @ 2
-		ac_data 3, 3 @ 3
-		ac_data 4, 3 @ 4
-		ac_data 5, 3 @ 5
-		ac_data 6, 3 @ 6
-		ac_data 7, 3 @ 7
-		ac_data 8, 3 @ 8
-		ac_data 9, 3 @ 9
+		ac_frame idx=0, duration=3 @ 0
+		ac_frame idx=1, duration=3 @ 1
+		ac_frame idx=2, duration=3 @ 2
+		ac_frame idx=3, duration=3 @ 3
+		ac_frame idx=4, duration=3 @ 4
+		ac_frame idx=5, duration=3 @ 5
+		ac_frame idx=6, duration=3 @ 6
+		ac_frame idx=7, duration=3 @ 7
+		ac_frame idx=8, duration=3 @ 8
+		ac_frame idx=9, duration=3 @ 9
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript016: @ 0x085BED64
 	.4byte PlttAnimScript016_0
 	PlttAnimScript016_0:
-		ac_data 0, 3 @ 0
-		ac_data 1, 3 @ 1
-		ac_data 2, 3 @ 2
-		ac_data 3, 3 @ 3
-		ac_data 4, 3 @ 4
+		ac_frame idx=0, duration=3 @ 0
+		ac_frame idx=1, duration=3 @ 1
+		ac_frame idx=2, duration=3 @ 2
+		ac_frame idx=3, duration=3 @ 3
+		ac_frame idx=4, duration=3 @ 4
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript017: @ 0x085BED74
 	.4byte PlttAnimScript017_0
 	PlttAnimScript017_0:
-		ac_data 4, 10 @ 0
-		ac_data 3, 3 @ 1
-		ac_data 2, 3 @ 2
-		ac_data 1, 3 @ 3
-		ac_data 0, 3 @ 4
+		ac_frame idx=4, duration=10 @ 0
+		ac_frame idx=3, duration=3 @ 1
+		ac_frame idx=2, duration=3 @ 2
+		ac_frame idx=1, duration=3 @ 3
+		ac_frame idx=0, duration=3 @ 4
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript018: @ 0x085BED84
 	.4byte PlttAnimScript018_0
 	PlttAnimScript018_0:
-		ac_data 4, 3 @ 0
-		ac_data 3, 3 @ 1
-		ac_data 2, 3 @ 2
-		ac_data 1, 3 @ 3
-		ac_data 0, 10 @ 4
+		ac_frame idx=4, duration=3 @ 0
+		ac_frame idx=3, duration=3 @ 1
+		ac_frame idx=2, duration=3 @ 2
+		ac_frame idx=1, duration=3 @ 3
+		ac_frame idx=0, duration=10 @ 4
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript019: @ 0x085BED94
 	.4byte PlttAnimScript019_0
 	PlttAnimScript019_0:
-		ac_data 0, 10 @ 0
-		ac_data 1, 3 @ 1
-		ac_data 2, 3 @ 2
-		ac_data 3, 3 @ 3
-		ac_data 4, 3 @ 4
+		ac_frame idx=0, duration=10 @ 0
+		ac_frame idx=1, duration=3 @ 1
+		ac_frame idx=2, duration=3 @ 2
+		ac_frame idx=3, duration=3 @ 3
+		ac_frame idx=4, duration=3 @ 4
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript020: @ 0x085BEDA4
 	.4byte PlttAnimScript020_0
 	PlttAnimScript020_0:
-		ac_data 0, 3 @ 0
-		ac_data 1, 3 @ 1
-		ac_data 2, 3 @ 2
-		ac_data 3, 3 @ 3
-		ac_data 4, 3 @ 4
-		ac_data 5, 3 @ 5
-		ac_data 6, 3 @ 6
-		ac_data 7, 3 @ 7
-		ac_data 8, 3 @ 8
-		ac_data 9, 3 @ 9
+		ac_frame idx=0, duration=3 @ 0
+		ac_frame idx=1, duration=3 @ 1
+		ac_frame idx=2, duration=3 @ 2
+		ac_frame idx=3, duration=3 @ 3
+		ac_frame idx=4, duration=3 @ 4
+		ac_frame idx=5, duration=3 @ 5
+		ac_frame idx=6, duration=3 @ 6
+		ac_frame idx=7, duration=3 @ 7
+		ac_frame idx=8, duration=3 @ 8
+		ac_frame idx=9, duration=3 @ 9
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript021: @ 0x085BEDC0
 	.4byte PlttAnimScript021_0
 	PlttAnimScript021_0:
-		ac_data 0, 3 @ 0
-		ac_data 1, 3 @ 1
-		ac_data 2, 3 @ 2
-		ac_data 3, 3 @ 3
-		ac_data 4, 3 @ 4
+		ac_frame idx=0, duration=3 @ 0
+		ac_frame idx=1, duration=3 @ 1
+		ac_frame idx=2, duration=3 @ 2
+		ac_frame idx=3, duration=3 @ 3
+		ac_frame idx=4, duration=3 @ 4
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript022: @ 0x085BEDD0
 	.4byte PlttAnimScript022_0
 	PlttAnimScript022_0:
-		ac_data 4, 10 @ 0
-		ac_data 3, 3 @ 1
-		ac_data 2, 3 @ 2
-		ac_data 1, 3 @ 3
-		ac_data 0, 3 @ 4
+		ac_frame idx=4, duration=10 @ 0
+		ac_frame idx=3, duration=3 @ 1
+		ac_frame idx=2, duration=3 @ 2
+		ac_frame idx=1, duration=3 @ 3
+		ac_frame idx=0, duration=3 @ 4
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript023: @ 0x085BEDE0
 	.4byte PlttAnimScript023_0
 	PlttAnimScript023_0:
-		ac_data 4, 3 @ 0
-		ac_data 3, 3 @ 1
-		ac_data 2, 3 @ 2
-		ac_data 1, 3 @ 3
-		ac_data 0, 10 @ 4
+		ac_frame idx=4, duration=3 @ 0
+		ac_frame idx=3, duration=3 @ 1
+		ac_frame idx=2, duration=3 @ 2
+		ac_frame idx=1, duration=3 @ 3
+		ac_frame idx=0, duration=10 @ 4
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript024: @ 0x085BEDF0
 	.4byte PlttAnimScript024_0
 	PlttAnimScript024_0:
-		ac_data 0, 2 @ 0
-		ac_data 1, 2 @ 1
-		ac_data 2, 2 @ 2
-		ac_data 3, 2 @ 3
-		ac_data 4, 2 @ 4
-		ac_data 5, 2 @ 5
-		ac_data 4, 2 @ 6
-		ac_data 5, 2 @ 7
-		ac_data 6, 2 @ 8
-		ac_data 7, 2 @ 9
-		ac_data 8, 2 @ 10
-		ac_data 9, 2 @ 11
+		ac_frame idx=0, duration=2 @ 0
+		ac_frame idx=1, duration=2 @ 1
+		ac_frame idx=2, duration=2 @ 2
+		ac_frame idx=3, duration=2 @ 3
+		ac_frame idx=4, duration=2 @ 4
+		ac_frame idx=5, duration=2 @ 5
+		ac_frame idx=4, duration=2 @ 6
+		ac_frame idx=5, duration=2 @ 7
+		ac_frame idx=6, duration=2 @ 8
+		ac_frame idx=7, duration=2 @ 9
+		ac_frame idx=8, duration=2 @ 10
+		ac_frame idx=9, duration=2 @ 11
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript025: @ 0x085BEE10
 	.4byte PlttAnimScript025_0
 	PlttAnimScript025_0:
-		ac_data 0, 4 @ 0
-		ac_data 1, 4 @ 1
+		ac_frame idx=0, duration=4 @ 0
+		ac_frame idx=1, duration=4 @ 1
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript026: @ 0x085BEE1C
 	.4byte PlttAnimScript026_0
 	PlttAnimScript026_0:
-		ac_data 0, 2 @ 0
-		ac_data 1, 2 @ 1
-		ac_data 2, 2 @ 2
-		ac_data 3, 2 @ 3
-		ac_data 4, 2 @ 4
-		ac_data 5, 2 @ 5
-		ac_data 6, 4 @ 6
-		ac_data 5, 4 @ 7
-		ac_data 6, 4 @ 8
+		ac_frame idx=0, duration=2 @ 0
+		ac_frame idx=1, duration=2 @ 1
+		ac_frame idx=2, duration=2 @ 2
+		ac_frame idx=3, duration=2 @ 3
+		ac_frame idx=4, duration=2 @ 4
+		ac_frame idx=5, duration=2 @ 5
+		ac_frame idx=6, duration=4 @ 6
+		ac_frame idx=5, duration=4 @ 7
+		ac_frame idx=6, duration=4 @ 8
 		ac_goto 7
 
 .balign 4, 0
 gPlttAnimScript027: @ 0x085BEE34
 	.4byte PlttAnimScript027_0
 	PlttAnimScript027_0:
-		ac_data 0, 4 @ 0
-		ac_data 1, 4 @ 1
-		ac_data 2, 4 @ 2
-		ac_data 3, 4 @ 3
+		ac_frame idx=0, duration=4 @ 0
+		ac_frame idx=1, duration=4 @ 1
+		ac_frame idx=2, duration=4 @ 2
+		ac_frame idx=3, duration=4 @ 3
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript028: @ 0x085BEE44
 	.4byte PlttAnimScript028_0
 	PlttAnimScript028_0:
-		ac_data 3, 4 @ 0
-		ac_data 2, 4 @ 1
-		ac_data 1, 4 @ 2
-		ac_data 0, 4 @ 3
+		ac_frame idx=3, duration=4 @ 0
+		ac_frame idx=2, duration=4 @ 1
+		ac_frame idx=1, duration=4 @ 2
+		ac_frame idx=0, duration=4 @ 3
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript029: @ 0x085BEE54
 	.4byte PlttAnimScript029_0
 	PlttAnimScript029_0:
-		ac_data 0, 10 @ 0
-		ac_data 1, 3 @ 1
-		ac_data 2, 3 @ 2
-		ac_data 3, 3 @ 3
-		ac_data 4, 3 @ 4
-		ac_data 5, 3 @ 5
+		ac_frame idx=0, duration=10 @ 0
+		ac_frame idx=1, duration=3 @ 1
+		ac_frame idx=2, duration=3 @ 2
+		ac_frame idx=3, duration=3 @ 3
+		ac_frame idx=4, duration=3 @ 4
+		ac_frame idx=5, duration=3 @ 5
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript030: @ 0x085BEE68
 	.4byte PlttAnimScript030_0
 	PlttAnimScript030_0:
-		ac_data 0, 3 @ 0
-		ac_data 1, 3 @ 1
-		ac_data 2, 3 @ 2
-		ac_data 3, 3 @ 3
-		ac_data 4, 3 @ 4
-		ac_data 5, 3 @ 5
-		ac_data 6, 3 @ 6
-		ac_data 7, 3 @ 7
-		ac_data 8, 3 @ 8
-		ac_data 9, 3 @ 9
-		ac_data 10, 3 @ 10
-		ac_data 11, 3 @ 11
-		ac_data 12, 3 @ 12
-		ac_data 13, 3 @ 13
-		ac_data 14, 3 @ 14
-		ac_data 15, 3 @ 15
-		ac_data 16, 3 @ 16
-		ac_data 17, 3 @ 17
-		ac_data 18, 3 @ 18
-		ac_data 19, 3 @ 19
+		ac_frame idx=0, duration=3 @ 0
+		ac_frame idx=1, duration=3 @ 1
+		ac_frame idx=2, duration=3 @ 2
+		ac_frame idx=3, duration=3 @ 3
+		ac_frame idx=4, duration=3 @ 4
+		ac_frame idx=5, duration=3 @ 5
+		ac_frame idx=6, duration=3 @ 6
+		ac_frame idx=7, duration=3 @ 7
+		ac_frame idx=8, duration=3 @ 8
+		ac_frame idx=9, duration=3 @ 9
+		ac_frame idx=10, duration=3 @ 10
+		ac_frame idx=11, duration=3 @ 11
+		ac_frame idx=12, duration=3 @ 12
+		ac_frame idx=13, duration=3 @ 13
+		ac_frame idx=14, duration=3 @ 14
+		ac_frame idx=15, duration=3 @ 15
+		ac_frame idx=16, duration=3 @ 16
+		ac_frame idx=17, duration=3 @ 17
+		ac_frame idx=18, duration=3 @ 18
+		ac_frame idx=19, duration=3 @ 19
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript031: @ 0x085BEE98
 	.4byte PlttAnimScript031_0
 	PlttAnimScript031_0:
-		ac_data 4, 3 @ 0
-		ac_data 3, 3 @ 1
-		ac_data 2, 3 @ 2
-		ac_data 1, 3 @ 3
-		ac_data 0, 3 @ 4
+		ac_frame idx=4, duration=3 @ 0
+		ac_frame idx=3, duration=3 @ 1
+		ac_frame idx=2, duration=3 @ 2
+		ac_frame idx=1, duration=3 @ 3
+		ac_frame idx=0, duration=3 @ 4
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript032: @ 0x085BEEA8
 	.4byte PlttAnimScript032_0
 	PlttAnimScript032_0:
-		ac_data 0, 1 @ 0
-		ac_data 1, 1 @ 1
-		ac_data 2, 1 @ 2
-		ac_data 3, 1 @ 3
-		ac_data 4, 1 @ 4
-		ac_data 5, 1 @ 5
-		ac_data 6, 1 @ 6
-		ac_data 7, 1 @ 7
-		ac_data 8, 1 @ 8
-		ac_data 9, 1 @ 9
-		ac_data 10, 1 @ 10
-		ac_data 11, 1 @ 11
-		ac_data 12, 1 @ 12
-		ac_data 13, 1 @ 13
-		ac_data 14, 1 @ 14
-		ac_data 15, 1 @ 15
-		ac_data 16, 1 @ 16
-		ac_data 17, 1 @ 17
-		ac_data 18, 1 @ 18
-		ac_data 19, 1 @ 19
-		ac_data 20, 30 @ 20
-		ac_data 21, 6 @ 21
-		ac_data 22, 6 @ 22
-		ac_data 23, 3 @ 23
-		ac_data 24, 3 @ 24
-		ac_data 23, 3 @ 25
-		ac_data 22, 3 @ 26
-		ac_data 21, 6 @ 27
-		ac_data 20, 8 @ 28
-		ac_data 21, 6 @ 29
-		ac_data 22, 3 @ 30
-		ac_data 23, 3 @ 31
-		ac_data 24, 3 @ 32
-		ac_data 23, 3 @ 33
-		ac_data 22, 3 @ 34
-		ac_data 21, 6 @ 35
-		ac_data 20, 8 @ 36
-		ac_data 21, 6 @ 37
-		ac_data 22, 3 @ 38
-		ac_data 23, 3 @ 39
-		ac_data 24, 3 @ 40
-		ac_data 23, 3 @ 41
-		ac_data 22, 3 @ 42
-		ac_data 21, 6 @ 43
-		ac_data 20, 20 @ 44
-		ac_data 25, 2 @ 45
-		ac_data 26, 2 @ 46
-		ac_data 27, 2 @ 47
-		ac_data 28, 7 @ 48
-		ac_data 29, 2 @ 49
-		ac_data 30, 2 @ 50
-		ac_data 31, 2 @ 51
-		ac_data 32, 7 @ 52
-		ac_data 33, 2 @ 53
-		ac_data 34, 2 @ 54
-		ac_data 35, 2 @ 55
-		ac_data 36, 7 @ 56
-		ac_data 37, 2 @ 57
-		ac_data 38, 2 @ 58
-		ac_data 39, 2 @ 59
-		ac_data 40, 7 @ 60
-		ac_data 41, 2 @ 61
-		ac_data 42, 2 @ 62
-		ac_data 43, 2 @ 63
-		ac_data 0, 50 @ 64
+		ac_frame idx=0, duration=1 @ 0
+		ac_frame idx=1, duration=1 @ 1
+		ac_frame idx=2, duration=1 @ 2
+		ac_frame idx=3, duration=1 @ 3
+		ac_frame idx=4, duration=1 @ 4
+		ac_frame idx=5, duration=1 @ 5
+		ac_frame idx=6, duration=1 @ 6
+		ac_frame idx=7, duration=1 @ 7
+		ac_frame idx=8, duration=1 @ 8
+		ac_frame idx=9, duration=1 @ 9
+		ac_frame idx=10, duration=1 @ 10
+		ac_frame idx=11, duration=1 @ 11
+		ac_frame idx=12, duration=1 @ 12
+		ac_frame idx=13, duration=1 @ 13
+		ac_frame idx=14, duration=1 @ 14
+		ac_frame idx=15, duration=1 @ 15
+		ac_frame idx=16, duration=1 @ 16
+		ac_frame idx=17, duration=1 @ 17
+		ac_frame idx=18, duration=1 @ 18
+		ac_frame idx=19, duration=1 @ 19
+		ac_frame idx=20, duration=30 @ 20
+		ac_frame idx=21, duration=6 @ 21
+		ac_frame idx=22, duration=6 @ 22
+		ac_frame idx=23, duration=3 @ 23
+		ac_frame idx=24, duration=3 @ 24
+		ac_frame idx=23, duration=3 @ 25
+		ac_frame idx=22, duration=3 @ 26
+		ac_frame idx=21, duration=6 @ 27
+		ac_frame idx=20, duration=8 @ 28
+		ac_frame idx=21, duration=6 @ 29
+		ac_frame idx=22, duration=3 @ 30
+		ac_frame idx=23, duration=3 @ 31
+		ac_frame idx=24, duration=3 @ 32
+		ac_frame idx=23, duration=3 @ 33
+		ac_frame idx=22, duration=3 @ 34
+		ac_frame idx=21, duration=6 @ 35
+		ac_frame idx=20, duration=8 @ 36
+		ac_frame idx=21, duration=6 @ 37
+		ac_frame idx=22, duration=3 @ 38
+		ac_frame idx=23, duration=3 @ 39
+		ac_frame idx=24, duration=3 @ 40
+		ac_frame idx=23, duration=3 @ 41
+		ac_frame idx=22, duration=3 @ 42
+		ac_frame idx=21, duration=6 @ 43
+		ac_frame idx=20, duration=20 @ 44
+		ac_frame idx=25, duration=2 @ 45
+		ac_frame idx=26, duration=2 @ 46
+		ac_frame idx=27, duration=2 @ 47
+		ac_frame idx=28, duration=7 @ 48
+		ac_frame idx=29, duration=2 @ 49
+		ac_frame idx=30, duration=2 @ 50
+		ac_frame idx=31, duration=2 @ 51
+		ac_frame idx=32, duration=7 @ 52
+		ac_frame idx=33, duration=2 @ 53
+		ac_frame idx=34, duration=2 @ 54
+		ac_frame idx=35, duration=2 @ 55
+		ac_frame idx=36, duration=7 @ 56
+		ac_frame idx=37, duration=2 @ 57
+		ac_frame idx=38, duration=2 @ 58
+		ac_frame idx=39, duration=2 @ 59
+		ac_frame idx=40, duration=7 @ 60
+		ac_frame idx=41, duration=2 @ 61
+		ac_frame idx=42, duration=2 @ 62
+		ac_frame idx=43, duration=2 @ 63
+		ac_frame idx=0, duration=50 @ 64
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript033: @ 0x085BEF30
 	.4byte PlttAnimScript033_0
 	PlttAnimScript033_0:
-		ac_data 0, 1 @ 0
-		ac_data 1, 3 @ 1
-		ac_data 2, 3 @ 2
-		ac_data 3, 3 @ 3
-		ac_data 4, 3 @ 4
-		ac_data 5, 3 @ 5
-		ac_data 6, 3 @ 6
-		ac_data 7, 3 @ 7
-		ac_data 8, 3 @ 8
-		ac_data 9, 3 @ 9
-		ac_data 10, 3 @ 10
-		ac_data 11, 3 @ 11
-		ac_data 12, 2 @ 12
-		ac_data 13, 2 @ 13
-		ac_data 14, 2 @ 14
-		ac_data 15, 2 @ 15
-		ac_data 17, 2 @ 16
-		ac_data 18, 2 @ 17
-		ac_data 19, 32 @ 18
-		ac_data 20, 2 @ 19
-		ac_data 21, 2 @ 20
-		ac_data 22, 2 @ 21
-		ac_data 23, 2 @ 22
-		ac_data 24, 2 @ 23
-		ac_data 25, 2 @ 24
-		ac_data 26, 2 @ 25
-		ac_data 27, 6 @ 26
-		ac_data 26, 2 @ 27
-		ac_data 25, 2 @ 28
-		ac_data 24, 2 @ 29
-		ac_data 23, 2 @ 30
-		ac_data 22, 1 @ 31
-		ac_data 21, 1 @ 32
-		ac_data 20, 1 @ 33
-		ac_data 19, 8 @ 34
-		ac_data 20, 2 @ 35
-		ac_data 21, 2 @ 36
-		ac_data 22, 2 @ 37
-		ac_data 23, 2 @ 38
-		ac_data 24, 2 @ 39
-		ac_data 25, 2 @ 40
-		ac_data 26, 2 @ 41
-		ac_data 27, 6 @ 42
-		ac_data 26, 2 @ 43
-		ac_data 25, 2 @ 44
-		ac_data 24, 2 @ 45
-		ac_data 23, 2 @ 46
-		ac_data 22, 1 @ 47
-		ac_data 21, 1 @ 48
-		ac_data 20, 1 @ 49
-		ac_data 19, 32 @ 50
-		ac_data 20, 5 @ 51
-		ac_data 21, 5 @ 52
-		ac_data 22, 5 @ 53
-		ac_data 23, 5 @ 54
-		ac_data 24, 5 @ 55
-		ac_data 25, 5 @ 56
-		ac_data 26, 5 @ 57
-		ac_data 27, 32 @ 58
-		ac_data 28, 3 @ 59
-		ac_data 29, 3 @ 60
-		ac_data 30, 2 @ 61
-		ac_data 31, 20 @ 62
-		ac_data 32, 3 @ 63
-		ac_data 33, 3 @ 64
-		ac_data 34, 3 @ 65
-		ac_data 35, 20 @ 66
-		ac_data 36, 3 @ 67
-		ac_data 37, 3 @ 68
-		ac_data 38, 3 @ 69
-		ac_data 39, 20 @ 70
-		ac_data 40, 3 @ 71
-		ac_data 41, 3 @ 72
-		ac_data 42, 3 @ 73
-		ac_data 43, 50 @ 74
-		ac_data 42, 3 @ 75
-		ac_data 41, 3 @ 76
-		ac_data 40, 3 @ 77
-		ac_data 39, 3 @ 78
-		ac_data 38, 3 @ 79
-		ac_data 37, 3 @ 80
-		ac_data 36, 3 @ 81
-		ac_data 35, 3 @ 82
-		ac_data 34, 3 @ 83
-		ac_data 33, 3 @ 84
-		ac_data 32, 3 @ 85
-		ac_data 31, 20 @ 86
-		ac_data 30, 3 @ 87
-		ac_data 29, 3 @ 88
-		ac_data 28, 20 @ 89
-		ac_data 27, 3 @ 90
-		ac_data 26, 3 @ 91
-		ac_data 25, 3 @ 92
-		ac_data 24, 3 @ 93
-		ac_data 23, 3 @ 94
-		ac_data 22, 3 @ 95
-		ac_data 21, 3 @ 96
-		ac_data 20, 3 @ 97
-		ac_data 19, 32 @ 98
+		ac_frame idx=0, duration=1 @ 0
+		ac_frame idx=1, duration=3 @ 1
+		ac_frame idx=2, duration=3 @ 2
+		ac_frame idx=3, duration=3 @ 3
+		ac_frame idx=4, duration=3 @ 4
+		ac_frame idx=5, duration=3 @ 5
+		ac_frame idx=6, duration=3 @ 6
+		ac_frame idx=7, duration=3 @ 7
+		ac_frame idx=8, duration=3 @ 8
+		ac_frame idx=9, duration=3 @ 9
+		ac_frame idx=10, duration=3 @ 10
+		ac_frame idx=11, duration=3 @ 11
+		ac_frame idx=12, duration=2 @ 12
+		ac_frame idx=13, duration=2 @ 13
+		ac_frame idx=14, duration=2 @ 14
+		ac_frame idx=15, duration=2 @ 15
+		ac_frame idx=17, duration=2 @ 16
+		ac_frame idx=18, duration=2 @ 17
+		ac_frame idx=19, duration=32 @ 18
+		ac_frame idx=20, duration=2 @ 19
+		ac_frame idx=21, duration=2 @ 20
+		ac_frame idx=22, duration=2 @ 21
+		ac_frame idx=23, duration=2 @ 22
+		ac_frame idx=24, duration=2 @ 23
+		ac_frame idx=25, duration=2 @ 24
+		ac_frame idx=26, duration=2 @ 25
+		ac_frame idx=27, duration=6 @ 26
+		ac_frame idx=26, duration=2 @ 27
+		ac_frame idx=25, duration=2 @ 28
+		ac_frame idx=24, duration=2 @ 29
+		ac_frame idx=23, duration=2 @ 30
+		ac_frame idx=22, duration=1 @ 31
+		ac_frame idx=21, duration=1 @ 32
+		ac_frame idx=20, duration=1 @ 33
+		ac_frame idx=19, duration=8 @ 34
+		ac_frame idx=20, duration=2 @ 35
+		ac_frame idx=21, duration=2 @ 36
+		ac_frame idx=22, duration=2 @ 37
+		ac_frame idx=23, duration=2 @ 38
+		ac_frame idx=24, duration=2 @ 39
+		ac_frame idx=25, duration=2 @ 40
+		ac_frame idx=26, duration=2 @ 41
+		ac_frame idx=27, duration=6 @ 42
+		ac_frame idx=26, duration=2 @ 43
+		ac_frame idx=25, duration=2 @ 44
+		ac_frame idx=24, duration=2 @ 45
+		ac_frame idx=23, duration=2 @ 46
+		ac_frame idx=22, duration=1 @ 47
+		ac_frame idx=21, duration=1 @ 48
+		ac_frame idx=20, duration=1 @ 49
+		ac_frame idx=19, duration=32 @ 50
+		ac_frame idx=20, duration=5 @ 51
+		ac_frame idx=21, duration=5 @ 52
+		ac_frame idx=22, duration=5 @ 53
+		ac_frame idx=23, duration=5 @ 54
+		ac_frame idx=24, duration=5 @ 55
+		ac_frame idx=25, duration=5 @ 56
+		ac_frame idx=26, duration=5 @ 57
+		ac_frame idx=27, duration=32 @ 58
+		ac_frame idx=28, duration=3 @ 59
+		ac_frame idx=29, duration=3 @ 60
+		ac_frame idx=30, duration=2 @ 61
+		ac_frame idx=31, duration=20 @ 62
+		ac_frame idx=32, duration=3 @ 63
+		ac_frame idx=33, duration=3 @ 64
+		ac_frame idx=34, duration=3 @ 65
+		ac_frame idx=35, duration=20 @ 66
+		ac_frame idx=36, duration=3 @ 67
+		ac_frame idx=37, duration=3 @ 68
+		ac_frame idx=38, duration=3 @ 69
+		ac_frame idx=39, duration=20 @ 70
+		ac_frame idx=40, duration=3 @ 71
+		ac_frame idx=41, duration=3 @ 72
+		ac_frame idx=42, duration=3 @ 73
+		ac_frame idx=43, duration=50 @ 74
+		ac_frame idx=42, duration=3 @ 75
+		ac_frame idx=41, duration=3 @ 76
+		ac_frame idx=40, duration=3 @ 77
+		ac_frame idx=39, duration=3 @ 78
+		ac_frame idx=38, duration=3 @ 79
+		ac_frame idx=37, duration=3 @ 80
+		ac_frame idx=36, duration=3 @ 81
+		ac_frame idx=35, duration=3 @ 82
+		ac_frame idx=34, duration=3 @ 83
+		ac_frame idx=33, duration=3 @ 84
+		ac_frame idx=32, duration=3 @ 85
+		ac_frame idx=31, duration=20 @ 86
+		ac_frame idx=30, duration=3 @ 87
+		ac_frame idx=29, duration=3 @ 88
+		ac_frame idx=28, duration=20 @ 89
+		ac_frame idx=27, duration=3 @ 90
+		ac_frame idx=26, duration=3 @ 91
+		ac_frame idx=25, duration=3 @ 92
+		ac_frame idx=24, duration=3 @ 93
+		ac_frame idx=23, duration=3 @ 94
+		ac_frame idx=22, duration=3 @ 95
+		ac_frame idx=21, duration=3 @ 96
+		ac_frame idx=20, duration=3 @ 97
+		ac_frame idx=19, duration=32 @ 98
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript034: @ 0x085BEFFC
 	.4byte PlttAnimScript034_0
 	PlttAnimScript034_0:
-		ac_data 0, 3 @ 0
-		ac_data 1, 3 @ 1
-		ac_data 2, 3 @ 2
-		ac_data 3, 3 @ 3
-		ac_data 4, 20 @ 4
-		ac_data 3, 12 @ 5
-		ac_data 2, 12 @ 6
-		ac_data 1, 12 @ 7
-		ac_data 0, 12 @ 8
+		ac_frame idx=0, duration=3 @ 0
+		ac_frame idx=1, duration=3 @ 1
+		ac_frame idx=2, duration=3 @ 2
+		ac_frame idx=3, duration=3 @ 3
+		ac_frame idx=4, duration=20 @ 4
+		ac_frame idx=3, duration=12 @ 5
+		ac_frame idx=2, duration=12 @ 6
+		ac_frame idx=1, duration=12 @ 7
+		ac_frame idx=0, duration=12 @ 8
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript035: @ 0x085BF014
 	.4byte PlttAnimScript035_0
 	PlttAnimScript035_0:
-		ac_data 0, 10 @ 0
-		ac_data 1, 8 @ 1
-		ac_data 2, 6 @ 2
-		ac_data 3, 3 @ 3
-		ac_data 4, 3 @ 4
-		ac_data 5, 2 @ 5
-		ac_data 6, 15 @ 6
+		ac_frame idx=0, duration=10 @ 0
+		ac_frame idx=1, duration=8 @ 1
+		ac_frame idx=2, duration=6 @ 2
+		ac_frame idx=3, duration=3 @ 3
+		ac_frame idx=4, duration=3 @ 4
+		ac_frame idx=5, duration=2 @ 5
+		ac_frame idx=6, duration=15 @ 6
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript036: @ 0x085BF028
 	.4byte PlttAnimScript036_0
 	PlttAnimScript036_0:
-		ac_data 0, 3 @ 0
-		ac_data 1, 3 @ 1
-		ac_data 2, 6 @ 2
-		ac_data 1, 3 @ 3
-		ac_data 0, 3 @ 4
-		ac_data 1, 3 @ 5
-		ac_data 2, 6 @ 6
-		ac_data 1, 3 @ 7
-		ac_data 0, 20 @ 8
-		ac_data 3, 6 @ 9
-		ac_data 4, 6 @ 10
-		ac_data 5, 6 @ 11
-		ac_data 6, 6 @ 12
-		ac_data 7, 30 @ 13
-		ac_data 2, 10 @ 14
-		ac_data 1, 10 @ 15
-		ac_data 0, 30 @ 16
+		ac_frame idx=0, duration=3 @ 0
+		ac_frame idx=1, duration=3 @ 1
+		ac_frame idx=2, duration=6 @ 2
+		ac_frame idx=1, duration=3 @ 3
+		ac_frame idx=0, duration=3 @ 4
+		ac_frame idx=1, duration=3 @ 5
+		ac_frame idx=2, duration=6 @ 6
+		ac_frame idx=1, duration=3 @ 7
+		ac_frame idx=0, duration=20 @ 8
+		ac_frame idx=3, duration=6 @ 9
+		ac_frame idx=4, duration=6 @ 10
+		ac_frame idx=5, duration=6 @ 11
+		ac_frame idx=6, duration=6 @ 12
+		ac_frame idx=7, duration=30 @ 13
+		ac_frame idx=2, duration=10 @ 14
+		ac_frame idx=1, duration=10 @ 15
+		ac_frame idx=0, duration=30 @ 16
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript037: @ 0x085BF050
 	.4byte PlttAnimScript037_0
 	PlttAnimScript037_0:
-		ac_data 0, 7 @ 0
-		ac_data 1, 5 @ 1
-		ac_data 2, 3 @ 2
-		ac_data 3, 2 @ 3
-		ac_data 4, 1 @ 4
-		ac_data 5, 25 @ 5
-		ac_data 6, 1 @ 6
-		ac_data 7, 2 @ 7
-		ac_data 8, 3 @ 8
-		ac_data 9, 5 @ 9
-		ac_data 10, 7 @ 10
+		ac_frame idx=0, duration=7 @ 0
+		ac_frame idx=1, duration=5 @ 1
+		ac_frame idx=2, duration=3 @ 2
+		ac_frame idx=3, duration=2 @ 3
+		ac_frame idx=4, duration=1 @ 4
+		ac_frame idx=5, duration=25 @ 5
+		ac_frame idx=6, duration=1 @ 6
+		ac_frame idx=7, duration=2 @ 7
+		ac_frame idx=8, duration=3 @ 8
+		ac_frame idx=9, duration=5 @ 9
+		ac_frame idx=10, duration=7 @ 10
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript038: @ 0x085BF06C
 	.4byte PlttAnimScript038_0
 	PlttAnimScript038_0:
-		ac_data 0, 1 @ 0
-		ac_data 1, 2 @ 1
-		ac_data 0, 1 @ 2
+		ac_frame idx=0, duration=1 @ 0
+		ac_frame idx=1, duration=2 @ 1
+		ac_frame idx=0, duration=1 @ 2
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript039: @ 0x085BF078
 	.4byte PlttAnimScript039_0
 	PlttAnimScript039_0:
-		ac_data 0, 15 @ 0
-		ac_data 1, 12 @ 1
-		ac_data 2, 8 @ 2
-		ac_data 3, 5 @ 3
-		ac_data 4, 3 @ 4
-		ac_data 3, 5 @ 5
-		ac_data 2, 8 @ 6
-		ac_data 1, 12 @ 7
-		ac_data 0, 15 @ 8
+		ac_frame idx=0, duration=15 @ 0
+		ac_frame idx=1, duration=12 @ 1
+		ac_frame idx=2, duration=8 @ 2
+		ac_frame idx=3, duration=5 @ 3
+		ac_frame idx=4, duration=3 @ 4
+		ac_frame idx=3, duration=5 @ 5
+		ac_frame idx=2, duration=8 @ 6
+		ac_frame idx=1, duration=12 @ 7
+		ac_frame idx=0, duration=15 @ 8
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript040: @ 0x085BF090
 	.4byte PlttAnimScript040_0
 	PlttAnimScript040_0:
-		ac_data 0, 8 @ 0
-		ac_data 1, 8 @ 1
-		ac_data 2, 8 @ 2
-		ac_data 3, 8 @ 3
-		ac_data 4, 8 @ 4
-		ac_data 5, 8 @ 5
-		ac_data 6, 50 @ 6
-		ac_data 8, 8 @ 7
-		ac_data 9, 8 @ 8
-		ac_data 10, 8 @ 9
-		ac_data 11, 8 @ 10
-		ac_data 12, 8 @ 11
-		ac_data 13, 8 @ 12
-		ac_data 14, 8 @ 13
-		ac_data 15, 8 @ 14
-		ac_data 16, 4 @ 15
-		ac_data 17, 4 @ 16
-		ac_data 18, 4 @ 17
-		ac_data 19, 4 @ 18
-		ac_data 20, 4 @ 19
-		ac_data 21, 50 @ 20
-		ac_data 22, 10 @ 21
-		ac_data 23, 8 @ 22
-		ac_data 24, 6 @ 23
-		ac_data 25, 4 @ 24
-		ac_data 0, 32 @ 25
+		ac_frame idx=0, duration=8 @ 0
+		ac_frame idx=1, duration=8 @ 1
+		ac_frame idx=2, duration=8 @ 2
+		ac_frame idx=3, duration=8 @ 3
+		ac_frame idx=4, duration=8 @ 4
+		ac_frame idx=5, duration=8 @ 5
+		ac_frame idx=6, duration=50 @ 6
+		ac_frame idx=8, duration=8 @ 7
+		ac_frame idx=9, duration=8 @ 8
+		ac_frame idx=10, duration=8 @ 9
+		ac_frame idx=11, duration=8 @ 10
+		ac_frame idx=12, duration=8 @ 11
+		ac_frame idx=13, duration=8 @ 12
+		ac_frame idx=14, duration=8 @ 13
+		ac_frame idx=15, duration=8 @ 14
+		ac_frame idx=16, duration=4 @ 15
+		ac_frame idx=17, duration=4 @ 16
+		ac_frame idx=18, duration=4 @ 17
+		ac_frame idx=19, duration=4 @ 18
+		ac_frame idx=20, duration=4 @ 19
+		ac_frame idx=21, duration=50 @ 20
+		ac_frame idx=22, duration=10 @ 21
+		ac_frame idx=23, duration=8 @ 22
+		ac_frame idx=24, duration=6 @ 23
+		ac_frame idx=25, duration=4 @ 24
+		ac_frame idx=0, duration=32 @ 25
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript041: @ 0x085BF0CC
 	.4byte PlttAnimScript041_0
 	PlttAnimScript041_0:
-		ac_data 0, 8 @ 0
-		ac_data 1, 8 @ 1
-		ac_data 2, 8 @ 2
-		ac_data 3, 8 @ 3
-		ac_data 4, 8 @ 4
-		ac_data 5, 8 @ 5
-		ac_data 6, 8 @ 6
-		ac_data 7, 8 @ 7
-		ac_data 8, 8 @ 8
+		ac_frame idx=0, duration=8 @ 0
+		ac_frame idx=1, duration=8 @ 1
+		ac_frame idx=2, duration=8 @ 2
+		ac_frame idx=3, duration=8 @ 3
+		ac_frame idx=4, duration=8 @ 4
+		ac_frame idx=5, duration=8 @ 5
+		ac_frame idx=6, duration=8 @ 6
+		ac_frame idx=7, duration=8 @ 7
+		ac_frame idx=8, duration=8 @ 8
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript042: @ 0x085BF0E4
 	.4byte PlttAnimScript042_0
 	PlttAnimScript042_0:
-		ac_data 0, 4 @ 0
-		ac_data 1, 3 @ 1
-		ac_data 2, 3 @ 2
-		ac_data 3, 3 @ 3
-		ac_data 4, 3 @ 4
-		ac_data 5, 3 @ 5
+		ac_frame idx=0, duration=4 @ 0
+		ac_frame idx=1, duration=3 @ 1
+		ac_frame idx=2, duration=3 @ 2
+		ac_frame idx=3, duration=3 @ 3
+		ac_frame idx=4, duration=3 @ 4
+		ac_frame idx=5, duration=3 @ 5
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript043: @ 0x085BF0F8
 	.4byte PlttAnimScript043_0
 	PlttAnimScript043_0:
-		ac_data 0, 60 @ 0
-		ac_data 1, 9 @ 1
-		ac_data 2, 9 @ 2
-		ac_data 3, 9 @ 3
-		ac_data 4, 9 @ 4
-		ac_data 5, 9 @ 5
-		ac_data 4, 9 @ 6
-		ac_data 3, 9 @ 7
-		ac_data 2, 9 @ 8
-		ac_data 1, 9 @ 9
+		ac_frame idx=0, duration=60 @ 0
+		ac_frame idx=1, duration=9 @ 1
+		ac_frame idx=2, duration=9 @ 2
+		ac_frame idx=3, duration=9 @ 3
+		ac_frame idx=4, duration=9 @ 4
+		ac_frame idx=5, duration=9 @ 5
+		ac_frame idx=4, duration=9 @ 6
+		ac_frame idx=3, duration=9 @ 7
+		ac_frame idx=2, duration=9 @ 8
+		ac_frame idx=1, duration=9 @ 9
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript044: @ 0x085BF114
 	.4byte PlttAnimScript044_0
 	PlttAnimScript044_0:
-		ac_data 0, 9 @ 0
-		ac_data 1, 9 @ 1
-		ac_data 2, 9 @ 2
-		ac_data 3, 45 @ 3
-		ac_data 4, 9 @ 4
-		ac_data 5, 9 @ 5
-		ac_data 6, 9 @ 6
-		ac_data 7, 9 @ 7
-		ac_data 8, 9 @ 8
-		ac_data 9, 60 @ 9
-		ac_data 10, 9 @ 10
-		ac_data 11, 9 @ 11
+		ac_frame idx=0, duration=9 @ 0
+		ac_frame idx=1, duration=9 @ 1
+		ac_frame idx=2, duration=9 @ 2
+		ac_frame idx=3, duration=45 @ 3
+		ac_frame idx=4, duration=9 @ 4
+		ac_frame idx=5, duration=9 @ 5
+		ac_frame idx=6, duration=9 @ 6
+		ac_frame idx=7, duration=9 @ 7
+		ac_frame idx=8, duration=9 @ 8
+		ac_frame idx=9, duration=60 @ 9
+		ac_frame idx=10, duration=9 @ 10
+		ac_frame idx=11, duration=9 @ 11
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript045: @ 0x085BF134
 	.4byte PlttAnimScript045_0
 	PlttAnimScript045_0:
-		ac_data 0, 6 @ 0
-		ac_data 1, 6 @ 1
-		ac_data 2, 6 @ 2
-		ac_data 3, 6 @ 3
-		ac_data 4, 6 @ 4
-		ac_data 5, 60 @ 5
-		ac_data 6, 6 @ 6
-		ac_data 7, 6 @ 7
-		ac_data 8, 6 @ 8
-		ac_data 9, 6 @ 9
-		ac_data 10, 6 @ 10
-		ac_data 11, 6 @ 11
-		ac_data 12, 6 @ 12
-		ac_data 13, 6 @ 13
-		ac_data 14, 6 @ 14
-		ac_data 15, 45 @ 15
-		ac_data 16, 6 @ 16
-		ac_data 17, 6 @ 17
-		ac_data 18, 6 @ 18
-		ac_data 19, 6 @ 19
+		ac_frame idx=0, duration=6 @ 0
+		ac_frame idx=1, duration=6 @ 1
+		ac_frame idx=2, duration=6 @ 2
+		ac_frame idx=3, duration=6 @ 3
+		ac_frame idx=4, duration=6 @ 4
+		ac_frame idx=5, duration=60 @ 5
+		ac_frame idx=6, duration=6 @ 6
+		ac_frame idx=7, duration=6 @ 7
+		ac_frame idx=8, duration=6 @ 8
+		ac_frame idx=9, duration=6 @ 9
+		ac_frame idx=10, duration=6 @ 10
+		ac_frame idx=11, duration=6 @ 11
+		ac_frame idx=12, duration=6 @ 12
+		ac_frame idx=13, duration=6 @ 13
+		ac_frame idx=14, duration=6 @ 14
+		ac_frame idx=15, duration=45 @ 15
+		ac_frame idx=16, duration=6 @ 16
+		ac_frame idx=17, duration=6 @ 17
+		ac_frame idx=18, duration=6 @ 18
+		ac_frame idx=19, duration=6 @ 19
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript046: @ 0x085BF164
 	.4byte PlttAnimScript046_0
 	PlttAnimScript046_0:
-		ac_data 0, 60 @ 0
-		ac_data 1, 9 @ 1
-		ac_data 2, 9 @ 2
-		ac_data 3, 9 @ 3
-		ac_data 4, 9 @ 4
-		ac_data 5, 27 @ 5
-		ac_data 4, 9 @ 6
-		ac_data 3, 9 @ 7
-		ac_data 2, 9 @ 8
-		ac_data 1, 9 @ 9
+		ac_frame idx=0, duration=60 @ 0
+		ac_frame idx=1, duration=9 @ 1
+		ac_frame idx=2, duration=9 @ 2
+		ac_frame idx=3, duration=9 @ 3
+		ac_frame idx=4, duration=9 @ 4
+		ac_frame idx=5, duration=27 @ 5
+		ac_frame idx=4, duration=9 @ 6
+		ac_frame idx=3, duration=9 @ 7
+		ac_frame idx=2, duration=9 @ 8
+		ac_frame idx=1, duration=9 @ 9
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript047: @ 0x085BF180
 	.4byte PlttAnimScript047_0
 	PlttAnimScript047_0:
-		ac_data 0, 45 @ 0
-		ac_data 1, 9 @ 1
-		ac_data 2, 9 @ 2
-		ac_data 3, 9 @ 3
-		ac_data 4, 9 @ 4
-		ac_data 5, 21 @ 5
-		ac_data 4, 9 @ 6
-		ac_data 3, 9 @ 7
-		ac_data 2, 9 @ 8
-		ac_data 1, 9 @ 9
+		ac_frame idx=0, duration=45 @ 0
+		ac_frame idx=1, duration=9 @ 1
+		ac_frame idx=2, duration=9 @ 2
+		ac_frame idx=3, duration=9 @ 3
+		ac_frame idx=4, duration=9 @ 4
+		ac_frame idx=5, duration=21 @ 5
+		ac_frame idx=4, duration=9 @ 6
+		ac_frame idx=3, duration=9 @ 7
+		ac_frame idx=2, duration=9 @ 8
+		ac_frame idx=1, duration=9 @ 9
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript048: @ 0x085BF19C
 	.4byte PlttAnimScript048_0
 	PlttAnimScript048_0:
-		ac_data 0, 6 @ 0
-		ac_data 1, 6 @ 1
-		ac_data 2, 6 @ 2
-		ac_data 3, 6 @ 3
-		ac_data 4, 60 @ 4
-		ac_data 5, 6 @ 5
-		ac_data 6, 6 @ 6
-		ac_data 7, 6 @ 7
-		ac_data 8, 6 @ 8
-		ac_data 9, 6 @ 9
-		ac_data 10, 6 @ 10
-		ac_data 11, 6 @ 11
-		ac_data 12, 45 @ 12
-		ac_data 13, 6 @ 13
-		ac_data 14, 6 @ 14
-		ac_data 15, 6 @ 15
+		ac_frame idx=0, duration=6 @ 0
+		ac_frame idx=1, duration=6 @ 1
+		ac_frame idx=2, duration=6 @ 2
+		ac_frame idx=3, duration=6 @ 3
+		ac_frame idx=4, duration=60 @ 4
+		ac_frame idx=5, duration=6 @ 5
+		ac_frame idx=6, duration=6 @ 6
+		ac_frame idx=7, duration=6 @ 7
+		ac_frame idx=8, duration=6 @ 8
+		ac_frame idx=9, duration=6 @ 9
+		ac_frame idx=10, duration=6 @ 10
+		ac_frame idx=11, duration=6 @ 11
+		ac_frame idx=12, duration=45 @ 12
+		ac_frame idx=13, duration=6 @ 13
+		ac_frame idx=14, duration=6 @ 14
+		ac_frame idx=15, duration=6 @ 15
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript049: @ 0x085BF1C4
 	.4byte PlttAnimScript049_0
 	PlttAnimScript049_0:
-		ac_data 0, 20 @ 0
-		ac_data 1, 6 @ 1
-		ac_data 2, 6 @ 2
-		ac_data 3, 6 @ 3
-		ac_data 4, 6 @ 4
-		ac_data 5, 10 @ 5
-		ac_data 4, 6 @ 6
-		ac_data 3, 6 @ 7
-		ac_data 2, 6 @ 8
-		ac_data 1, 6 @ 9
+		ac_frame idx=0, duration=20 @ 0
+		ac_frame idx=1, duration=6 @ 1
+		ac_frame idx=2, duration=6 @ 2
+		ac_frame idx=3, duration=6 @ 3
+		ac_frame idx=4, duration=6 @ 4
+		ac_frame idx=5, duration=10 @ 5
+		ac_frame idx=4, duration=6 @ 6
+		ac_frame idx=3, duration=6 @ 7
+		ac_frame idx=2, duration=6 @ 8
+		ac_frame idx=1, duration=6 @ 9
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript050: @ 0x085BF1E0
 	.4byte PlttAnimScript050_0
 	PlttAnimScript050_0:
-		ac_data 0, 20 @ 0
-		ac_data 1, 6 @ 1
-		ac_data 2, 6 @ 2
-		ac_data 3, 6 @ 3
-		ac_data 4, 6 @ 4
-		ac_data 5, 10 @ 5
-		ac_data 4, 6 @ 6
-		ac_data 3, 6 @ 7
-		ac_data 2, 6 @ 8
-		ac_data 1, 6 @ 9
+		ac_frame idx=0, duration=20 @ 0
+		ac_frame idx=1, duration=6 @ 1
+		ac_frame idx=2, duration=6 @ 2
+		ac_frame idx=3, duration=6 @ 3
+		ac_frame idx=4, duration=6 @ 4
+		ac_frame idx=5, duration=10 @ 5
+		ac_frame idx=4, duration=6 @ 6
+		ac_frame idx=3, duration=6 @ 7
+		ac_frame idx=2, duration=6 @ 8
+		ac_frame idx=1, duration=6 @ 9
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript051: @ 0x085BF1FC
 	.4byte PlttAnimScript051_0
 	PlttAnimScript051_0:
-		ac_data 0, 20 @ 0
-		ac_data 1, 6 @ 1
-		ac_data 2, 6 @ 2
-		ac_data 3, 6 @ 3
-		ac_data 4, 6 @ 4
-		ac_data 5, 10 @ 5
-		ac_data 4, 6 @ 6
-		ac_data 3, 6 @ 7
-		ac_data 2, 6 @ 8
-		ac_data 1, 6 @ 9
+		ac_frame idx=0, duration=20 @ 0
+		ac_frame idx=1, duration=6 @ 1
+		ac_frame idx=2, duration=6 @ 2
+		ac_frame idx=3, duration=6 @ 3
+		ac_frame idx=4, duration=6 @ 4
+		ac_frame idx=5, duration=10 @ 5
+		ac_frame idx=4, duration=6 @ 6
+		ac_frame idx=3, duration=6 @ 7
+		ac_frame idx=2, duration=6 @ 8
+		ac_frame idx=1, duration=6 @ 9
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript052: @ 0x085BF218
 	.4byte PlttAnimScript052_0
 	PlttAnimScript052_0:
-		ac_data 0, 30 @ 0
-		ac_data 1, 6 @ 1
-		ac_data 0, 10 @ 2
-		ac_data 1, 4 @ 3
-		ac_data 0, 20 @ 4
-		ac_data 1, 10 @ 5
+		ac_frame idx=0, duration=30 @ 0
+		ac_frame idx=1, duration=6 @ 1
+		ac_frame idx=0, duration=10 @ 2
+		ac_frame idx=1, duration=4 @ 3
+		ac_frame idx=0, duration=20 @ 4
+		ac_frame idx=1, duration=10 @ 5
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript053: @ 0x085BF22C
 	.4byte PlttAnimScript053_0
 	PlttAnimScript053_0:
-		ac_data 0, 20 @ 0
-		ac_data 1, 6 @ 1
-		ac_data 2, 6 @ 2
-		ac_data 3, 6 @ 3
-		ac_data 4, 6 @ 4
-		ac_data 5, 10 @ 5
-		ac_data 4, 6 @ 6
-		ac_data 3, 6 @ 7
-		ac_data 2, 6 @ 8
-		ac_data 1, 6 @ 9
+		ac_frame idx=0, duration=20 @ 0
+		ac_frame idx=1, duration=6 @ 1
+		ac_frame idx=2, duration=6 @ 2
+		ac_frame idx=3, duration=6 @ 3
+		ac_frame idx=4, duration=6 @ 4
+		ac_frame idx=5, duration=10 @ 5
+		ac_frame idx=4, duration=6 @ 6
+		ac_frame idx=3, duration=6 @ 7
+		ac_frame idx=2, duration=6 @ 8
+		ac_frame idx=1, duration=6 @ 9
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript054: @ 0x085BF248
 	.4byte PlttAnimScript054_0
 	PlttAnimScript054_0:
-		ac_data 0, 10 @ 0
-		ac_data 1, 10 @ 1
-		ac_data 2, 10 @ 2
-		ac_data 3, 10 @ 3
+		ac_frame idx=0, duration=10 @ 0
+		ac_frame idx=1, duration=10 @ 1
+		ac_frame idx=2, duration=10 @ 2
+		ac_frame idx=3, duration=10 @ 3
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript055: @ 0x085BF258
 	.4byte PlttAnimScript055_0
 	PlttAnimScript055_0:
-		ac_data 0, 10 @ 0
-		ac_data 1, 10 @ 1
-		ac_data 2, 10 @ 2
-		ac_data 3, 10 @ 3
-		ac_data 4, 10 @ 4
-		ac_data 5, 10 @ 5
-		ac_data 4, 10 @ 6
-		ac_data 3, 10 @ 7
-		ac_data 2, 10 @ 8
-		ac_data 1, 10 @ 9
+		ac_frame idx=0, duration=10 @ 0
+		ac_frame idx=1, duration=10 @ 1
+		ac_frame idx=2, duration=10 @ 2
+		ac_frame idx=3, duration=10 @ 3
+		ac_frame idx=4, duration=10 @ 4
+		ac_frame idx=5, duration=10 @ 5
+		ac_frame idx=4, duration=10 @ 6
+		ac_frame idx=3, duration=10 @ 7
+		ac_frame idx=2, duration=10 @ 8
+		ac_frame idx=1, duration=10 @ 9
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript056: @ 0x085BF274
 	.4byte PlttAnimScript056_0
 	PlttAnimScript056_0:
-		ac_data 0, 10 @ 0
-		ac_data 1, 10 @ 1
-		ac_data 2, 10 @ 2
-		ac_data 3, 10 @ 3
+		ac_frame idx=0, duration=10 @ 0
+		ac_frame idx=1, duration=10 @ 1
+		ac_frame idx=2, duration=10 @ 2
+		ac_frame idx=3, duration=10 @ 3
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript057: @ 0x085BF284
 	.4byte PlttAnimScript057_0
 	PlttAnimScript057_0:
-		ac_data 0, 2 @ 0
-		ac_data 1, 2 @ 1
-		ac_data 2, 2 @ 2
-		ac_data 3, 2 @ 3
-		ac_data 4, 2 @ 4
-		ac_data 5, 2 @ 5
-		ac_data 4, 2 @ 6
-		ac_data 3, 2 @ 7
-		ac_data 2, 2 @ 8
-		ac_data 1, 2 @ 9
+		ac_frame idx=0, duration=2 @ 0
+		ac_frame idx=1, duration=2 @ 1
+		ac_frame idx=2, duration=2 @ 2
+		ac_frame idx=3, duration=2 @ 3
+		ac_frame idx=4, duration=2 @ 4
+		ac_frame idx=5, duration=2 @ 5
+		ac_frame idx=4, duration=2 @ 6
+		ac_frame idx=3, duration=2 @ 7
+		ac_frame idx=2, duration=2 @ 8
+		ac_frame idx=1, duration=2 @ 9
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript058: @ 0x085BF2A0
 	.4byte PlttAnimScript058_0
 	PlttAnimScript058_0:
-		ac_data 0, 15 @ 0
-		ac_data 1, 6 @ 1
-		ac_data 2, 6 @ 2
-		ac_data 3, 6 @ 3
-		ac_data 4, 6 @ 4
-		ac_data 5, 15 @ 5
-		ac_data 4, 6 @ 6
-		ac_data 3, 6 @ 7
-		ac_data 2, 6 @ 8
-		ac_data 1, 6 @ 9
+		ac_frame idx=0, duration=15 @ 0
+		ac_frame idx=1, duration=6 @ 1
+		ac_frame idx=2, duration=6 @ 2
+		ac_frame idx=3, duration=6 @ 3
+		ac_frame idx=4, duration=6 @ 4
+		ac_frame idx=5, duration=15 @ 5
+		ac_frame idx=4, duration=6 @ 6
+		ac_frame idx=3, duration=6 @ 7
+		ac_frame idx=2, duration=6 @ 8
+		ac_frame idx=1, duration=6 @ 9
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript059: @ 0x085BF2BC
 	.4byte PlttAnimScript059_0
 	PlttAnimScript059_0:
-		ac_data 0, 60 @ 0
-		ac_data 1, 6 @ 1
-		ac_data 2, 6 @ 2
-		ac_data 3, 6 @ 3
-		ac_data 4, 6 @ 4
-		ac_data 5, 60 @ 5
-		ac_data 4, 6 @ 6
-		ac_data 3, 6 @ 7
-		ac_data 2, 6 @ 8
-		ac_data 1, 6 @ 9
+		ac_frame idx=0, duration=60 @ 0
+		ac_frame idx=1, duration=6 @ 1
+		ac_frame idx=2, duration=6 @ 2
+		ac_frame idx=3, duration=6 @ 3
+		ac_frame idx=4, duration=6 @ 4
+		ac_frame idx=5, duration=60 @ 5
+		ac_frame idx=4, duration=6 @ 6
+		ac_frame idx=3, duration=6 @ 7
+		ac_frame idx=2, duration=6 @ 8
+		ac_frame idx=1, duration=6 @ 9
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript060: @ 0x085BF2D8
 	.4byte PlttAnimScript060_0
 	PlttAnimScript060_0:
-		ac_data 0, 4 @ 0
-		ac_data 1, 4 @ 1
-		ac_data 2, 4 @ 2
-		ac_data 3, 4 @ 3
-		ac_data 4, 4 @ 4
-		ac_data 5, 4 @ 5
-		ac_data 4, 4 @ 6
-		ac_data 3, 4 @ 7
-		ac_data 2, 4 @ 8
-		ac_data 1, 4 @ 9
+		ac_frame idx=0, duration=4 @ 0
+		ac_frame idx=1, duration=4 @ 1
+		ac_frame idx=2, duration=4 @ 2
+		ac_frame idx=3, duration=4 @ 3
+		ac_frame idx=4, duration=4 @ 4
+		ac_frame idx=5, duration=4 @ 5
+		ac_frame idx=4, duration=4 @ 6
+		ac_frame idx=3, duration=4 @ 7
+		ac_frame idx=2, duration=4 @ 8
+		ac_frame idx=1, duration=4 @ 9
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript061: @ 0x085BF2F4
 	.4byte PlttAnimScript061_0
 	PlttAnimScript061_0:
-		ac_data 0, 6 @ 0
-		ac_data 1, 6 @ 1
-		ac_data 2, 6 @ 2
-		ac_data 3, 6 @ 3
-		ac_data 2, 6 @ 4
-		ac_data 1, 6 @ 5
+		ac_frame idx=0, duration=6 @ 0
+		ac_frame idx=1, duration=6 @ 1
+		ac_frame idx=2, duration=6 @ 2
+		ac_frame idx=3, duration=6 @ 3
+		ac_frame idx=2, duration=6 @ 4
+		ac_frame idx=1, duration=6 @ 5
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript062: @ 0x085BF308
 	.4byte PlttAnimScript062_0
 	PlttAnimScript062_0:
-		ac_data 0, 30 @ 0
-		ac_data 1, 10 @ 1
-		ac_data 2, 10 @ 2
-		ac_data 3, 10 @ 3
-		ac_data 4, 30 @ 4
-		ac_data 3, 10 @ 5
-		ac_data 2, 10 @ 6
-		ac_data 1, 10 @ 7
+		ac_frame idx=0, duration=30 @ 0
+		ac_frame idx=1, duration=10 @ 1
+		ac_frame idx=2, duration=10 @ 2
+		ac_frame idx=3, duration=10 @ 3
+		ac_frame idx=4, duration=30 @ 4
+		ac_frame idx=3, duration=10 @ 5
+		ac_frame idx=2, duration=10 @ 6
+		ac_frame idx=1, duration=10 @ 7
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript063: @ 0x085BF320
 	.4byte PlttAnimScript063_0
 	PlttAnimScript063_0:
-		ac_data 0, 20 @ 0
-		ac_data 1, 4 @ 1
-		ac_data 2, 4 @ 2
-		ac_data 4, 4 @ 3
-		ac_data 5, 4 @ 4
-		ac_data 6, 4 @ 5
-		ac_data 7, 4 @ 6
+		ac_frame idx=0, duration=20 @ 0
+		ac_frame idx=1, duration=4 @ 1
+		ac_frame idx=2, duration=4 @ 2
+		ac_frame idx=4, duration=4 @ 3
+		ac_frame idx=5, duration=4 @ 4
+		ac_frame idx=6, duration=4 @ 5
+		ac_frame idx=7, duration=4 @ 6
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript064: @ 0x085BF334
 	.4byte PlttAnimScript064_0
 	PlttAnimScript064_0:
-		ac_data 0, 20 @ 0
-		ac_data 1, 4 @ 1
-		ac_data 2, 4 @ 2
-		ac_data 3, 4 @ 3
-		ac_data 4, 4 @ 4
-		ac_data 5, 4 @ 5
-		ac_data 6, 4 @ 6
-		ac_data 7, 4 @ 7
+		ac_frame idx=0, duration=20 @ 0
+		ac_frame idx=1, duration=4 @ 1
+		ac_frame idx=2, duration=4 @ 2
+		ac_frame idx=3, duration=4 @ 3
+		ac_frame idx=4, duration=4 @ 4
+		ac_frame idx=5, duration=4 @ 5
+		ac_frame idx=6, duration=4 @ 6
+		ac_frame idx=7, duration=4 @ 7
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript065: @ 0x085BF34C
 	.4byte PlttAnimScript065_0
 	PlttAnimScript065_0:
-		ac_data 0, 20 @ 0
-		ac_data 1, 4 @ 1
-		ac_data 2, 4 @ 2
-		ac_data 3, 4 @ 3
-		ac_data 4, 4 @ 4
-		ac_data 5, 4 @ 5
-		ac_data 6, 4 @ 6
-		ac_data 7, 4 @ 7
+		ac_frame idx=0, duration=20 @ 0
+		ac_frame idx=1, duration=4 @ 1
+		ac_frame idx=2, duration=4 @ 2
+		ac_frame idx=3, duration=4 @ 3
+		ac_frame idx=4, duration=4 @ 4
+		ac_frame idx=5, duration=4 @ 5
+		ac_frame idx=6, duration=4 @ 6
+		ac_frame idx=7, duration=4 @ 7
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript066: @ 0x085BF364
 	.4byte PlttAnimScript066_0
 	PlttAnimScript066_0:
-		ac_data 0, 1 @ 0
+		ac_frame idx=0, duration=1 @ 0
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript067: @ 0x085BF36C
 	.4byte PlttAnimScript067_0
 	PlttAnimScript067_0:
-		ac_data 0, 1 @ 0
+		ac_frame idx=0, duration=1 @ 0
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript068: @ 0x085BF374
 	.4byte PlttAnimScript068_0
 	PlttAnimScript068_0:
-		ac_data 0, 30 @ 0
-		ac_data 1, 10 @ 1
-		ac_data 2, 10 @ 2
-		ac_data 3, 10 @ 3
-		ac_data 4, 30 @ 4
-		ac_data 3, 10 @ 5
-		ac_data 2, 10 @ 6
-		ac_data 1, 10 @ 7
+		ac_frame idx=0, duration=30 @ 0
+		ac_frame idx=1, duration=10 @ 1
+		ac_frame idx=2, duration=10 @ 2
+		ac_frame idx=3, duration=10 @ 3
+		ac_frame idx=4, duration=30 @ 4
+		ac_frame idx=3, duration=10 @ 5
+		ac_frame idx=2, duration=10 @ 6
+		ac_frame idx=1, duration=10 @ 7
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript069: @ 0x085BF38C
 	.4byte PlttAnimScript069_0
 	PlttAnimScript069_0:
-		ac_data 4, 8 @ 0
-		ac_data 3, 4 @ 1
-		ac_data 2, 4 @ 2
-		ac_data 1, 4 @ 3
-		ac_data 0, 8 @ 4
-		ac_data 1, 4 @ 5
-		ac_data 2, 4 @ 6
-		ac_data 3, 4 @ 7
+		ac_frame idx=4, duration=8 @ 0
+		ac_frame idx=3, duration=4 @ 1
+		ac_frame idx=2, duration=4 @ 2
+		ac_frame idx=1, duration=4 @ 3
+		ac_frame idx=0, duration=8 @ 4
+		ac_frame idx=1, duration=4 @ 5
+		ac_frame idx=2, duration=4 @ 6
+		ac_frame idx=3, duration=4 @ 7
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript070: @ 0x085BF3A4
 	.4byte PlttAnimScript070_0
 	PlttAnimScript070_0:
-		ac_data 0, 8 @ 0
-		ac_data 1, 8 @ 1
-		ac_data 2, 8 @ 2
-		ac_data 3, 8 @ 3
-		ac_data 4, 8 @ 4
-		ac_data 5, 8 @ 5
+		ac_frame idx=0, duration=8 @ 0
+		ac_frame idx=1, duration=8 @ 1
+		ac_frame idx=2, duration=8 @ 2
+		ac_frame idx=3, duration=8 @ 3
+		ac_frame idx=4, duration=8 @ 4
+		ac_frame idx=5, duration=8 @ 5
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript071: @ 0x085BF3B8
 	.4byte PlttAnimScript071_0
 	PlttAnimScript071_0:
-		ac_data 0, 8 @ 0
-		ac_data 1, 8 @ 1
-		ac_data 2, 8 @ 2
-		ac_data 3, 8 @ 3
-		ac_data 4, 8 @ 4
-		ac_data 5, 8 @ 5
+		ac_frame idx=0, duration=8 @ 0
+		ac_frame idx=1, duration=8 @ 1
+		ac_frame idx=2, duration=8 @ 2
+		ac_frame idx=3, duration=8 @ 3
+		ac_frame idx=4, duration=8 @ 4
+		ac_frame idx=5, duration=8 @ 5
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript072: @ 0x085BF3CC
 	.4byte PlttAnimScript072_0
 	PlttAnimScript072_0:
-		ac_data 0, 6 @ 0
-		ac_data 1, 6 @ 1
-		ac_data 2, 6 @ 2
-		ac_data 3, 6 @ 3
+		ac_frame idx=0, duration=6 @ 0
+		ac_frame idx=1, duration=6 @ 1
+		ac_frame idx=2, duration=6 @ 2
+		ac_frame idx=3, duration=6 @ 3
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript073: @ 0x085BF3DC
 	.4byte PlttAnimScript073_0
 	PlttAnimScript073_0:
-		ac_data 0, 4 @ 0
-		ac_data 1, 4 @ 1
-		ac_data 2, 4 @ 2
-		ac_data 3, 4 @ 3
+		ac_frame idx=0, duration=4 @ 0
+		ac_frame idx=1, duration=4 @ 1
+		ac_frame idx=2, duration=4 @ 2
+		ac_frame idx=3, duration=4 @ 3
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript074: @ 0x085BF3EC
 	.4byte PlttAnimScript074_0
 	PlttAnimScript074_0:
-		ac_data 0, 2 @ 0
-		ac_data 1, 2 @ 1
-		ac_data 2, 2 @ 2
-		ac_data 3, 2 @ 3
-		ac_data 4, 2 @ 4
-		ac_data 5, 2 @ 5
-		ac_data 6, 2 @ 6
-		ac_data 7, 2 @ 7
-		ac_data 8, 2 @ 8
-		ac_data 9, 2 @ 9
-		ac_data 10, 2 @ 10
-		ac_data 11, 2 @ 11
-		ac_data 12, 2 @ 12
+		ac_frame idx=0, duration=2 @ 0
+		ac_frame idx=1, duration=2 @ 1
+		ac_frame idx=2, duration=2 @ 2
+		ac_frame idx=3, duration=2 @ 3
+		ac_frame idx=4, duration=2 @ 4
+		ac_frame idx=5, duration=2 @ 5
+		ac_frame idx=6, duration=2 @ 6
+		ac_frame idx=7, duration=2 @ 7
+		ac_frame idx=8, duration=2 @ 8
+		ac_frame idx=9, duration=2 @ 9
+		ac_frame idx=10, duration=2 @ 10
+		ac_frame idx=11, duration=2 @ 11
+		ac_frame idx=12, duration=2 @ 12
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript075: @ 0x085BF40C
 	.4byte PlttAnimScript075_0
 	PlttAnimScript075_0:
-		ac_data 3, 4 @ 0
-		ac_data 2, 4 @ 1
-		ac_data 1, 4 @ 2
-		ac_data 0, 4 @ 3
+		ac_frame idx=3, duration=4 @ 0
+		ac_frame idx=2, duration=4 @ 1
+		ac_frame idx=1, duration=4 @ 2
+		ac_frame idx=0, duration=4 @ 3
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript076: @ 0x085BF41C
 	.4byte PlttAnimScript076_0
 	PlttAnimScript076_0:
-		ac_data 12, 2 @ 0
-		ac_data 11, 2 @ 1
-		ac_data 10, 2 @ 2
-		ac_data 9, 2 @ 3
-		ac_data 8, 2 @ 4
-		ac_data 7, 2 @ 5
-		ac_data 6, 2 @ 6
-		ac_data 5, 2 @ 7
-		ac_data 4, 2 @ 8
-		ac_data 3, 2 @ 9
-		ac_data 2, 2 @ 10
-		ac_data 1, 2 @ 11
-		ac_data 0, 2 @ 12
+		ac_frame idx=12, duration=2 @ 0
+		ac_frame idx=11, duration=2 @ 1
+		ac_frame idx=10, duration=2 @ 2
+		ac_frame idx=9, duration=2 @ 3
+		ac_frame idx=8, duration=2 @ 4
+		ac_frame idx=7, duration=2 @ 5
+		ac_frame idx=6, duration=2 @ 6
+		ac_frame idx=5, duration=2 @ 7
+		ac_frame idx=4, duration=2 @ 8
+		ac_frame idx=3, duration=2 @ 9
+		ac_frame idx=2, duration=2 @ 10
+		ac_frame idx=1, duration=2 @ 11
+		ac_frame idx=0, duration=2 @ 12
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript077: @ 0x085BF43C
 	.4byte PlttAnimScript077_0
 	PlttAnimScript077_0:
-		ac_data 0, 1 @ 0
-		ac_data 1, 1 @ 1
-		ac_data 2, 1 @ 2
-		ac_data 3, 1 @ 3
-		ac_data 4, 1 @ 4
-		ac_data 5, 1 @ 5
-		ac_data 6, 1 @ 6
-		ac_data 7, 1 @ 7
-		ac_data 8, 1 @ 8
-		ac_data 9, 1 @ 9
-		ac_data 10, 1 @ 10
-		ac_data 11, 1 @ 11
-		ac_data 12, 1 @ 12
-		ac_data 13, 1 @ 13
-		ac_data 14, 1 @ 14
-		ac_data 15, 1 @ 15
+		ac_frame idx=0, duration=1 @ 0
+		ac_frame idx=1, duration=1 @ 1
+		ac_frame idx=2, duration=1 @ 2
+		ac_frame idx=3, duration=1 @ 3
+		ac_frame idx=4, duration=1 @ 4
+		ac_frame idx=5, duration=1 @ 5
+		ac_frame idx=6, duration=1 @ 6
+		ac_frame idx=7, duration=1 @ 7
+		ac_frame idx=8, duration=1 @ 8
+		ac_frame idx=9, duration=1 @ 9
+		ac_frame idx=10, duration=1 @ 10
+		ac_frame idx=11, duration=1 @ 11
+		ac_frame idx=12, duration=1 @ 12
+		ac_frame idx=13, duration=1 @ 13
+		ac_frame idx=14, duration=1 @ 14
+		ac_frame idx=15, duration=1 @ 15
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript078: @ 0x085BF464
 	.4byte PlttAnimScript078_0
 	PlttAnimScript078_0:
-		ac_data 0, 1 @ 0
-		ac_data 1, 1 @ 1
-		ac_data 2, 1 @ 2
-		ac_data 3, 1 @ 3
-		ac_data 4, 1 @ 4
-		ac_data 5, 1 @ 5
-		ac_data 6, 1 @ 6
-		ac_data 7, 1 @ 7
-		ac_data 8, 1 @ 8
-		ac_data 9, 1 @ 9
-		ac_data 10, 1 @ 10
-		ac_data 11, 1 @ 11
-		ac_data 12, 1 @ 12
-		ac_data 13, 1 @ 13
-		ac_data 14, 1 @ 14
+		ac_frame idx=0, duration=1 @ 0
+		ac_frame idx=1, duration=1 @ 1
+		ac_frame idx=2, duration=1 @ 2
+		ac_frame idx=3, duration=1 @ 3
+		ac_frame idx=4, duration=1 @ 4
+		ac_frame idx=5, duration=1 @ 5
+		ac_frame idx=6, duration=1 @ 6
+		ac_frame idx=7, duration=1 @ 7
+		ac_frame idx=8, duration=1 @ 8
+		ac_frame idx=9, duration=1 @ 9
+		ac_frame idx=10, duration=1 @ 10
+		ac_frame idx=11, duration=1 @ 11
+		ac_frame idx=12, duration=1 @ 12
+		ac_frame idx=13, duration=1 @ 13
+		ac_frame idx=14, duration=1 @ 14
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript079: @ 0x085BF488
 	.4byte PlttAnimScript079_0
 	PlttAnimScript079_0:
-		ac_data 0, 10 @ 0
-		ac_data 1, 4 @ 1
-		ac_data 2, 4 @ 2
-		ac_data 3, 4 @ 3
-		ac_data 4, 10 @ 4
+		ac_frame idx=0, duration=10 @ 0
+		ac_frame idx=1, duration=4 @ 1
+		ac_frame idx=2, duration=4 @ 2
+		ac_frame idx=3, duration=4 @ 3
+		ac_frame idx=4, duration=10 @ 4
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript080: @ 0x085BF498
 	.4byte PlttAnimScript080_0
 	PlttAnimScript080_0:
-		ac_data 0, 5 @ 0
-		ac_data 1, 5 @ 1
-		ac_data 2, 5 @ 2
-		ac_data 3, 6 @ 3
-		ac_data 2, 5 @ 4
-		ac_data 1, 5 @ 5
-		ac_data 0, 5 @ 6
-		ac_data 4, 5 @ 7
-		ac_data 5, 5 @ 8
-		ac_data 6, 10 @ 9
-		ac_data 5, 5 @ 10
-		ac_data 4, 5 @ 11
+		ac_frame idx=0, duration=5 @ 0
+		ac_frame idx=1, duration=5 @ 1
+		ac_frame idx=2, duration=5 @ 2
+		ac_frame idx=3, duration=6 @ 3
+		ac_frame idx=2, duration=5 @ 4
+		ac_frame idx=1, duration=5 @ 5
+		ac_frame idx=0, duration=5 @ 6
+		ac_frame idx=4, duration=5 @ 7
+		ac_frame idx=5, duration=5 @ 8
+		ac_frame idx=6, duration=10 @ 9
+		ac_frame idx=5, duration=5 @ 10
+		ac_frame idx=4, duration=5 @ 11
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript081: @ 0x085BF4B8
 	.4byte PlttAnimScript081_0
 	PlttAnimScript081_0:
-		ac_data 0, 30 @ 0
-		ac_data 1, 10 @ 1
-		ac_data 2, 10 @ 2
-		ac_data 3, 10 @ 3
-		ac_data 4, 30 @ 4
-		ac_data 3, 10 @ 5
-		ac_data 2, 10 @ 6
-		ac_data 1, 10 @ 7
+		ac_frame idx=0, duration=30 @ 0
+		ac_frame idx=1, duration=10 @ 1
+		ac_frame idx=2, duration=10 @ 2
+		ac_frame idx=3, duration=10 @ 3
+		ac_frame idx=4, duration=30 @ 4
+		ac_frame idx=3, duration=10 @ 5
+		ac_frame idx=2, duration=10 @ 6
+		ac_frame idx=1, duration=10 @ 7
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript082: @ 0x085BF4D0
 	.4byte PlttAnimScript082_0
 	PlttAnimScript082_0:
-		ac_data 0, 30 @ 0
-		ac_data 1, 8 @ 1
-		ac_data 2, 8 @ 2
-		ac_data 3, 8 @ 3
+		ac_frame idx=0, duration=30 @ 0
+		ac_frame idx=1, duration=8 @ 1
+		ac_frame idx=2, duration=8 @ 2
+		ac_frame idx=3, duration=8 @ 3
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript083: @ 0x085BF4E0
 	.4byte PlttAnimScript083_0
 	PlttAnimScript083_0:
-		ac_data 0, 20 @ 0
-		ac_data 1, 8 @ 1
-		ac_data 2, 8 @ 2
-		ac_data 3, 20 @ 3
+		ac_frame idx=0, duration=20 @ 0
+		ac_frame idx=1, duration=8 @ 1
+		ac_frame idx=2, duration=8 @ 2
+		ac_frame idx=3, duration=20 @ 3
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript084: @ 0x085BF4F0
 	.4byte PlttAnimScript084_0
 	PlttAnimScript084_0:
-		ac_data 0, 8 @ 0
-		ac_data 1, 8 @ 1
-		ac_data 2, 8 @ 2
-		ac_data 1, 8 @ 3
+		ac_frame idx=0, duration=8 @ 0
+		ac_frame idx=1, duration=8 @ 1
+		ac_frame idx=2, duration=8 @ 2
+		ac_frame idx=1, duration=8 @ 3
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript085: @ 0x085BF500
 	.4byte PlttAnimScript085_0
 	PlttAnimScript085_0:
-		ac_data 0, 2 @ 0
-		ac_data 1, 2 @ 1
-		ac_data 8, 4 @ 2
-		ac_data 2, 2 @ 3
-		ac_data 3, 2 @ 4
-		ac_data 8, 2 @ 5
-		ac_data 2, 2 @ 6
-		ac_data 3, 2 @ 7
-		ac_data 8, 4 @ 8
-		ac_data 4, 2 @ 9
-		ac_data 5, 2 @ 10
-		ac_data 6, 2 @ 11
-		ac_data 7, 2 @ 12
-		ac_data 6, 2 @ 13
-		ac_data 7, 2 @ 14
-		ac_data 4, 2 @ 15
-		ac_data 5, 2 @ 16
-		ac_data 8, 4 @ 17
-		ac_data 0, 2 @ 18
-		ac_data 1, 2 @ 19
-		ac_data 2, 2 @ 20
-		ac_data 3, 2 @ 21
-		ac_data 4, 2 @ 22
-		ac_data 5, 2 @ 23
-		ac_data 6, 2 @ 24
-		ac_data 7, 2 @ 25
+		ac_frame idx=0, duration=2 @ 0
+		ac_frame idx=1, duration=2 @ 1
+		ac_frame idx=8, duration=4 @ 2
+		ac_frame idx=2, duration=2 @ 3
+		ac_frame idx=3, duration=2 @ 4
+		ac_frame idx=8, duration=2 @ 5
+		ac_frame idx=2, duration=2 @ 6
+		ac_frame idx=3, duration=2 @ 7
+		ac_frame idx=8, duration=4 @ 8
+		ac_frame idx=4, duration=2 @ 9
+		ac_frame idx=5, duration=2 @ 10
+		ac_frame idx=6, duration=2 @ 11
+		ac_frame idx=7, duration=2 @ 12
+		ac_frame idx=6, duration=2 @ 13
+		ac_frame idx=7, duration=2 @ 14
+		ac_frame idx=4, duration=2 @ 15
+		ac_frame idx=5, duration=2 @ 16
+		ac_frame idx=8, duration=4 @ 17
+		ac_frame idx=0, duration=2 @ 18
+		ac_frame idx=1, duration=2 @ 19
+		ac_frame idx=2, duration=2 @ 20
+		ac_frame idx=3, duration=2 @ 21
+		ac_frame idx=4, duration=2 @ 22
+		ac_frame idx=5, duration=2 @ 23
+		ac_frame idx=6, duration=2 @ 24
+		ac_frame idx=7, duration=2 @ 25
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript086: @ 0x085BF53C
 	.4byte PlttAnimScript086_0
 	PlttAnimScript086_0:
-		ac_data 0, 3 @ 0
-		ac_data 1, 3 @ 1
-		ac_data 8, 3 @ 2
-		ac_data 2, 3 @ 3
-		ac_data 3, 3 @ 4
-		ac_data 8, 4 @ 5
-		ac_data 2, 3 @ 6
-		ac_data 3, 3 @ 7
-		ac_data 8, 3 @ 8
-		ac_data 4, 3 @ 9
-		ac_data 5, 3 @ 10
-		ac_data 6, 3 @ 11
-		ac_data 7, 3 @ 12
-		ac_data 6, 3 @ 13
-		ac_data 7, 3 @ 14
-		ac_data 4, 3 @ 15
-		ac_data 5, 3 @ 16
-		ac_data 8, 8 @ 17
-		ac_data 0, 2 @ 18
-		ac_data 1, 2 @ 19
-		ac_data 2, 2 @ 20
-		ac_data 3, 2 @ 21
-		ac_data 4, 2 @ 22
-		ac_data 5, 2 @ 23
-		ac_data 6, 2 @ 24
-		ac_data 7, 2 @ 25
+		ac_frame idx=0, duration=3 @ 0
+		ac_frame idx=1, duration=3 @ 1
+		ac_frame idx=8, duration=3 @ 2
+		ac_frame idx=2, duration=3 @ 3
+		ac_frame idx=3, duration=3 @ 4
+		ac_frame idx=8, duration=4 @ 5
+		ac_frame idx=2, duration=3 @ 6
+		ac_frame idx=3, duration=3 @ 7
+		ac_frame idx=8, duration=3 @ 8
+		ac_frame idx=4, duration=3 @ 9
+		ac_frame idx=5, duration=3 @ 10
+		ac_frame idx=6, duration=3 @ 11
+		ac_frame idx=7, duration=3 @ 12
+		ac_frame idx=6, duration=3 @ 13
+		ac_frame idx=7, duration=3 @ 14
+		ac_frame idx=4, duration=3 @ 15
+		ac_frame idx=5, duration=3 @ 16
+		ac_frame idx=8, duration=8 @ 17
+		ac_frame idx=0, duration=2 @ 18
+		ac_frame idx=1, duration=2 @ 19
+		ac_frame idx=2, duration=2 @ 20
+		ac_frame idx=3, duration=2 @ 21
+		ac_frame idx=4, duration=2 @ 22
+		ac_frame idx=5, duration=2 @ 23
+		ac_frame idx=6, duration=2 @ 24
+		ac_frame idx=7, duration=2 @ 25
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript087: @ 0x085BF578
 	.4byte PlttAnimScript087_0
 	PlttAnimScript087_0:
-		ac_data 0, 3 @ 0
-		ac_data 1, 3 @ 1
+		ac_frame idx=0, duration=3 @ 0
+		ac_frame idx=1, duration=3 @ 1
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript088: @ 0x085BF584
 	.4byte PlttAnimScript088_0
 	PlttAnimScript088_0:
-		ac_data 0, 3 @ 0
-		ac_data 1, 3 @ 1
-		ac_data 2, 3 @ 2
-		ac_data 3, 3 @ 3
+		ac_frame idx=0, duration=3 @ 0
+		ac_frame idx=1, duration=3 @ 1
+		ac_frame idx=2, duration=3 @ 2
+		ac_frame idx=3, duration=3 @ 3
 		ac_goto 2
 
 .balign 4, 0
 gPlttAnimScript089: @ 0x085BF594
 	.4byte PlttAnimScript089_0
 	PlttAnimScript089_0:
-		ac_data 2, 3 @ 0
-		ac_data 1, 3 @ 1
-		ac_data 0, 3 @ 2
+		ac_frame idx=2, duration=3 @ 0
+		ac_frame idx=1, duration=3 @ 1
+		ac_frame idx=0, duration=3 @ 2
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript090: @ 0x085BF5A0
 	.4byte PlttAnimScript090_0
 	PlttAnimScript090_0:
-		ac_data 2, 3 @ 0
-		ac_data 1, 3 @ 1
-		ac_data 0, 3 @ 2
+		ac_frame idx=2, duration=3 @ 0
+		ac_frame idx=1, duration=3 @ 1
+		ac_frame idx=0, duration=3 @ 2
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript091: @ 0x085BF5AC
 	.4byte PlttAnimScript091_0
 	PlttAnimScript091_0:
-		ac_data 0, 16 @ 0
-		ac_data 1, 8 @ 1
-		ac_data 2, 8 @ 2
-		ac_data 3, 8 @ 3
-		ac_data 4, 16 @ 4
+		ac_frame idx=0, duration=16 @ 0
+		ac_frame idx=1, duration=8 @ 1
+		ac_frame idx=2, duration=8 @ 2
+		ac_frame idx=3, duration=8 @ 3
+		ac_frame idx=4, duration=16 @ 4
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript092: @ 0x085BF5BC
 	.4byte PlttAnimScript092_0
 	PlttAnimScript092_0:
-		ac_data 0, 1 @ 0
+		ac_frame idx=0, duration=1 @ 0
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript093: @ 0x085BF5C4
 	.4byte PlttAnimScript093_0
 	PlttAnimScript093_0:
-		ac_data 0, 1 @ 0
+		ac_frame idx=0, duration=1 @ 0
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript094: @ 0x085BF5CC
 	.4byte PlttAnimScript094_0
 	PlttAnimScript094_0:
-		ac_data 0, 1 @ 0
+		ac_frame idx=0, duration=1 @ 0
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript095: @ 0x085BF5D4
 	.4byte PlttAnimScript095_0
 	PlttAnimScript095_0:
-		ac_data 0, 1 @ 0
+		ac_frame idx=0, duration=1 @ 0
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript096: @ 0x085BF5DC
 	.4byte PlttAnimScript096_0
 	PlttAnimScript096_0:
-		ac_data 1, 3 @ 0
-		ac_data 2, 3 @ 1
-		ac_data 3, 3 @ 2
-		ac_data 4, 3 @ 3
-		ac_data 5, 3 @ 4
-		ac_data 6, 3 @ 5
-		ac_data 7, 3 @ 6
-		ac_data 8, 3 @ 7
-		ac_data 9, 3 @ 8
-		ac_data 10, 3 @ 9
-		ac_data 11, 3 @ 10
-		ac_data 12, 3 @ 11
-		ac_data 13, 3 @ 12
-		ac_data 14, 3 @ 13
-		ac_data 15, 3 @ 14
-		ac_data 16, 3 @ 15
-		ac_data 17, 3 @ 16
-		ac_data 18, 3 @ 17
-		ac_data 0, 1 @ 18
+		ac_frame idx=1, duration=3 @ 0
+		ac_frame idx=2, duration=3 @ 1
+		ac_frame idx=3, duration=3 @ 2
+		ac_frame idx=4, duration=3 @ 3
+		ac_frame idx=5, duration=3 @ 4
+		ac_frame idx=6, duration=3 @ 5
+		ac_frame idx=7, duration=3 @ 6
+		ac_frame idx=8, duration=3 @ 7
+		ac_frame idx=9, duration=3 @ 8
+		ac_frame idx=10, duration=3 @ 9
+		ac_frame idx=11, duration=3 @ 10
+		ac_frame idx=12, duration=3 @ 11
+		ac_frame idx=13, duration=3 @ 12
+		ac_frame idx=14, duration=3 @ 13
+		ac_frame idx=15, duration=3 @ 14
+		ac_frame idx=16, duration=3 @ 15
+		ac_frame idx=17, duration=3 @ 16
+		ac_frame idx=18, duration=3 @ 17
+		ac_frame idx=0, duration=1 @ 18
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript097: @ 0x085BF608
 	.4byte PlttAnimScript097_0
 	PlttAnimScript097_0:
-		ac_data 0, 3 @ 0
-		ac_data 1, 3 @ 1
-		ac_data 2, 3 @ 2
-		ac_data 3, 3 @ 3
-		ac_data 4, 3 @ 4
-		ac_data 5, 3 @ 5
-		ac_data 6, 3 @ 6
-		ac_data 7, 3 @ 7
-		ac_data 8, 3 @ 8
-		ac_data 9, 3 @ 9
-		ac_data 10, 3 @ 10
-		ac_data 11, 3 @ 11
-		ac_data 12, 3 @ 12
-		ac_data 13, 3 @ 13
-		ac_data 14, 3 @ 14
-		ac_data 15, 3 @ 15
+		ac_frame idx=0, duration=3 @ 0
+		ac_frame idx=1, duration=3 @ 1
+		ac_frame idx=2, duration=3 @ 2
+		ac_frame idx=3, duration=3 @ 3
+		ac_frame idx=4, duration=3 @ 4
+		ac_frame idx=5, duration=3 @ 5
+		ac_frame idx=6, duration=3 @ 6
+		ac_frame idx=7, duration=3 @ 7
+		ac_frame idx=8, duration=3 @ 8
+		ac_frame idx=9, duration=3 @ 9
+		ac_frame idx=10, duration=3 @ 10
+		ac_frame idx=11, duration=3 @ 11
+		ac_frame idx=12, duration=3 @ 12
+		ac_frame idx=13, duration=3 @ 13
+		ac_frame idx=14, duration=3 @ 14
+		ac_frame idx=15, duration=3 @ 15
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript098: @ 0x085BF630
 	.4byte PlttAnimScript098_0
 	PlttAnimScript098_0:
-		ac_data 0, 6 @ 0
-		ac_data 1, 6 @ 1
-		ac_data 2, 6 @ 2
-		ac_data 3, 6 @ 3
+		ac_frame idx=0, duration=6 @ 0
+		ac_frame idx=1, duration=6 @ 1
+		ac_frame idx=2, duration=6 @ 2
+		ac_frame idx=3, duration=6 @ 3
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript099: @ 0x085BF640
 	.4byte PlttAnimScript099_0
 	PlttAnimScript099_0:
-		ac_data 1, 3 @ 0
-		ac_data 2, 3 @ 1
-		ac_data 3, 3 @ 2
-		ac_data 4, 3 @ 3
-		ac_data 5, 3 @ 4
-		ac_data 6, 3 @ 5
-		ac_data 7, 3 @ 6
-		ac_data 1, 3 @ 7
-		ac_data 2, 3 @ 8
-		ac_data 3, 3 @ 9
-		ac_data 4, 3 @ 10
-		ac_data 5, 3 @ 11
-		ac_data 8, 3 @ 12
-		ac_data 6, 3 @ 13
-		ac_data 7, 3 @ 14
-		ac_data 8, 3 @ 15
-		ac_data 1, 3 @ 16
-		ac_data 2, 3 @ 17
-		ac_data 3, 3 @ 18
-		ac_data 4, 3 @ 19
-		ac_data 5, 3 @ 20
-		ac_data 6, 3 @ 21
-		ac_data 7, 3 @ 22
-		ac_data 8, 3 @ 23
+		ac_frame idx=1, duration=3 @ 0
+		ac_frame idx=2, duration=3 @ 1
+		ac_frame idx=3, duration=3 @ 2
+		ac_frame idx=4, duration=3 @ 3
+		ac_frame idx=5, duration=3 @ 4
+		ac_frame idx=6, duration=3 @ 5
+		ac_frame idx=7, duration=3 @ 6
+		ac_frame idx=1, duration=3 @ 7
+		ac_frame idx=2, duration=3 @ 8
+		ac_frame idx=3, duration=3 @ 9
+		ac_frame idx=4, duration=3 @ 10
+		ac_frame idx=5, duration=3 @ 11
+		ac_frame idx=8, duration=3 @ 12
+		ac_frame idx=6, duration=3 @ 13
+		ac_frame idx=7, duration=3 @ 14
+		ac_frame idx=8, duration=3 @ 15
+		ac_frame idx=1, duration=3 @ 16
+		ac_frame idx=2, duration=3 @ 17
+		ac_frame idx=3, duration=3 @ 18
+		ac_frame idx=4, duration=3 @ 19
+		ac_frame idx=5, duration=3 @ 20
+		ac_frame idx=6, duration=3 @ 21
+		ac_frame idx=7, duration=3 @ 22
+		ac_frame idx=8, duration=3 @ 23
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript100: @ 0x085BF678
 	.4byte PlttAnimScript100_0
 	PlttAnimScript100_0:
-		ac_data 1, 3 @ 0
-		ac_data 2, 3 @ 1
-		ac_data 3, 3 @ 2
-		ac_data 4, 3 @ 3
+		ac_frame idx=1, duration=3 @ 0
+		ac_frame idx=2, duration=3 @ 1
+		ac_frame idx=3, duration=3 @ 2
+		ac_frame idx=4, duration=3 @ 3
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript102: @ 0x085BF688
 	.4byte PlttAnimScript102_0
 	PlttAnimScript102_0:
-		ac_data 0, 3 @ 0
-		ac_data 1, 3 @ 1
-		ac_data 2, 3 @ 2
-		ac_data 3, 3 @ 3
-		ac_data 4, 3 @ 4
-		ac_data 5, 3 @ 5
+		ac_frame idx=0, duration=3 @ 0
+		ac_frame idx=1, duration=3 @ 1
+		ac_frame idx=2, duration=3 @ 2
+		ac_frame idx=3, duration=3 @ 3
+		ac_frame idx=4, duration=3 @ 4
+		ac_frame idx=5, duration=3 @ 5
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript103: @ 0x085BF69C
 	.4byte PlttAnimScript103_0
 	PlttAnimScript103_0:
-		ac_data 0, 4 @ 0
-		ac_data 1, 4 @ 1
-		ac_data 2, 4 @ 2
-		ac_data 3, 4 @ 3
-		ac_data 4, 4 @ 4
-		ac_data 5, 4 @ 5
+		ac_frame idx=0, duration=4 @ 0
+		ac_frame idx=1, duration=4 @ 1
+		ac_frame idx=2, duration=4 @ 2
+		ac_frame idx=3, duration=4 @ 3
+		ac_frame idx=4, duration=4 @ 4
+		ac_frame idx=5, duration=4 @ 5
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript104: @ 0x085BF6B0
 	.4byte PlttAnimScript104_0
 	PlttAnimScript104_0:
-		ac_data 0, 4 @ 0
-		ac_data 1, 4 @ 1
+		ac_frame idx=0, duration=4 @ 0
+		ac_frame idx=1, duration=4 @ 1
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript105: @ 0x085BF6BC
 	.4byte PlttAnimScript105_0
 	PlttAnimScript105_0:
-		ac_data 0, 10 @ 0
-		ac_data 1, 10 @ 1
-		ac_data 2, 10 @ 2
-		ac_data 3, 10 @ 3
-		ac_data 4, 10 @ 4
-		ac_data 5, 10 @ 5
-		ac_data 4, 10 @ 6
-		ac_data 3, 10 @ 7
-		ac_data 2, 10 @ 8
-		ac_data 1, 10 @ 9
+		ac_frame idx=0, duration=10 @ 0
+		ac_frame idx=1, duration=10 @ 1
+		ac_frame idx=2, duration=10 @ 2
+		ac_frame idx=3, duration=10 @ 3
+		ac_frame idx=4, duration=10 @ 4
+		ac_frame idx=5, duration=10 @ 5
+		ac_frame idx=4, duration=10 @ 6
+		ac_frame idx=3, duration=10 @ 7
+		ac_frame idx=2, duration=10 @ 8
+		ac_frame idx=1, duration=10 @ 9
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript106: @ 0x085BF6D8
 	.4byte PlttAnimScript106_0
 	PlttAnimScript106_0:
-		ac_data 0, 30 @ 0
-		ac_data 1, 8 @ 1
-		ac_data 2, 8 @ 2
-		ac_data 3, 8 @ 3
-		ac_data 4, 30 @ 4
-		ac_data 3, 8 @ 5
-		ac_data 2, 8 @ 6
-		ac_data 1, 8 @ 7
+		ac_frame idx=0, duration=30 @ 0
+		ac_frame idx=1, duration=8 @ 1
+		ac_frame idx=2, duration=8 @ 2
+		ac_frame idx=3, duration=8 @ 3
+		ac_frame idx=4, duration=30 @ 4
+		ac_frame idx=3, duration=8 @ 5
+		ac_frame idx=2, duration=8 @ 6
+		ac_frame idx=1, duration=8 @ 7
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript107: @ 0x085BF6F0
 	.4byte PlttAnimScript107_0
 	PlttAnimScript107_0:
-		ac_data 0, 2 @ 0
-		ac_data 1, 2 @ 1
-		ac_data 2, 2 @ 2
-		ac_data 3, 2 @ 3
-		ac_data 4, 2 @ 4
-		ac_data 5, 2 @ 5
-		ac_data 6, 2 @ 6
-		ac_data 7, 2 @ 7
-		ac_data 6, 2 @ 8
-		ac_data 5, 2 @ 9
-		ac_data 4, 2 @ 10
-		ac_data 3, 2 @ 11
-		ac_data 2, 2 @ 12
-		ac_data 1, 2 @ 13
+		ac_frame idx=0, duration=2 @ 0
+		ac_frame idx=1, duration=2 @ 1
+		ac_frame idx=2, duration=2 @ 2
+		ac_frame idx=3, duration=2 @ 3
+		ac_frame idx=4, duration=2 @ 4
+		ac_frame idx=5, duration=2 @ 5
+		ac_frame idx=6, duration=2 @ 6
+		ac_frame idx=7, duration=2 @ 7
+		ac_frame idx=6, duration=2 @ 8
+		ac_frame idx=5, duration=2 @ 9
+		ac_frame idx=4, duration=2 @ 10
+		ac_frame idx=3, duration=2 @ 11
+		ac_frame idx=2, duration=2 @ 12
+		ac_frame idx=1, duration=2 @ 13
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript108: @ 0x085BF714
 	.4byte PlttAnimScript108_0
 	PlttAnimScript108_0:
-		ac_data 0, 2 @ 0
-		ac_data 1, 2 @ 1
+		ac_frame idx=0, duration=2 @ 0
+		ac_frame idx=1, duration=2 @ 1
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript109: @ 0x085BF720
 	.4byte PlttAnimScript109_0
 	PlttAnimScript109_0:
-		ac_data 0, 2 @ 0
-		ac_data 1, 2 @ 1
+		ac_frame idx=0, duration=2 @ 0
+		ac_frame idx=1, duration=2 @ 1
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript110: @ 0x085BF72C
 	.4byte PlttAnimScript110_0
 	PlttAnimScript110_0:
-		ac_data 0, 4 @ 0
-		ac_data 1, 4 @ 1
-		ac_data 2, 4 @ 2
-		ac_data 3, 4 @ 3
+		ac_frame idx=0, duration=4 @ 0
+		ac_frame idx=1, duration=4 @ 1
+		ac_frame idx=2, duration=4 @ 2
+		ac_frame idx=3, duration=4 @ 3
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript111: @ 0x085BF73C
 	.4byte PlttAnimScript111_0
 	PlttAnimScript111_0:
-		ac_data 0, 3 @ 0
-		ac_data 1, 3 @ 1
-		ac_data 2, 3 @ 2
-		ac_data 3, 3 @ 3
-		ac_data 4, 3 @ 4
-		ac_data 5, 3 @ 5
-		ac_data 6, 3 @ 6
-		ac_data 7, 3 @ 7
+		ac_frame idx=0, duration=3 @ 0
+		ac_frame idx=1, duration=3 @ 1
+		ac_frame idx=2, duration=3 @ 2
+		ac_frame idx=3, duration=3 @ 3
+		ac_frame idx=4, duration=3 @ 4
+		ac_frame idx=5, duration=3 @ 5
+		ac_frame idx=6, duration=3 @ 6
+		ac_frame idx=7, duration=3 @ 7
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript112: @ 0x085BF754
 	.4byte PlttAnimScript112_0
 	PlttAnimScript112_0:
-		ac_data 0, 4 @ 0
-		ac_data 1, 4 @ 1
-		ac_data 2, 4 @ 2
-		ac_data 3, 4 @ 3
-		ac_data 4, 4 @ 4
-		ac_data 5, 4 @ 5
-		ac_data 6, 4 @ 6
-		ac_data 7, 4 @ 7
-		ac_data 8, 4 @ 8
-		ac_data 9, 4 @ 9
-		ac_data 10, 4 @ 10
-		ac_data 11, 4 @ 11
-		ac_data 12, 4 @ 12
-		ac_data 13, 4 @ 13
-		ac_data 14, 4 @ 14
-		ac_data 15, 4 @ 15
-		ac_data 16, 4 @ 16
-		ac_data 17, 24 @ 17
+		ac_frame idx=0, duration=4 @ 0
+		ac_frame idx=1, duration=4 @ 1
+		ac_frame idx=2, duration=4 @ 2
+		ac_frame idx=3, duration=4 @ 3
+		ac_frame idx=4, duration=4 @ 4
+		ac_frame idx=5, duration=4 @ 5
+		ac_frame idx=6, duration=4 @ 6
+		ac_frame idx=7, duration=4 @ 7
+		ac_frame idx=8, duration=4 @ 8
+		ac_frame idx=9, duration=4 @ 9
+		ac_frame idx=10, duration=4 @ 10
+		ac_frame idx=11, duration=4 @ 11
+		ac_frame idx=12, duration=4 @ 12
+		ac_frame idx=13, duration=4 @ 13
+		ac_frame idx=14, duration=4 @ 14
+		ac_frame idx=15, duration=4 @ 15
+		ac_frame idx=16, duration=4 @ 16
+		ac_frame idx=17, duration=24 @ 17
 		ac_goto 0
 
 .balign 4, 0
@@ -5212,2547 +5202,2547 @@ gPlttAnimScript113: @ 0x085BF780
 gPlttAnimScript114: @ 0x085BF788
 	.4byte PlttAnimScript114_0
 	PlttAnimScript114_0:
-		ac_data 0, 2 @ 0
-		ac_data 1, 2 @ 1
-		ac_data 2, 2 @ 2
-		ac_data 3, 2 @ 3
-		ac_data 4, 2 @ 4
-		ac_data 5, 2 @ 5
-		ac_data 6, 2 @ 6
+		ac_frame idx=0, duration=2 @ 0
+		ac_frame idx=1, duration=2 @ 1
+		ac_frame idx=2, duration=2 @ 2
+		ac_frame idx=3, duration=2 @ 3
+		ac_frame idx=4, duration=2 @ 4
+		ac_frame idx=5, duration=2 @ 5
+		ac_frame idx=6, duration=2 @ 6
 		ac_goto 5
 
 .balign 4, 0
 gPlttAnimScript115: @ 0x085BF79C
 	.4byte PlttAnimScript115_0
 	PlttAnimScript115_0:
-		ac_data 0, 30 @ 0
-		ac_data 1, 4 @ 1
-		ac_data 2, 3 @ 2
-		ac_data 3, 2 @ 3
-		ac_data 4, 2 @ 4
-		ac_data 5, 2 @ 5
+		ac_frame idx=0, duration=30 @ 0
+		ac_frame idx=1, duration=4 @ 1
+		ac_frame idx=2, duration=3 @ 2
+		ac_frame idx=3, duration=2 @ 3
+		ac_frame idx=4, duration=2 @ 4
+		ac_frame idx=5, duration=2 @ 5
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript116: @ 0x085BF7B0
 	.4byte PlttAnimScript116_0
 	PlttAnimScript116_0:
-		ac_data 0, 10 @ 0
-		ac_data 1, 10 @ 1
-		ac_data 2, 10 @ 2
-		ac_data 3, 10 @ 3
-		ac_data 4, 10 @ 4
-		ac_data 5, 10 @ 5
-		ac_data 4, 10 @ 6
-		ac_data 3, 10 @ 7
-		ac_data 2, 10 @ 8
-		ac_data 1, 10 @ 9
+		ac_frame idx=0, duration=10 @ 0
+		ac_frame idx=1, duration=10 @ 1
+		ac_frame idx=2, duration=10 @ 2
+		ac_frame idx=3, duration=10 @ 3
+		ac_frame idx=4, duration=10 @ 4
+		ac_frame idx=5, duration=10 @ 5
+		ac_frame idx=4, duration=10 @ 6
+		ac_frame idx=3, duration=10 @ 7
+		ac_frame idx=2, duration=10 @ 8
+		ac_frame idx=1, duration=10 @ 9
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript117: @ 0x085BF7CC
 	.4byte PlttAnimScript117_0
 	PlttAnimScript117_0:
-		ac_data 0, 10 @ 0
-		ac_data 1, 10 @ 1
-		ac_data 2, 10 @ 2
-		ac_data 3, 10 @ 3
-		ac_data 4, 10 @ 4
-		ac_data 5, 10 @ 5
-		ac_data 4, 10 @ 6
-		ac_data 3, 10 @ 7
-		ac_data 2, 10 @ 8
-		ac_data 1, 10 @ 9
+		ac_frame idx=0, duration=10 @ 0
+		ac_frame idx=1, duration=10 @ 1
+		ac_frame idx=2, duration=10 @ 2
+		ac_frame idx=3, duration=10 @ 3
+		ac_frame idx=4, duration=10 @ 4
+		ac_frame idx=5, duration=10 @ 5
+		ac_frame idx=4, duration=10 @ 6
+		ac_frame idx=3, duration=10 @ 7
+		ac_frame idx=2, duration=10 @ 8
+		ac_frame idx=1, duration=10 @ 9
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript118: @ 0x085BF7E8
 	.4byte PlttAnimScript118_0
 	PlttAnimScript118_0:
-		ac_data 0, 10 @ 0
-		ac_data 1, 10 @ 1
-		ac_data 2, 10 @ 2
-		ac_data 3, 10 @ 3
-		ac_data 4, 10 @ 4
-		ac_data 5, 10 @ 5
-		ac_data 4, 10 @ 6
-		ac_data 3, 10 @ 7
-		ac_data 2, 10 @ 8
-		ac_data 1, 10 @ 9
+		ac_frame idx=0, duration=10 @ 0
+		ac_frame idx=1, duration=10 @ 1
+		ac_frame idx=2, duration=10 @ 2
+		ac_frame idx=3, duration=10 @ 3
+		ac_frame idx=4, duration=10 @ 4
+		ac_frame idx=5, duration=10 @ 5
+		ac_frame idx=4, duration=10 @ 6
+		ac_frame idx=3, duration=10 @ 7
+		ac_frame idx=2, duration=10 @ 8
+		ac_frame idx=1, duration=10 @ 9
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript119: @ 0x085BF804
 	.4byte PlttAnimScript119_0
 	PlttAnimScript119_0:
-		ac_data 0, 4 @ 0
-		ac_data 1, 4 @ 1
-		ac_data 2, 4 @ 2
-		ac_data 3, 4 @ 3
-		ac_data 4, 4 @ 4
-		ac_data 5, 4 @ 5
-		ac_data 6, 4 @ 6
-		ac_data 7, 4 @ 7
+		ac_frame idx=0, duration=4 @ 0
+		ac_frame idx=1, duration=4 @ 1
+		ac_frame idx=2, duration=4 @ 2
+		ac_frame idx=3, duration=4 @ 3
+		ac_frame idx=4, duration=4 @ 4
+		ac_frame idx=5, duration=4 @ 5
+		ac_frame idx=6, duration=4 @ 6
+		ac_frame idx=7, duration=4 @ 7
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript120: @ 0x085BF81C
 	.4byte PlttAnimScript120_0
 	PlttAnimScript120_0:
-		ac_data 0, 4 @ 0
-		ac_data 1, 4 @ 1
-		ac_data 2, 4 @ 2
-		ac_data 3, 4 @ 3
-		ac_data 4, 4 @ 4
-		ac_data 5, 4 @ 5
-		ac_data 6, 4 @ 6
-		ac_data 7, 4 @ 7
+		ac_frame idx=0, duration=4 @ 0
+		ac_frame idx=1, duration=4 @ 1
+		ac_frame idx=2, duration=4 @ 2
+		ac_frame idx=3, duration=4 @ 3
+		ac_frame idx=4, duration=4 @ 4
+		ac_frame idx=5, duration=4 @ 5
+		ac_frame idx=6, duration=4 @ 6
+		ac_frame idx=7, duration=4 @ 7
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript121: @ 0x085BF834
 	.4byte PlttAnimScript121_0
 	PlttAnimScript121_0:
-		ac_data 0, 1 @ 0
+		ac_frame idx=0, duration=1 @ 0
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript122: @ 0x085BF83C
 	.4byte PlttAnimScript122_0
 	PlttAnimScript122_0:
-		ac_data 0, 10 @ 0
-		ac_data 1, 10 @ 1
-		ac_data 2, 10 @ 2
-		ac_data 3, 10 @ 3
-		ac_data 4, 10 @ 4
-		ac_data 5, 10 @ 5
-		ac_data 4, 10 @ 6
-		ac_data 3, 10 @ 7
-		ac_data 2, 10 @ 8
-		ac_data 1, 10 @ 9
+		ac_frame idx=0, duration=10 @ 0
+		ac_frame idx=1, duration=10 @ 1
+		ac_frame idx=2, duration=10 @ 2
+		ac_frame idx=3, duration=10 @ 3
+		ac_frame idx=4, duration=10 @ 4
+		ac_frame idx=5, duration=10 @ 5
+		ac_frame idx=4, duration=10 @ 6
+		ac_frame idx=3, duration=10 @ 7
+		ac_frame idx=2, duration=10 @ 8
+		ac_frame idx=1, duration=10 @ 9
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript123: @ 0x085BF858
 	.4byte PlttAnimScript123_0
 	PlttAnimScript123_0:
-		ac_data 0, 1 @ 0
-		ac_data 1, 2 @ 1
-		ac_data 2, 2 @ 2
-		ac_data 3, 2 @ 3
-		ac_data 4, 2 @ 4
-		ac_data 5, 2 @ 5
-		ac_data 6, 2 @ 6
-		ac_data 7, 2 @ 7
-		ac_data 8, 2 @ 8
-		ac_data 9, 2 @ 9
-		ac_data 10, 4 @ 10
-		ac_data 11, 4 @ 11
-		ac_data 12, 4 @ 12
-		ac_data 13, 6 @ 13
-		ac_data 14, 8 @ 14
-		ac_data 15, 1 @ 15
+		ac_frame idx=0, duration=1 @ 0
+		ac_frame idx=1, duration=2 @ 1
+		ac_frame idx=2, duration=2 @ 2
+		ac_frame idx=3, duration=2 @ 3
+		ac_frame idx=4, duration=2 @ 4
+		ac_frame idx=5, duration=2 @ 5
+		ac_frame idx=6, duration=2 @ 6
+		ac_frame idx=7, duration=2 @ 7
+		ac_frame idx=8, duration=2 @ 8
+		ac_frame idx=9, duration=2 @ 9
+		ac_frame idx=10, duration=4 @ 10
+		ac_frame idx=11, duration=4 @ 11
+		ac_frame idx=12, duration=4 @ 12
+		ac_frame idx=13, duration=6 @ 13
+		ac_frame idx=14, duration=8 @ 14
+		ac_frame idx=15, duration=1 @ 15
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript124: @ 0x085BF880
 	.4byte PlttAnimScript124_0
 	PlttAnimScript124_0:
-		ac_data 0, 4 @ 0
-		ac_data 1, 4 @ 1
-		ac_data 2, 4 @ 2
-		ac_data 3, 4 @ 3
-		ac_data 4, 4 @ 4
-		ac_data 5, 4 @ 5
-		ac_data 6, 4 @ 6
-		ac_data 7, 4 @ 7
-		ac_data 8, 4 @ 8
-		ac_data 9, 4 @ 9
-		ac_data 10, 4 @ 10
-		ac_data 11, 4 @ 11
-		ac_data 12, 4 @ 12
-		ac_data 13, 4 @ 13
-		ac_data 14, 4 @ 14
-		ac_data 15, 4 @ 15
-		ac_data 16, 4 @ 16
-		ac_data 17, 80 @ 17
+		ac_frame idx=0, duration=4 @ 0
+		ac_frame idx=1, duration=4 @ 1
+		ac_frame idx=2, duration=4 @ 2
+		ac_frame idx=3, duration=4 @ 3
+		ac_frame idx=4, duration=4 @ 4
+		ac_frame idx=5, duration=4 @ 5
+		ac_frame idx=6, duration=4 @ 6
+		ac_frame idx=7, duration=4 @ 7
+		ac_frame idx=8, duration=4 @ 8
+		ac_frame idx=9, duration=4 @ 9
+		ac_frame idx=10, duration=4 @ 10
+		ac_frame idx=11, duration=4 @ 11
+		ac_frame idx=12, duration=4 @ 12
+		ac_frame idx=13, duration=4 @ 13
+		ac_frame idx=14, duration=4 @ 14
+		ac_frame idx=15, duration=4 @ 15
+		ac_frame idx=16, duration=4 @ 16
+		ac_frame idx=17, duration=80 @ 17
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript125: @ 0x085BF8AC
 	.4byte PlttAnimScript125_0
 	PlttAnimScript125_0:
-		ac_data 0, 24 @ 0
-		ac_data 1, 4 @ 1
-		ac_data 2, 20 @ 2
-		ac_data 3, 4 @ 3
-		ac_data 4, 4 @ 4
-		ac_data 5, 4 @ 5
-		ac_data 6, 4 @ 6
-		ac_data 7, 4 @ 7
-		ac_data 8, 80 @ 8
+		ac_frame idx=0, duration=24 @ 0
+		ac_frame idx=1, duration=4 @ 1
+		ac_frame idx=2, duration=20 @ 2
+		ac_frame idx=3, duration=4 @ 3
+		ac_frame idx=4, duration=4 @ 4
+		ac_frame idx=5, duration=4 @ 5
+		ac_frame idx=6, duration=4 @ 6
+		ac_frame idx=7, duration=4 @ 7
+		ac_frame idx=8, duration=80 @ 8
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript126: @ 0x085BF8C4
 	.4byte PlttAnimScript126_0
 	PlttAnimScript126_0:
-		ac_data 0, 20 @ 0
-		ac_data 1, 2 @ 1
-		ac_data 2, 2 @ 2
-		ac_data 3, 2 @ 3
-		ac_data 4, 2 @ 4
-		ac_data 5, 20 @ 5
-		ac_data 4, 2 @ 6
-		ac_data 3, 2 @ 7
-		ac_data 2, 2 @ 8
-		ac_data 1, 2 @ 9
+		ac_frame idx=0, duration=20 @ 0
+		ac_frame idx=1, duration=2 @ 1
+		ac_frame idx=2, duration=2 @ 2
+		ac_frame idx=3, duration=2 @ 3
+		ac_frame idx=4, duration=2 @ 4
+		ac_frame idx=5, duration=20 @ 5
+		ac_frame idx=4, duration=2 @ 6
+		ac_frame idx=3, duration=2 @ 7
+		ac_frame idx=2, duration=2 @ 8
+		ac_frame idx=1, duration=2 @ 9
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript127: @ 0x085BF8E0
 	.4byte PlttAnimScript127_0
 	PlttAnimScript127_0:
-		ac_data 0, 60 @ 0
-		ac_data 1, 2 @ 1
-		ac_data 2, 2 @ 2
-		ac_data 3, 2 @ 3
-		ac_data 4, 2 @ 4
-		ac_data 5, 2 @ 5
-		ac_data 6, 2 @ 6
-		ac_data 7, 60 @ 7
-		ac_data 8, 2 @ 8
-		ac_data 9, 2 @ 9
-		ac_data 10, 2 @ 10
-		ac_data 11, 2 @ 11
-		ac_data 12, 2 @ 12
-		ac_data 13, 2 @ 13
-		ac_data 14, 2 @ 14
-		ac_data 15, 2 @ 15
-		ac_data 16, 2 @ 16
+		ac_frame idx=0, duration=60 @ 0
+		ac_frame idx=1, duration=2 @ 1
+		ac_frame idx=2, duration=2 @ 2
+		ac_frame idx=3, duration=2 @ 3
+		ac_frame idx=4, duration=2 @ 4
+		ac_frame idx=5, duration=2 @ 5
+		ac_frame idx=6, duration=2 @ 6
+		ac_frame idx=7, duration=60 @ 7
+		ac_frame idx=8, duration=2 @ 8
+		ac_frame idx=9, duration=2 @ 9
+		ac_frame idx=10, duration=2 @ 10
+		ac_frame idx=11, duration=2 @ 11
+		ac_frame idx=12, duration=2 @ 12
+		ac_frame idx=13, duration=2 @ 13
+		ac_frame idx=14, duration=2 @ 14
+		ac_frame idx=15, duration=2 @ 15
+		ac_frame idx=16, duration=2 @ 16
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript128: @ 0x085BF908
 	.4byte PlttAnimScript128_0
 	PlttAnimScript128_0:
-		ac_data 7, 3 @ 0
-		ac_data 8, 3 @ 1
-		ac_data 9, 3 @ 2
-		ac_data 10, 3 @ 3
-		ac_data 11, 3 @ 4
-		ac_data 12, 3 @ 5
-		ac_data 13, 3 @ 6
-		ac_data 0, 57 @ 7
-		ac_data 1, 3 @ 8
-		ac_data 2, 3 @ 9
-		ac_data 3, 3 @ 10
-		ac_data 4, 3 @ 11
-		ac_data 5, 3 @ 12
-		ac_data 6, 57 @ 13
+		ac_frame idx=7, duration=3 @ 0
+		ac_frame idx=8, duration=3 @ 1
+		ac_frame idx=9, duration=3 @ 2
+		ac_frame idx=10, duration=3 @ 3
+		ac_frame idx=11, duration=3 @ 4
+		ac_frame idx=12, duration=3 @ 5
+		ac_frame idx=13, duration=3 @ 6
+		ac_frame idx=0, duration=57 @ 7
+		ac_frame idx=1, duration=3 @ 8
+		ac_frame idx=2, duration=3 @ 9
+		ac_frame idx=3, duration=3 @ 10
+		ac_frame idx=4, duration=3 @ 11
+		ac_frame idx=5, duration=3 @ 12
+		ac_frame idx=6, duration=57 @ 13
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript129: @ 0x085BF92C
 	.4byte PlttAnimScript129_0
 	PlttAnimScript129_0:
-		ac_data 0, 30 @ 0
-		ac_data 1, 4 @ 1
-		ac_data 2, 4 @ 2
-		ac_data 3, 4 @ 3
-		ac_data 4, 4 @ 4
-		ac_data 5, 4 @ 5
-		ac_data 6, 30 @ 6
-		ac_data 5, 4 @ 7
-		ac_data 4, 4 @ 8
-		ac_data 3, 4 @ 9
-		ac_data 2, 4 @ 10
-		ac_data 1, 4 @ 11
+		ac_frame idx=0, duration=30 @ 0
+		ac_frame idx=1, duration=4 @ 1
+		ac_frame idx=2, duration=4 @ 2
+		ac_frame idx=3, duration=4 @ 3
+		ac_frame idx=4, duration=4 @ 4
+		ac_frame idx=5, duration=4 @ 5
+		ac_frame idx=6, duration=30 @ 6
+		ac_frame idx=5, duration=4 @ 7
+		ac_frame idx=4, duration=4 @ 8
+		ac_frame idx=3, duration=4 @ 9
+		ac_frame idx=2, duration=4 @ 10
+		ac_frame idx=1, duration=4 @ 11
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript130: @ 0x085BF94C
 	.4byte PlttAnimScript130_0
 	PlttAnimScript130_0:
-		ac_data 0, 4 @ 0
-		ac_data 1, 4 @ 1
-		ac_data 2, 4 @ 2
-		ac_data 3, 4 @ 3
-		ac_data 4, 4 @ 4
+		ac_frame idx=0, duration=4 @ 0
+		ac_frame idx=1, duration=4 @ 1
+		ac_frame idx=2, duration=4 @ 2
+		ac_frame idx=3, duration=4 @ 3
+		ac_frame idx=4, duration=4 @ 4
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript131: @ 0x085BF95C
 	.4byte PlttAnimScript131_0
 	PlttAnimScript131_0:
-		ac_data 0, 4 @ 0
-		ac_data 1, 4 @ 1
-		ac_data 2, 4 @ 2
+		ac_frame idx=0, duration=4 @ 0
+		ac_frame idx=1, duration=4 @ 1
+		ac_frame idx=2, duration=4 @ 2
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript132: @ 0x085BF968
 	.4byte PlttAnimScript132_0
 	PlttAnimScript132_0:
-		ac_data 0, 4 @ 0
-		ac_data 1, 4 @ 1
-		ac_data 2, 4 @ 2
+		ac_frame idx=0, duration=4 @ 0
+		ac_frame idx=1, duration=4 @ 1
+		ac_frame idx=2, duration=4 @ 2
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript133: @ 0x085BF974
 	.4byte PlttAnimScript133_0
 	PlttAnimScript133_0:
-		ac_data 0, 8 @ 0
-		ac_data 1, 8 @ 1
-		ac_data 2, 8 @ 2
-		ac_data 3, 8 @ 3
-		ac_data 4, 8 @ 4
-		ac_data 5, 8 @ 5
-		ac_data 6, 8 @ 6
-		ac_data 7, 8 @ 7
-		ac_data 6, 8 @ 8
-		ac_data 5, 8 @ 9
-		ac_data 4, 8 @ 10
-		ac_data 3, 8 @ 11
-		ac_data 2, 8 @ 12
-		ac_data 1, 8 @ 13
+		ac_frame idx=0, duration=8 @ 0
+		ac_frame idx=1, duration=8 @ 1
+		ac_frame idx=2, duration=8 @ 2
+		ac_frame idx=3, duration=8 @ 3
+		ac_frame idx=4, duration=8 @ 4
+		ac_frame idx=5, duration=8 @ 5
+		ac_frame idx=6, duration=8 @ 6
+		ac_frame idx=7, duration=8 @ 7
+		ac_frame idx=6, duration=8 @ 8
+		ac_frame idx=5, duration=8 @ 9
+		ac_frame idx=4, duration=8 @ 10
+		ac_frame idx=3, duration=8 @ 11
+		ac_frame idx=2, duration=8 @ 12
+		ac_frame idx=1, duration=8 @ 13
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript134: @ 0x085BF998
 	.4byte PlttAnimScript134_0
 	PlttAnimScript134_0:
-		ac_data 0, 8 @ 0
-		ac_data 1, 8 @ 1
-		ac_data 2, 8 @ 2
-		ac_data 3, 8 @ 3
-		ac_data 4, 8 @ 4
-		ac_data 5, 8 @ 5
-		ac_data 6, 8 @ 6
-		ac_data 7, 8 @ 7
-		ac_data 6, 8 @ 8
-		ac_data 5, 8 @ 9
-		ac_data 4, 8 @ 10
-		ac_data 3, 8 @ 11
-		ac_data 2, 8 @ 12
-		ac_data 1, 8 @ 13
+		ac_frame idx=0, duration=8 @ 0
+		ac_frame idx=1, duration=8 @ 1
+		ac_frame idx=2, duration=8 @ 2
+		ac_frame idx=3, duration=8 @ 3
+		ac_frame idx=4, duration=8 @ 4
+		ac_frame idx=5, duration=8 @ 5
+		ac_frame idx=6, duration=8 @ 6
+		ac_frame idx=7, duration=8 @ 7
+		ac_frame idx=6, duration=8 @ 8
+		ac_frame idx=5, duration=8 @ 9
+		ac_frame idx=4, duration=8 @ 10
+		ac_frame idx=3, duration=8 @ 11
+		ac_frame idx=2, duration=8 @ 12
+		ac_frame idx=1, duration=8 @ 13
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript135: @ 0x085BF9BC
 	.4byte PlttAnimScript135_0
 	PlttAnimScript135_0:
-		ac_data 1, 2 @ 0
-		ac_data 0, 2 @ 1
+		ac_frame idx=1, duration=2 @ 0
+		ac_frame idx=0, duration=2 @ 1
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript136: @ 0x085BF9C8
 	.4byte PlttAnimScript136_0
 	PlttAnimScript136_0:
-		ac_data 0, 8 @ 0
-		ac_data 1, 8 @ 1
-		ac_data 2, 8 @ 2
-		ac_data 3, 8 @ 3
-		ac_data 4, 8 @ 4
-		ac_data 5, 8 @ 5
-		ac_data 6, 8 @ 6
-		ac_data 7, 8 @ 7
-		ac_data 6, 8 @ 8
-		ac_data 5, 8 @ 9
-		ac_data 4, 8 @ 10
-		ac_data 3, 8 @ 11
-		ac_data 2, 8 @ 12
-		ac_data 1, 8 @ 13
+		ac_frame idx=0, duration=8 @ 0
+		ac_frame idx=1, duration=8 @ 1
+		ac_frame idx=2, duration=8 @ 2
+		ac_frame idx=3, duration=8 @ 3
+		ac_frame idx=4, duration=8 @ 4
+		ac_frame idx=5, duration=8 @ 5
+		ac_frame idx=6, duration=8 @ 6
+		ac_frame idx=7, duration=8 @ 7
+		ac_frame idx=6, duration=8 @ 8
+		ac_frame idx=5, duration=8 @ 9
+		ac_frame idx=4, duration=8 @ 10
+		ac_frame idx=3, duration=8 @ 11
+		ac_frame idx=2, duration=8 @ 12
+		ac_frame idx=1, duration=8 @ 13
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript137: @ 0x085BF9EC
 	.4byte PlttAnimScript137_0
 	PlttAnimScript137_0:
-		ac_data 0, 8 @ 0
-		ac_data 1, 8 @ 1
-		ac_data 2, 8 @ 2
-		ac_data 3, 8 @ 3
+		ac_frame idx=0, duration=8 @ 0
+		ac_frame idx=1, duration=8 @ 1
+		ac_frame idx=2, duration=8 @ 2
+		ac_frame idx=3, duration=8 @ 3
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript138: @ 0x085BF9FC
 	.4byte PlttAnimScript138_0
 	PlttAnimScript138_0:
-		ac_data 0, 8 @ 0
-		ac_data 1, 8 @ 1
-		ac_data 2, 8 @ 2
-		ac_data 3, 8 @ 3
+		ac_frame idx=0, duration=8 @ 0
+		ac_frame idx=1, duration=8 @ 1
+		ac_frame idx=2, duration=8 @ 2
+		ac_frame idx=3, duration=8 @ 3
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript139: @ 0x085BFA0C
 	.4byte PlttAnimScript139_0
 	PlttAnimScript139_0:
-		ac_data 0, 2 @ 0
-		ac_data 1, 2 @ 1
+		ac_frame idx=0, duration=2 @ 0
+		ac_frame idx=1, duration=2 @ 1
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript140: @ 0x085BFA18
 	.4byte PlttAnimScript140_0
 	PlttAnimScript140_0:
-		ac_data 0, 2 @ 0
-		ac_data 1, 2 @ 1
+		ac_frame idx=0, duration=2 @ 0
+		ac_frame idx=1, duration=2 @ 1
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript141: @ 0x085BFA24
 	.4byte PlttAnimScript141_0
 	PlttAnimScript141_0:
-		ac_data 1, 2 @ 0
-		ac_data 0, 2 @ 1
+		ac_frame idx=1, duration=2 @ 0
+		ac_frame idx=0, duration=2 @ 1
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript142: @ 0x085BFA30
 	.4byte PlttAnimScript142_0
 	PlttAnimScript142_0:
-		ac_data 0, 2 @ 0
-		ac_data 1, 4 @ 1
-		ac_data 2, 4 @ 2
-		ac_data 3, 4 @ 3
-		ac_data 4, 4 @ 4
-		ac_data 5, 4 @ 5
-		ac_data 6, 8 @ 6
-		ac_data 7, 4 @ 7
-		ac_data 8, 4 @ 8
-		ac_data 9, 4 @ 9
-		ac_data 10, 4 @ 10
-		ac_data 11, 4 @ 11
-		ac_data 13, 4 @ 12
-		ac_data 14, 4 @ 13
-		ac_data 15, 4 @ 14
-		ac_data 16, 4 @ 15
-		ac_data 17, 4 @ 16
-		ac_data 18, 4 @ 17
-		ac_data 0, 32 @ 18
+		ac_frame idx=0, duration=2 @ 0
+		ac_frame idx=1, duration=4 @ 1
+		ac_frame idx=2, duration=4 @ 2
+		ac_frame idx=3, duration=4 @ 3
+		ac_frame idx=4, duration=4 @ 4
+		ac_frame idx=5, duration=4 @ 5
+		ac_frame idx=6, duration=8 @ 6
+		ac_frame idx=7, duration=4 @ 7
+		ac_frame idx=8, duration=4 @ 8
+		ac_frame idx=9, duration=4 @ 9
+		ac_frame idx=10, duration=4 @ 10
+		ac_frame idx=11, duration=4 @ 11
+		ac_frame idx=13, duration=4 @ 12
+		ac_frame idx=14, duration=4 @ 13
+		ac_frame idx=15, duration=4 @ 14
+		ac_frame idx=16, duration=4 @ 15
+		ac_frame idx=17, duration=4 @ 16
+		ac_frame idx=18, duration=4 @ 17
+		ac_frame idx=0, duration=32 @ 18
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript143: @ 0x085BFA5C
 	.4byte PlttAnimScript143_0
 	PlttAnimScript143_0:
-		ac_data 1, 4 @ 0
-		ac_data 2, 4 @ 1
-		ac_data 3, 4 @ 2
-		ac_data 4, 4 @ 3
-		ac_data 5, 4 @ 4
-		ac_data 6, 4 @ 5
-		ac_data 7, 4 @ 6
-		ac_data 8, 4 @ 7
-		ac_data 9, 4 @ 8
-		ac_data 10, 4 @ 9
-		ac_data 11, 4 @ 10
-		ac_data 12, 4 @ 11
-		ac_data 13, 4 @ 12
-		ac_data 14, 4 @ 13
-		ac_data 15, 4 @ 14
-		ac_data 16, 4 @ 15
-		ac_data 17, 4 @ 16
-		ac_data 18, 4 @ 17
-		ac_data 19, 4 @ 18
-		ac_data 20, 4 @ 19
-		ac_data 21, 4 @ 20
-		ac_data 22, 4 @ 21
-		ac_data 23, 4 @ 22
-		ac_data 24, 4 @ 23
-		ac_data 25, 4 @ 24
-		ac_data 26, 4 @ 25
-		ac_data 27, 4 @ 26
-		ac_data 28, 4 @ 27
-		ac_data 29, 4 @ 28
-		ac_data 30, 4 @ 29
-		ac_data 31, 4 @ 30
-		ac_data 32, 4 @ 31
-		ac_data 33, 4 @ 32
-		ac_data 34, 4 @ 33
-		ac_data 35, 4 @ 34
-		ac_data 36, 4 @ 35
-		ac_data 35, 4 @ 36
-		ac_data 34, 4 @ 37
-		ac_data 33, 4 @ 38
-		ac_data 32, 4 @ 39
-		ac_data 31, 4 @ 40
-		ac_data 30, 2 @ 41
-		ac_data 29, 2 @ 42
-		ac_data 28, 2 @ 43
-		ac_data 27, 2 @ 44
-		ac_data 26, 2 @ 45
-		ac_data 24, 2 @ 46
-		ac_data 23, 2 @ 47
-		ac_data 22, 2 @ 48
-		ac_data 21, 2 @ 49
-		ac_data 20, 2 @ 50
-		ac_data 19, 2 @ 51
-		ac_data 18, 2 @ 52
-		ac_data 17, 2 @ 53
-		ac_data 16, 2 @ 54
-		ac_data 15, 2 @ 55
-		ac_data 14, 2 @ 56
-		ac_data 13, 2 @ 57
-		ac_data 12, 2 @ 58
-		ac_data 11, 2 @ 59
-		ac_data 10, 2 @ 60
-		ac_data 9, 2 @ 61
-		ac_data 8, 2 @ 62
-		ac_data 7, 2 @ 63
-		ac_data 6, 2 @ 64
-		ac_data 5, 2 @ 65
-		ac_data 4, 2 @ 66
-		ac_data 3, 2 @ 67
-		ac_data 2, 2 @ 68
-		ac_data 1, 2 @ 69
-		ac_data 0, 32 @ 70
+		ac_frame idx=1, duration=4 @ 0
+		ac_frame idx=2, duration=4 @ 1
+		ac_frame idx=3, duration=4 @ 2
+		ac_frame idx=4, duration=4 @ 3
+		ac_frame idx=5, duration=4 @ 4
+		ac_frame idx=6, duration=4 @ 5
+		ac_frame idx=7, duration=4 @ 6
+		ac_frame idx=8, duration=4 @ 7
+		ac_frame idx=9, duration=4 @ 8
+		ac_frame idx=10, duration=4 @ 9
+		ac_frame idx=11, duration=4 @ 10
+		ac_frame idx=12, duration=4 @ 11
+		ac_frame idx=13, duration=4 @ 12
+		ac_frame idx=14, duration=4 @ 13
+		ac_frame idx=15, duration=4 @ 14
+		ac_frame idx=16, duration=4 @ 15
+		ac_frame idx=17, duration=4 @ 16
+		ac_frame idx=18, duration=4 @ 17
+		ac_frame idx=19, duration=4 @ 18
+		ac_frame idx=20, duration=4 @ 19
+		ac_frame idx=21, duration=4 @ 20
+		ac_frame idx=22, duration=4 @ 21
+		ac_frame idx=23, duration=4 @ 22
+		ac_frame idx=24, duration=4 @ 23
+		ac_frame idx=25, duration=4 @ 24
+		ac_frame idx=26, duration=4 @ 25
+		ac_frame idx=27, duration=4 @ 26
+		ac_frame idx=28, duration=4 @ 27
+		ac_frame idx=29, duration=4 @ 28
+		ac_frame idx=30, duration=4 @ 29
+		ac_frame idx=31, duration=4 @ 30
+		ac_frame idx=32, duration=4 @ 31
+		ac_frame idx=33, duration=4 @ 32
+		ac_frame idx=34, duration=4 @ 33
+		ac_frame idx=35, duration=4 @ 34
+		ac_frame idx=36, duration=4 @ 35
+		ac_frame idx=35, duration=4 @ 36
+		ac_frame idx=34, duration=4 @ 37
+		ac_frame idx=33, duration=4 @ 38
+		ac_frame idx=32, duration=4 @ 39
+		ac_frame idx=31, duration=4 @ 40
+		ac_frame idx=30, duration=2 @ 41
+		ac_frame idx=29, duration=2 @ 42
+		ac_frame idx=28, duration=2 @ 43
+		ac_frame idx=27, duration=2 @ 44
+		ac_frame idx=26, duration=2 @ 45
+		ac_frame idx=24, duration=2 @ 46
+		ac_frame idx=23, duration=2 @ 47
+		ac_frame idx=22, duration=2 @ 48
+		ac_frame idx=21, duration=2 @ 49
+		ac_frame idx=20, duration=2 @ 50
+		ac_frame idx=19, duration=2 @ 51
+		ac_frame idx=18, duration=2 @ 52
+		ac_frame idx=17, duration=2 @ 53
+		ac_frame idx=16, duration=2 @ 54
+		ac_frame idx=15, duration=2 @ 55
+		ac_frame idx=14, duration=2 @ 56
+		ac_frame idx=13, duration=2 @ 57
+		ac_frame idx=12, duration=2 @ 58
+		ac_frame idx=11, duration=2 @ 59
+		ac_frame idx=10, duration=2 @ 60
+		ac_frame idx=9, duration=2 @ 61
+		ac_frame idx=8, duration=2 @ 62
+		ac_frame idx=7, duration=2 @ 63
+		ac_frame idx=6, duration=2 @ 64
+		ac_frame idx=5, duration=2 @ 65
+		ac_frame idx=4, duration=2 @ 66
+		ac_frame idx=3, duration=2 @ 67
+		ac_frame idx=2, duration=2 @ 68
+		ac_frame idx=1, duration=2 @ 69
+		ac_frame idx=0, duration=32 @ 70
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript144: @ 0x085BFAF0
 	.4byte PlttAnimScript144_0
 	PlttAnimScript144_0:
-		ac_data 0, 1 @ 0
-		ac_data 1, 3 @ 1
-		ac_data 2, 3 @ 2
-		ac_data 3, 3 @ 3
-		ac_data 4, 3 @ 4
-		ac_data 5, 3 @ 5
-		ac_data 6, 3 @ 6
-		ac_data 7, 3 @ 7
-		ac_data 8, 3 @ 8
-		ac_data 9, 3 @ 9
-		ac_data 10, 3 @ 10
-		ac_data 11, 3 @ 11
-		ac_data 12, 3 @ 12
-		ac_data 13, 3 @ 13
-		ac_data 14, 3 @ 14
-		ac_data 15, 3 @ 15
-		ac_data 16, 3 @ 16
-		ac_data 17, 3 @ 17
-		ac_data 18, 3 @ 18
-		ac_data 19, 3 @ 19
-		ac_data 20, 3 @ 20
-		ac_data 21, 3 @ 21
-		ac_data 22, 3 @ 22
-		ac_data 23, 32 @ 23
+		ac_frame idx=0, duration=1 @ 0
+		ac_frame idx=1, duration=3 @ 1
+		ac_frame idx=2, duration=3 @ 2
+		ac_frame idx=3, duration=3 @ 3
+		ac_frame idx=4, duration=3 @ 4
+		ac_frame idx=5, duration=3 @ 5
+		ac_frame idx=6, duration=3 @ 6
+		ac_frame idx=7, duration=3 @ 7
+		ac_frame idx=8, duration=3 @ 8
+		ac_frame idx=9, duration=3 @ 9
+		ac_frame idx=10, duration=3 @ 10
+		ac_frame idx=11, duration=3 @ 11
+		ac_frame idx=12, duration=3 @ 12
+		ac_frame idx=13, duration=3 @ 13
+		ac_frame idx=14, duration=3 @ 14
+		ac_frame idx=15, duration=3 @ 15
+		ac_frame idx=16, duration=3 @ 16
+		ac_frame idx=17, duration=3 @ 17
+		ac_frame idx=18, duration=3 @ 18
+		ac_frame idx=19, duration=3 @ 19
+		ac_frame idx=20, duration=3 @ 20
+		ac_frame idx=21, duration=3 @ 21
+		ac_frame idx=22, duration=3 @ 22
+		ac_frame idx=23, duration=32 @ 23
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript145: @ 0x085BFB28
 	.4byte PlttAnimScript145_0
 	PlttAnimScript145_0:
-		ac_data 0, 1 @ 0
-		ac_data 1, 2 @ 1
-		ac_data 2, 2 @ 2
-		ac_data 3, 2 @ 3
-		ac_data 4, 4 @ 4
-		ac_data 5, 4 @ 5
-		ac_data 6, 4 @ 6
-		ac_data 7, 4 @ 7
-		ac_data 8, 4 @ 8
-		ac_data 9, 8 @ 9
-		ac_data 8, 4 @ 10
-		ac_data 7, 4 @ 11
-		ac_data 6, 4 @ 12
-		ac_data 5, 4 @ 13
-		ac_data 4, 4 @ 14
-		ac_data 3, 2 @ 15
-		ac_data 2, 2 @ 16
-		ac_data 1, 2 @ 17
-		ac_data 0, 10 @ 18
+		ac_frame idx=0, duration=1 @ 0
+		ac_frame idx=1, duration=2 @ 1
+		ac_frame idx=2, duration=2 @ 2
+		ac_frame idx=3, duration=2 @ 3
+		ac_frame idx=4, duration=4 @ 4
+		ac_frame idx=5, duration=4 @ 5
+		ac_frame idx=6, duration=4 @ 6
+		ac_frame idx=7, duration=4 @ 7
+		ac_frame idx=8, duration=4 @ 8
+		ac_frame idx=9, duration=8 @ 9
+		ac_frame idx=8, duration=4 @ 10
+		ac_frame idx=7, duration=4 @ 11
+		ac_frame idx=6, duration=4 @ 12
+		ac_frame idx=5, duration=4 @ 13
+		ac_frame idx=4, duration=4 @ 14
+		ac_frame idx=3, duration=2 @ 15
+		ac_frame idx=2, duration=2 @ 16
+		ac_frame idx=1, duration=2 @ 17
+		ac_frame idx=0, duration=10 @ 18
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript146: @ 0x085BFB54
 	.4byte PlttAnimScript146_0
 	PlttAnimScript146_0:
-		ac_data 0, 1 @ 0
-		ac_data 1, 2 @ 1
-		ac_data 2, 2 @ 2
-		ac_data 3, 2 @ 3
-		ac_data 4, 4 @ 4
-		ac_data 5, 4 @ 5
-		ac_data 6, 4 @ 6
-		ac_data 7, 4 @ 7
-		ac_data 8, 4 @ 8
-		ac_data 9, 8 @ 9
-		ac_data 8, 4 @ 10
-		ac_data 7, 4 @ 11
-		ac_data 6, 4 @ 12
-		ac_data 5, 4 @ 13
-		ac_data 4, 4 @ 14
-		ac_data 3, 2 @ 15
-		ac_data 2, 2 @ 16
-		ac_data 1, 2 @ 17
-		ac_data 0, 10 @ 18
+		ac_frame idx=0, duration=1 @ 0
+		ac_frame idx=1, duration=2 @ 1
+		ac_frame idx=2, duration=2 @ 2
+		ac_frame idx=3, duration=2 @ 3
+		ac_frame idx=4, duration=4 @ 4
+		ac_frame idx=5, duration=4 @ 5
+		ac_frame idx=6, duration=4 @ 6
+		ac_frame idx=7, duration=4 @ 7
+		ac_frame idx=8, duration=4 @ 8
+		ac_frame idx=9, duration=8 @ 9
+		ac_frame idx=8, duration=4 @ 10
+		ac_frame idx=7, duration=4 @ 11
+		ac_frame idx=6, duration=4 @ 12
+		ac_frame idx=5, duration=4 @ 13
+		ac_frame idx=4, duration=4 @ 14
+		ac_frame idx=3, duration=2 @ 15
+		ac_frame idx=2, duration=2 @ 16
+		ac_frame idx=1, duration=2 @ 17
+		ac_frame idx=0, duration=10 @ 18
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript147: @ 0x085BFB80
 	.4byte PlttAnimScript147_0
 	PlttAnimScript147_0:
-		ac_data 0, 5 @ 0
-		ac_data 1, 7 @ 1
-		ac_data 2, 7 @ 2
-		ac_data 3, 7 @ 3
-		ac_data 4, 7 @ 4
-		ac_data 5, 30 @ 5
-		ac_data 6, 7 @ 6
-		ac_data 7, 7 @ 7
-		ac_data 8, 7 @ 8
-		ac_data 9, 7 @ 9
-		ac_data 10, 15 @ 10
-		ac_data 9, 7 @ 11
-		ac_data 8, 7 @ 12
-		ac_data 7, 7 @ 13
-		ac_data 6, 7 @ 14
-		ac_data 5, 30 @ 15
-		ac_data 4, 7 @ 16
-		ac_data 3, 7 @ 17
-		ac_data 2, 7 @ 18
-		ac_data 1, 7 @ 19
-		ac_data 0, 10 @ 20
+		ac_frame idx=0, duration=5 @ 0
+		ac_frame idx=1, duration=7 @ 1
+		ac_frame idx=2, duration=7 @ 2
+		ac_frame idx=3, duration=7 @ 3
+		ac_frame idx=4, duration=7 @ 4
+		ac_frame idx=5, duration=30 @ 5
+		ac_frame idx=6, duration=7 @ 6
+		ac_frame idx=7, duration=7 @ 7
+		ac_frame idx=8, duration=7 @ 8
+		ac_frame idx=9, duration=7 @ 9
+		ac_frame idx=10, duration=15 @ 10
+		ac_frame idx=9, duration=7 @ 11
+		ac_frame idx=8, duration=7 @ 12
+		ac_frame idx=7, duration=7 @ 13
+		ac_frame idx=6, duration=7 @ 14
+		ac_frame idx=5, duration=30 @ 15
+		ac_frame idx=4, duration=7 @ 16
+		ac_frame idx=3, duration=7 @ 17
+		ac_frame idx=2, duration=7 @ 18
+		ac_frame idx=1, duration=7 @ 19
+		ac_frame idx=0, duration=10 @ 20
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript148: @ 0x085BFBB0
 	.4byte PlttAnimScript148_0
 	PlttAnimScript148_0:
-		ac_data 0, 2 @ 0
-		ac_data 1, 2 @ 1
+		ac_frame idx=0, duration=2 @ 0
+		ac_frame idx=1, duration=2 @ 1
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript149: @ 0x085BFBBC
 	.4byte PlttAnimScript149_0
 	PlttAnimScript149_0:
-		ac_data 0, 127 @ 0
-		ac_data 1, 2 @ 1
-		ac_data 0, 80 @ 2
-		ac_data 1, 2 @ 3
-		ac_data 0, 2 @ 4
-		ac_data 1, 2 @ 5
-		ac_data 0, 2 @ 6
-		ac_data 1, 80 @ 7
-		ac_data 0, 2 @ 8
-		ac_data 1, 2 @ 9
-		ac_data 0, 2 @ 10
-		ac_data 1, 2 @ 11
-		ac_data 0, 2 @ 12
-		ac_data 1, 2 @ 13
+		ac_frame idx=0, duration=127 @ 0
+		ac_frame idx=1, duration=2 @ 1
+		ac_frame idx=0, duration=80 @ 2
+		ac_frame idx=1, duration=2 @ 3
+		ac_frame idx=0, duration=2 @ 4
+		ac_frame idx=1, duration=2 @ 5
+		ac_frame idx=0, duration=2 @ 6
+		ac_frame idx=1, duration=80 @ 7
+		ac_frame idx=0, duration=2 @ 8
+		ac_frame idx=1, duration=2 @ 9
+		ac_frame idx=0, duration=2 @ 10
+		ac_frame idx=1, duration=2 @ 11
+		ac_frame idx=0, duration=2 @ 12
+		ac_frame idx=1, duration=2 @ 13
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript150: @ 0x085BFBE0
 	.4byte PlttAnimScript150_0
 	PlttAnimScript150_0:
-		ac_data 0, 8 @ 0
-		ac_data 1, 8 @ 1
-		ac_data 2, 8 @ 2
-		ac_data 3, 8 @ 3
-		ac_data 4, 8 @ 4
-		ac_data 5, 8 @ 5
-		ac_data 6, 8 @ 6
+		ac_frame idx=0, duration=8 @ 0
+		ac_frame idx=1, duration=8 @ 1
+		ac_frame idx=2, duration=8 @ 2
+		ac_frame idx=3, duration=8 @ 3
+		ac_frame idx=4, duration=8 @ 4
+		ac_frame idx=5, duration=8 @ 5
+		ac_frame idx=6, duration=8 @ 6
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript151: @ 0x085BFBF4
 	.4byte PlttAnimScript151_0
 	PlttAnimScript151_0:
-		ac_data 0, 2 @ 0
-		ac_data 1, 2 @ 1
+		ac_frame idx=0, duration=2 @ 0
+		ac_frame idx=1, duration=2 @ 1
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript152: @ 0x085BFC00
 	.4byte PlttAnimScript152_0
 	PlttAnimScript152_0:
-		ac_data 3, 8 @ 0
-		ac_data 2, 8 @ 1
-		ac_data 1, 8 @ 2
-		ac_data 0, 8 @ 3
-		ac_data 1, 8 @ 4
-		ac_data 2, 8 @ 5
+		ac_frame idx=3, duration=8 @ 0
+		ac_frame idx=2, duration=8 @ 1
+		ac_frame idx=1, duration=8 @ 2
+		ac_frame idx=0, duration=8 @ 3
+		ac_frame idx=1, duration=8 @ 4
+		ac_frame idx=2, duration=8 @ 5
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript153: @ 0x085BFC14
 	.4byte PlttAnimScript153_0
 	PlttAnimScript153_0:
-		ac_data 0, 16 @ 0
-		ac_data 1, 4 @ 1
-		ac_data 2, 4 @ 2
-		ac_data 3, 4 @ 3
-		ac_data 4, 4 @ 4
-		ac_data 3, 4 @ 5
-		ac_data 2, 4 @ 6
-		ac_data 1, 4 @ 7
+		ac_frame idx=0, duration=16 @ 0
+		ac_frame idx=1, duration=4 @ 1
+		ac_frame idx=2, duration=4 @ 2
+		ac_frame idx=3, duration=4 @ 3
+		ac_frame idx=4, duration=4 @ 4
+		ac_frame idx=3, duration=4 @ 5
+		ac_frame idx=2, duration=4 @ 6
+		ac_frame idx=1, duration=4 @ 7
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript154: @ 0x085BFC2C
 	.4byte PlttAnimScript154_0
 	PlttAnimScript154_0:
-		ac_data 0, 30 @ 0
-		ac_data 1, 6 @ 1
-		ac_data 2, 6 @ 2
-		ac_data 3, 6 @ 3
-		ac_data 4, 6 @ 4
-		ac_data 5, 30 @ 5
-		ac_data 4, 6 @ 6
-		ac_data 3, 6 @ 7
-		ac_data 2, 6 @ 8
-		ac_data 1, 6 @ 9
+		ac_frame idx=0, duration=30 @ 0
+		ac_frame idx=1, duration=6 @ 1
+		ac_frame idx=2, duration=6 @ 2
+		ac_frame idx=3, duration=6 @ 3
+		ac_frame idx=4, duration=6 @ 4
+		ac_frame idx=5, duration=30 @ 5
+		ac_frame idx=4, duration=6 @ 6
+		ac_frame idx=3, duration=6 @ 7
+		ac_frame idx=2, duration=6 @ 8
+		ac_frame idx=1, duration=6 @ 9
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript155: @ 0x085BFC48
 	.4byte PlttAnimScript155_0
 	PlttAnimScript155_0:
-		ac_data 0, 6 @ 0
-		ac_data 1, 6 @ 1
-		ac_data 2, 6 @ 2
-		ac_data 3, 6 @ 3
-		ac_data 4, 6 @ 4
-		ac_data 5, 6 @ 5
+		ac_frame idx=0, duration=6 @ 0
+		ac_frame idx=1, duration=6 @ 1
+		ac_frame idx=2, duration=6 @ 2
+		ac_frame idx=3, duration=6 @ 3
+		ac_frame idx=4, duration=6 @ 4
+		ac_frame idx=5, duration=6 @ 5
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript156: @ 0x085BFC5C
 	.4byte PlttAnimScript156_0
 	PlttAnimScript156_0:
-		ac_data 0, 20 @ 0
-		ac_data 1, 2 @ 1
-		ac_data 2, 2 @ 2
-		ac_data 3, 2 @ 3
-		ac_data 4, 2 @ 4
-		ac_data 5, 20 @ 5
-		ac_data 4, 2 @ 6
-		ac_data 3, 2 @ 7
-		ac_data 2, 2 @ 8
-		ac_data 1, 2 @ 9
+		ac_frame idx=0, duration=20 @ 0
+		ac_frame idx=1, duration=2 @ 1
+		ac_frame idx=2, duration=2 @ 2
+		ac_frame idx=3, duration=2 @ 3
+		ac_frame idx=4, duration=2 @ 4
+		ac_frame idx=5, duration=20 @ 5
+		ac_frame idx=4, duration=2 @ 6
+		ac_frame idx=3, duration=2 @ 7
+		ac_frame idx=2, duration=2 @ 8
+		ac_frame idx=1, duration=2 @ 9
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript157: @ 0x085BFC78
 	.4byte PlttAnimScript157_0
 	PlttAnimScript157_0:
-		ac_data 0, 6 @ 0
-		ac_data 1, 6 @ 1
-		ac_data 2, 6 @ 2
-		ac_data 3, 6 @ 3
-		ac_data 4, 6 @ 4
-		ac_data 5, 6 @ 5
+		ac_frame idx=0, duration=6 @ 0
+		ac_frame idx=1, duration=6 @ 1
+		ac_frame idx=2, duration=6 @ 2
+		ac_frame idx=3, duration=6 @ 3
+		ac_frame idx=4, duration=6 @ 4
+		ac_frame idx=5, duration=6 @ 5
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript158: @ 0x085BFC8C
 	.4byte PlttAnimScript158_0
 	PlttAnimScript158_0:
-		ac_data 0, 6 @ 0
-		ac_data 1, 6 @ 1
-		ac_data 2, 6 @ 2
-		ac_data 3, 6 @ 3
-		ac_data 4, 6 @ 4
-		ac_data 5, 6 @ 5
+		ac_frame idx=0, duration=6 @ 0
+		ac_frame idx=1, duration=6 @ 1
+		ac_frame idx=2, duration=6 @ 2
+		ac_frame idx=3, duration=6 @ 3
+		ac_frame idx=4, duration=6 @ 4
+		ac_frame idx=5, duration=6 @ 5
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript159: @ 0x085BFCA0
 	.4byte PlttAnimScript159_0
 	PlttAnimScript159_0:
-		ac_data 0, 4 @ 0
-		ac_data 1, 4 @ 1
-		ac_data 2, 4 @ 2
-		ac_data 3, 4 @ 3
-		ac_data 4, 4 @ 4
-		ac_data 5, 4 @ 5
-		ac_data 6, 4 @ 6
-		ac_data 7, 4 @ 7
-		ac_data 8, 4 @ 8
-		ac_data 9, 4 @ 9
+		ac_frame idx=0, duration=4 @ 0
+		ac_frame idx=1, duration=4 @ 1
+		ac_frame idx=2, duration=4 @ 2
+		ac_frame idx=3, duration=4 @ 3
+		ac_frame idx=4, duration=4 @ 4
+		ac_frame idx=5, duration=4 @ 5
+		ac_frame idx=6, duration=4 @ 6
+		ac_frame idx=7, duration=4 @ 7
+		ac_frame idx=8, duration=4 @ 8
+		ac_frame idx=9, duration=4 @ 9
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript160: @ 0x085BFCBC
 	.4byte PlttAnimScript160_0
 	PlttAnimScript160_0:
-		ac_data 0, 4 @ 0
-		ac_data 1, 4 @ 1
-		ac_data 2, 4 @ 2
-		ac_data 3, 4 @ 3
-		ac_data 4, 4 @ 4
+		ac_frame idx=0, duration=4 @ 0
+		ac_frame idx=1, duration=4 @ 1
+		ac_frame idx=2, duration=4 @ 2
+		ac_frame idx=3, duration=4 @ 3
+		ac_frame idx=4, duration=4 @ 4
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript161: @ 0x085BFCCC
 	.4byte PlttAnimScript161_0
 	PlttAnimScript161_0:
-		ac_data 0, 20 @ 0
-		ac_data 1, 4 @ 1
-		ac_data 2, 4 @ 2
-		ac_data 3, 4 @ 3
-		ac_data 4, 4 @ 4
-		ac_data 3, 4 @ 5
-		ac_data 2, 4 @ 6
-		ac_data 1, 4 @ 7
+		ac_frame idx=0, duration=20 @ 0
+		ac_frame idx=1, duration=4 @ 1
+		ac_frame idx=2, duration=4 @ 2
+		ac_frame idx=3, duration=4 @ 3
+		ac_frame idx=4, duration=4 @ 4
+		ac_frame idx=3, duration=4 @ 5
+		ac_frame idx=2, duration=4 @ 6
+		ac_frame idx=1, duration=4 @ 7
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript162: @ 0x085BFCE4
 	.4byte PlttAnimScript162_0
 	PlttAnimScript162_0:
-		ac_data 0, 60 @ 0
-		ac_data 1, 2 @ 1
-		ac_data 2, 2 @ 2
-		ac_data 3, 2 @ 3
-		ac_data 4, 2 @ 4
-		ac_data 5, 2 @ 5
-		ac_data 6, 8 @ 6
-		ac_data 7, 2 @ 7
-		ac_data 8, 2 @ 8
-		ac_data 9, 2 @ 9
-		ac_data 10, 2 @ 10
-		ac_data 11, 2 @ 11
-		ac_data 12, 2 @ 12
+		ac_frame idx=0, duration=60 @ 0
+		ac_frame idx=1, duration=2 @ 1
+		ac_frame idx=2, duration=2 @ 2
+		ac_frame idx=3, duration=2 @ 3
+		ac_frame idx=4, duration=2 @ 4
+		ac_frame idx=5, duration=2 @ 5
+		ac_frame idx=6, duration=8 @ 6
+		ac_frame idx=7, duration=2 @ 7
+		ac_frame idx=8, duration=2 @ 8
+		ac_frame idx=9, duration=2 @ 9
+		ac_frame idx=10, duration=2 @ 10
+		ac_frame idx=11, duration=2 @ 11
+		ac_frame idx=12, duration=2 @ 12
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript163: @ 0x085BFD04
 	.4byte PlttAnimScript163_0
 	PlttAnimScript163_0:
-		ac_data 0, 30 @ 0
-		ac_data 1, 4 @ 1
-		ac_data 2, 4 @ 2
-		ac_data 3, 4 @ 3
-		ac_data 4, 12 @ 4
-		ac_data 3, 4 @ 5
-		ac_data 2, 4 @ 6
-		ac_data 1, 4 @ 7
+		ac_frame idx=0, duration=30 @ 0
+		ac_frame idx=1, duration=4 @ 1
+		ac_frame idx=2, duration=4 @ 2
+		ac_frame idx=3, duration=4 @ 3
+		ac_frame idx=4, duration=12 @ 4
+		ac_frame idx=3, duration=4 @ 5
+		ac_frame idx=2, duration=4 @ 6
+		ac_frame idx=1, duration=4 @ 7
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript164: @ 0x085BFD1C
 	.4byte PlttAnimScript164_0
 	PlttAnimScript164_0:
-		ac_data 0, 4 @ 0
-		ac_data 1, 4 @ 1
-		ac_data 2, 4 @ 2
-		ac_data 3, 4 @ 3
+		ac_frame idx=0, duration=4 @ 0
+		ac_frame idx=1, duration=4 @ 1
+		ac_frame idx=2, duration=4 @ 2
+		ac_frame idx=3, duration=4 @ 3
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript165: @ 0x085BFD2C
 	.4byte PlttAnimScript165_0
 	PlttAnimScript165_0:
-		ac_data 0, 2 @ 0
-		ac_data 1, 2 @ 1
+		ac_frame idx=0, duration=2 @ 0
+		ac_frame idx=1, duration=2 @ 1
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript166: @ 0x085BFD38
 	.4byte PlttAnimScript166_0
 	PlttAnimScript166_0:
-		ac_data 0, 2 @ 0
-		ac_data 1, 2 @ 1
+		ac_frame idx=0, duration=2 @ 0
+		ac_frame idx=1, duration=2 @ 1
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript167: @ 0x085BFD44
 	.4byte PlttAnimScript167_0
 	PlttAnimScript167_0:
-		ac_data 0, 2 @ 0
-		ac_data 1, 2 @ 1
-		ac_data 2, 2 @ 2
-		ac_data 3, 2 @ 3
-		ac_data 4, 2 @ 4
-		ac_data 5, 2 @ 5
-		ac_data 6, 2 @ 6
-		ac_data 7, 2 @ 7
-		ac_data 8, 2 @ 8
-		ac_data 9, 2 @ 9
-		ac_data 10, 2 @ 10
-		ac_data 11, 2 @ 11
+		ac_frame idx=0, duration=2 @ 0
+		ac_frame idx=1, duration=2 @ 1
+		ac_frame idx=2, duration=2 @ 2
+		ac_frame idx=3, duration=2 @ 3
+		ac_frame idx=4, duration=2 @ 4
+		ac_frame idx=5, duration=2 @ 5
+		ac_frame idx=6, duration=2 @ 6
+		ac_frame idx=7, duration=2 @ 7
+		ac_frame idx=8, duration=2 @ 8
+		ac_frame idx=9, duration=2 @ 9
+		ac_frame idx=10, duration=2 @ 10
+		ac_frame idx=11, duration=2 @ 11
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript168: @ 0x085BFD64
 	.4byte PlttAnimScript168_0
 	PlttAnimScript168_0:
-		ac_data 0, 3 @ 0
-		ac_data 1, 3 @ 1
-		ac_data 2, 3 @ 2
-		ac_data 3, 3 @ 3
-		ac_data 4, 3 @ 4
-		ac_data 5, 3 @ 5
+		ac_frame idx=0, duration=3 @ 0
+		ac_frame idx=1, duration=3 @ 1
+		ac_frame idx=2, duration=3 @ 2
+		ac_frame idx=3, duration=3 @ 3
+		ac_frame idx=4, duration=3 @ 4
+		ac_frame idx=5, duration=3 @ 5
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript169: @ 0x085BFD78
 	.4byte PlttAnimScript169_0
 	PlttAnimScript169_0:
-		ac_data 0, 3 @ 0
-		ac_data 1, 3 @ 1
-		ac_data 2, 3 @ 2
-		ac_data 3, 3 @ 3
-		ac_data 4, 3 @ 4
-		ac_data 5, 3 @ 5
-		ac_data 6, 3 @ 6
-		ac_data 7, 3 @ 7
+		ac_frame idx=0, duration=3 @ 0
+		ac_frame idx=1, duration=3 @ 1
+		ac_frame idx=2, duration=3 @ 2
+		ac_frame idx=3, duration=3 @ 3
+		ac_frame idx=4, duration=3 @ 4
+		ac_frame idx=5, duration=3 @ 5
+		ac_frame idx=6, duration=3 @ 6
+		ac_frame idx=7, duration=3 @ 7
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript170: @ 0x085BFD90
 	.4byte PlttAnimScript170_0
 	PlttAnimScript170_0:
-		ac_data 0, 2 @ 0
-		ac_data 1, 2 @ 1
-		ac_data 2, 2 @ 2
-		ac_data 3, 2 @ 3
-		ac_data 4, 2 @ 4
-		ac_data 5, 2 @ 5
-		ac_data 6, 2 @ 6
-		ac_data 7, 2 @ 7
-		ac_data 8, 2 @ 8
-		ac_data 9, 2 @ 9
+		ac_frame idx=0, duration=2 @ 0
+		ac_frame idx=1, duration=2 @ 1
+		ac_frame idx=2, duration=2 @ 2
+		ac_frame idx=3, duration=2 @ 3
+		ac_frame idx=4, duration=2 @ 4
+		ac_frame idx=5, duration=2 @ 5
+		ac_frame idx=6, duration=2 @ 6
+		ac_frame idx=7, duration=2 @ 7
+		ac_frame idx=8, duration=2 @ 8
+		ac_frame idx=9, duration=2 @ 9
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript171: @ 0x085BFDAC
 	.4byte PlttAnimScript171_0
 	PlttAnimScript171_0:
-		ac_data 0, 1 @ 0
-		ac_data 1, 3 @ 1
-		ac_data 2, 3 @ 2
-		ac_data 3, 3 @ 3
-		ac_data 4, 3 @ 4
-		ac_data 5, 8 @ 5
+		ac_frame idx=0, duration=1 @ 0
+		ac_frame idx=1, duration=3 @ 1
+		ac_frame idx=2, duration=3 @ 2
+		ac_frame idx=3, duration=3 @ 3
+		ac_frame idx=4, duration=3 @ 4
+		ac_frame idx=5, duration=8 @ 5
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript172: @ 0x085BFDC0
 	.4byte PlttAnimScript172_0
 	PlttAnimScript172_0:
-		ac_data 0, 1 @ 0
-		ac_data 1, 3 @ 1
-		ac_data 2, 3 @ 2
-		ac_data 3, 3 @ 3
-		ac_data 4, 3 @ 4
-		ac_data 5, 8 @ 5
+		ac_frame idx=0, duration=1 @ 0
+		ac_frame idx=1, duration=3 @ 1
+		ac_frame idx=2, duration=3 @ 2
+		ac_frame idx=3, duration=3 @ 3
+		ac_frame idx=4, duration=3 @ 4
+		ac_frame idx=5, duration=8 @ 5
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript173: @ 0x085BFDD4
 	.4byte PlttAnimScript173_0
 	PlttAnimScript173_0:
-		ac_data 0, 1 @ 0
-		ac_data 1, 3 @ 1
-		ac_data 2, 3 @ 2
-		ac_data 3, 3 @ 3
-		ac_data 4, 3 @ 4
-		ac_data 5, 8 @ 5
+		ac_frame idx=0, duration=1 @ 0
+		ac_frame idx=1, duration=3 @ 1
+		ac_frame idx=2, duration=3 @ 2
+		ac_frame idx=3, duration=3 @ 3
+		ac_frame idx=4, duration=3 @ 4
+		ac_frame idx=5, duration=8 @ 5
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript174: @ 0x085BFDE8
 	.4byte PlttAnimScript174_0
 	PlttAnimScript174_0:
-		ac_data 0, 1 @ 0
-		ac_data 1, 3 @ 1
-		ac_data 2, 3 @ 2
-		ac_data 3, 3 @ 3
-		ac_data 4, 3 @ 4
-		ac_data 5, 8 @ 5
+		ac_frame idx=0, duration=1 @ 0
+		ac_frame idx=1, duration=3 @ 1
+		ac_frame idx=2, duration=3 @ 2
+		ac_frame idx=3, duration=3 @ 3
+		ac_frame idx=4, duration=3 @ 4
+		ac_frame idx=5, duration=8 @ 5
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript175: @ 0x085BFDFC
 	.4byte PlttAnimScript175_0
 	PlttAnimScript175_0:
-		ac_data 0, 1 @ 0
-		ac_data 1, 3 @ 1
-		ac_data 2, 3 @ 2
-		ac_data 3, 3 @ 3
-		ac_data 4, 3 @ 4
-		ac_data 5, 8 @ 5
+		ac_frame idx=0, duration=1 @ 0
+		ac_frame idx=1, duration=3 @ 1
+		ac_frame idx=2, duration=3 @ 2
+		ac_frame idx=3, duration=3 @ 3
+		ac_frame idx=4, duration=3 @ 4
+		ac_frame idx=5, duration=8 @ 5
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript176: @ 0x085BFE10
 	.4byte PlttAnimScript176_0
 	PlttAnimScript176_0:
-		ac_data 0, 1 @ 0
-		ac_data 1, 3 @ 1
-		ac_data 2, 3 @ 2
-		ac_data 3, 3 @ 3
-		ac_data 4, 3 @ 4
-		ac_data 5, 8 @ 5
+		ac_frame idx=0, duration=1 @ 0
+		ac_frame idx=1, duration=3 @ 1
+		ac_frame idx=2, duration=3 @ 2
+		ac_frame idx=3, duration=3 @ 3
+		ac_frame idx=4, duration=3 @ 4
+		ac_frame idx=5, duration=8 @ 5
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript177: @ 0x085BFE24
 	.4byte PlttAnimScript177_0
 	PlttAnimScript177_0:
-		ac_data 0, 1 @ 0
+		ac_frame idx=0, duration=1 @ 0
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript178: @ 0x085BFE2C
 	.4byte PlttAnimScript178_0
 	PlttAnimScript178_0:
-		ac_data 0, 1 @ 0
+		ac_frame idx=0, duration=1 @ 0
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript179: @ 0x085BFE34
 	.4byte PlttAnimScript179_0
 	PlttAnimScript179_0:
-		ac_data 5, 1 @ 0
-		ac_data 4, 3 @ 1
-		ac_data 3, 3 @ 2
-		ac_data 2, 3 @ 3
-		ac_data 1, 3 @ 4
-		ac_data 0, 1 @ 5
+		ac_frame idx=5, duration=1 @ 0
+		ac_frame idx=4, duration=3 @ 1
+		ac_frame idx=3, duration=3 @ 2
+		ac_frame idx=2, duration=3 @ 3
+		ac_frame idx=1, duration=3 @ 4
+		ac_frame idx=0, duration=1 @ 5
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript180: @ 0x085BFE48
 	.4byte PlttAnimScript180_0
 	PlttAnimScript180_0:
-		ac_data 5, 1 @ 0
-		ac_data 4, 3 @ 1
-		ac_data 3, 3 @ 2
-		ac_data 2, 3 @ 3
-		ac_data 1, 3 @ 4
-		ac_data 0, 1 @ 5
+		ac_frame idx=5, duration=1 @ 0
+		ac_frame idx=4, duration=3 @ 1
+		ac_frame idx=3, duration=3 @ 2
+		ac_frame idx=2, duration=3 @ 3
+		ac_frame idx=1, duration=3 @ 4
+		ac_frame idx=0, duration=1 @ 5
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript181: @ 0x085BFE5C
 	.4byte PlttAnimScript181_0
 	PlttAnimScript181_0:
-		ac_data 5, 1 @ 0
-		ac_data 4, 3 @ 1
-		ac_data 3, 3 @ 2
-		ac_data 2, 3 @ 3
-		ac_data 1, 3 @ 4
-		ac_data 0, 1 @ 5
+		ac_frame idx=5, duration=1 @ 0
+		ac_frame idx=4, duration=3 @ 1
+		ac_frame idx=3, duration=3 @ 2
+		ac_frame idx=2, duration=3 @ 3
+		ac_frame idx=1, duration=3 @ 4
+		ac_frame idx=0, duration=1 @ 5
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript182: @ 0x085BFE70
 	.4byte PlttAnimScript182_0
 	PlttAnimScript182_0:
-		ac_data 5, 1 @ 0
-		ac_data 4, 3 @ 1
-		ac_data 3, 3 @ 2
-		ac_data 2, 3 @ 3
-		ac_data 1, 3 @ 4
-		ac_data 0, 1 @ 5
+		ac_frame idx=5, duration=1 @ 0
+		ac_frame idx=4, duration=3 @ 1
+		ac_frame idx=3, duration=3 @ 2
+		ac_frame idx=2, duration=3 @ 3
+		ac_frame idx=1, duration=3 @ 4
+		ac_frame idx=0, duration=1 @ 5
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript183: @ 0x085BFE84
 	.4byte PlttAnimScript183_0
 	PlttAnimScript183_0:
-		ac_data 5, 1 @ 0
-		ac_data 4, 3 @ 1
-		ac_data 3, 3 @ 2
-		ac_data 2, 3 @ 3
-		ac_data 1, 3 @ 4
-		ac_data 0, 1 @ 5
+		ac_frame idx=5, duration=1 @ 0
+		ac_frame idx=4, duration=3 @ 1
+		ac_frame idx=3, duration=3 @ 2
+		ac_frame idx=2, duration=3 @ 3
+		ac_frame idx=1, duration=3 @ 4
+		ac_frame idx=0, duration=1 @ 5
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript184: @ 0x085BFE98
 	.4byte PlttAnimScript184_0
 	PlttAnimScript184_0:
-		ac_data 5, 1 @ 0
-		ac_data 4, 3 @ 1
-		ac_data 3, 3 @ 2
-		ac_data 2, 3 @ 3
-		ac_data 1, 3 @ 4
-		ac_data 0, 1 @ 5
+		ac_frame idx=5, duration=1 @ 0
+		ac_frame idx=4, duration=3 @ 1
+		ac_frame idx=3, duration=3 @ 2
+		ac_frame idx=2, duration=3 @ 3
+		ac_frame idx=1, duration=3 @ 4
+		ac_frame idx=0, duration=1 @ 5
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript187: @ 0x085BFEAC
 	.4byte PlttAnimScript187_0
 	PlttAnimScript187_0:
-		ac_data 3, 1 @ 0
+		ac_frame idx=3, duration=1 @ 0
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript188: @ 0x085BFEB4
 	.4byte PlttAnimScript188_0
 	PlttAnimScript188_0:
-		ac_data 0, 6 @ 0
-		ac_data 1, 6 @ 1
-		ac_data 2, 6 @ 2
-		ac_data 3, 12 @ 3
+		ac_frame idx=0, duration=6 @ 0
+		ac_frame idx=1, duration=6 @ 1
+		ac_frame idx=2, duration=6 @ 2
+		ac_frame idx=3, duration=12 @ 3
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript189: @ 0x085BFEC4
 	.4byte PlttAnimScript189_0
 	PlttAnimScript189_0:
-		ac_data 0, 12 @ 0
-		ac_data 1, 8 @ 1
-		ac_data 2, 6 @ 2
-		ac_data 3, 4 @ 3
-		ac_data 4, 4 @ 4
-		ac_data 5, 8 @ 5
-		ac_data 2, 4 @ 6
+		ac_frame idx=0, duration=12 @ 0
+		ac_frame idx=1, duration=8 @ 1
+		ac_frame idx=2, duration=6 @ 2
+		ac_frame idx=3, duration=4 @ 3
+		ac_frame idx=4, duration=4 @ 4
+		ac_frame idx=5, duration=8 @ 5
+		ac_frame idx=2, duration=4 @ 6
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript190: @ 0x085BFED8
 	.4byte PlttAnimScript190_0
 	PlttAnimScript190_0:
-		ac_data 0, 6 @ 0
-		ac_data 1, 6 @ 1
-		ac_data 2, 6 @ 2
-		ac_data 3, 6 @ 3
-		ac_data 4, 6 @ 4
-		ac_data 5, 6 @ 5
-		ac_data 6, 6 @ 6
-		ac_data 7, 6 @ 7
-		ac_data 8, 30 @ 8
-		ac_data 9, 6 @ 9
-		ac_data 10, 6 @ 10
-		ac_data 11, 6 @ 11
+		ac_frame idx=0, duration=6 @ 0
+		ac_frame idx=1, duration=6 @ 1
+		ac_frame idx=2, duration=6 @ 2
+		ac_frame idx=3, duration=6 @ 3
+		ac_frame idx=4, duration=6 @ 4
+		ac_frame idx=5, duration=6 @ 5
+		ac_frame idx=6, duration=6 @ 6
+		ac_frame idx=7, duration=6 @ 7
+		ac_frame idx=8, duration=30 @ 8
+		ac_frame idx=9, duration=6 @ 9
+		ac_frame idx=10, duration=6 @ 10
+		ac_frame idx=11, duration=6 @ 11
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript191: @ 0x085BFEF8
 	.4byte PlttAnimScript191_0
 	PlttAnimScript191_0:
-		ac_data 1, 15 @ 0
-		ac_data 0, 15 @ 1
-		ac_data 1, 4 @ 2
-		ac_data 0, 4 @ 3
-		ac_data 1, 4 @ 4
-		ac_data 0, 4 @ 5
+		ac_frame idx=1, duration=15 @ 0
+		ac_frame idx=0, duration=15 @ 1
+		ac_frame idx=1, duration=4 @ 2
+		ac_frame idx=0, duration=4 @ 3
+		ac_frame idx=1, duration=4 @ 4
+		ac_frame idx=0, duration=4 @ 5
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript192: @ 0x085BFF0C
 	.4byte PlttAnimScript192_0
 	PlttAnimScript192_0:
-		ac_data 0, 36 @ 0
-		ac_data 1, 6 @ 1
-		ac_data 0, 6 @ 2
-		ac_data 1, 6 @ 3
-		ac_data 0, 6 @ 4
+		ac_frame idx=0, duration=36 @ 0
+		ac_frame idx=1, duration=6 @ 1
+		ac_frame idx=0, duration=6 @ 2
+		ac_frame idx=1, duration=6 @ 3
+		ac_frame idx=0, duration=6 @ 4
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript193: @ 0x085BFF1C
 	.4byte PlttAnimScript193_0
 	PlttAnimScript193_0:
-		ac_data 0, 12 @ 0
-		ac_data 1, 5 @ 1
-		ac_data 2, 5 @ 2
-		ac_data 3, 5 @ 3
-		ac_data 4, 5 @ 4
-		ac_data 5, 5 @ 5
-		ac_data 6, 15 @ 6
-		ac_data 5, 5 @ 7
-		ac_data 4, 5 @ 8
-		ac_data 3, 5 @ 9
-		ac_data 2, 5 @ 10
-		ac_data 1, 5 @ 11
+		ac_frame idx=0, duration=12 @ 0
+		ac_frame idx=1, duration=5 @ 1
+		ac_frame idx=2, duration=5 @ 2
+		ac_frame idx=3, duration=5 @ 3
+		ac_frame idx=4, duration=5 @ 4
+		ac_frame idx=5, duration=5 @ 5
+		ac_frame idx=6, duration=15 @ 6
+		ac_frame idx=5, duration=5 @ 7
+		ac_frame idx=4, duration=5 @ 8
+		ac_frame idx=3, duration=5 @ 9
+		ac_frame idx=2, duration=5 @ 10
+		ac_frame idx=1, duration=5 @ 11
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript194: @ 0x085BFF3C
 	.4byte PlttAnimScript194_0
 	PlttAnimScript194_0:
-		ac_data 0, 12 @ 0
-		ac_data 1, 5 @ 1
-		ac_data 2, 5 @ 2
-		ac_data 3, 5 @ 3
-		ac_data 4, 5 @ 4
-		ac_data 5, 5 @ 5
-		ac_data 6, 15 @ 6
-		ac_data 5, 5 @ 7
-		ac_data 4, 5 @ 8
-		ac_data 3, 5 @ 9
-		ac_data 2, 5 @ 10
-		ac_data 1, 5 @ 11
+		ac_frame idx=0, duration=12 @ 0
+		ac_frame idx=1, duration=5 @ 1
+		ac_frame idx=2, duration=5 @ 2
+		ac_frame idx=3, duration=5 @ 3
+		ac_frame idx=4, duration=5 @ 4
+		ac_frame idx=5, duration=5 @ 5
+		ac_frame idx=6, duration=15 @ 6
+		ac_frame idx=5, duration=5 @ 7
+		ac_frame idx=4, duration=5 @ 8
+		ac_frame idx=3, duration=5 @ 9
+		ac_frame idx=2, duration=5 @ 10
+		ac_frame idx=1, duration=5 @ 11
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript195: @ 0x085BFF5C
 	.4byte PlttAnimScript195_0
 	PlttAnimScript195_0:
-		ac_data 0, 30 @ 0
-		ac_data 1, 9 @ 1
-		ac_data 2, 9 @ 2
-		ac_data 3, 9 @ 3
-		ac_data 4, 9 @ 4
-		ac_data 5, 9 @ 5
-		ac_data 6, 45 @ 6
-		ac_data 7, 6 @ 7
-		ac_data 8, 6 @ 8
-		ac_data 9, 6 @ 9
-		ac_data 10, 6 @ 10
-		ac_data 11, 6 @ 11
-		ac_data 10, 6 @ 12
-		ac_data 9, 6 @ 13
-		ac_data 8, 6 @ 14
-		ac_data 7, 6 @ 15
-		ac_data 6, 30 @ 16
+		ac_frame idx=0, duration=30 @ 0
+		ac_frame idx=1, duration=9 @ 1
+		ac_frame idx=2, duration=9 @ 2
+		ac_frame idx=3, duration=9 @ 3
+		ac_frame idx=4, duration=9 @ 4
+		ac_frame idx=5, duration=9 @ 5
+		ac_frame idx=6, duration=45 @ 6
+		ac_frame idx=7, duration=6 @ 7
+		ac_frame idx=8, duration=6 @ 8
+		ac_frame idx=9, duration=6 @ 9
+		ac_frame idx=10, duration=6 @ 10
+		ac_frame idx=11, duration=6 @ 11
+		ac_frame idx=10, duration=6 @ 12
+		ac_frame idx=9, duration=6 @ 13
+		ac_frame idx=8, duration=6 @ 14
+		ac_frame idx=7, duration=6 @ 15
+		ac_frame idx=6, duration=30 @ 16
 		ac_goto 7
 
 .balign 4, 0
 gPlttAnimScript196: @ 0x085BFF84
 	.4byte PlttAnimScript196_0
 	PlttAnimScript196_0:
-		ac_data 0, 27 @ 0
-		ac_data 1, 6 @ 1
-		ac_data 2, 6 @ 2
-		ac_data 3, 6 @ 3
-		ac_data 4, 6 @ 4
-		ac_data 5, 6 @ 5
-		ac_data 6, 6 @ 6
-		ac_data 5, 6 @ 7
-		ac_data 4, 6 @ 8
-		ac_data 3, 6 @ 9
-		ac_data 2, 6 @ 10
-		ac_data 1, 6 @ 11
+		ac_frame idx=0, duration=27 @ 0
+		ac_frame idx=1, duration=6 @ 1
+		ac_frame idx=2, duration=6 @ 2
+		ac_frame idx=3, duration=6 @ 3
+		ac_frame idx=4, duration=6 @ 4
+		ac_frame idx=5, duration=6 @ 5
+		ac_frame idx=6, duration=6 @ 6
+		ac_frame idx=5, duration=6 @ 7
+		ac_frame idx=4, duration=6 @ 8
+		ac_frame idx=3, duration=6 @ 9
+		ac_frame idx=2, duration=6 @ 10
+		ac_frame idx=1, duration=6 @ 11
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript197: @ 0x085BFFA4
 	.4byte PlttAnimScript197_0
 	PlttAnimScript197_0:
-		ac_data 0, 10 @ 0
-		ac_data 1, 6 @ 1
-		ac_data 2, 6 @ 2
-		ac_data 3, 6 @ 3
-		ac_data 4, 6 @ 4
-		ac_data 5, 6 @ 5
-		ac_data 6, 6 @ 6
-		ac_data 7, 15 @ 7
-		ac_data 6, 6 @ 8
-		ac_data 5, 6 @ 9
-		ac_data 4, 6 @ 10
-		ac_data 3, 6 @ 11
-		ac_data 2, 6 @ 12
-		ac_data 1, 6 @ 13
+		ac_frame idx=0, duration=10 @ 0
+		ac_frame idx=1, duration=6 @ 1
+		ac_frame idx=2, duration=6 @ 2
+		ac_frame idx=3, duration=6 @ 3
+		ac_frame idx=4, duration=6 @ 4
+		ac_frame idx=5, duration=6 @ 5
+		ac_frame idx=6, duration=6 @ 6
+		ac_frame idx=7, duration=15 @ 7
+		ac_frame idx=6, duration=6 @ 8
+		ac_frame idx=5, duration=6 @ 9
+		ac_frame idx=4, duration=6 @ 10
+		ac_frame idx=3, duration=6 @ 11
+		ac_frame idx=2, duration=6 @ 12
+		ac_frame idx=1, duration=6 @ 13
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript198: @ 0x085BFFC8
 	.4byte PlttAnimScript198_0
 	PlttAnimScript198_0:
-		ac_data 0, 1 @ 0
+		ac_frame idx=0, duration=1 @ 0
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript199: @ 0x085BFFD0
 	.4byte PlttAnimScript199_0
 	PlttAnimScript199_0:
-		ac_data 0, 1 @ 0
+		ac_frame idx=0, duration=1 @ 0
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript200: @ 0x085BFFD8
 	.4byte PlttAnimScript200_0
 	PlttAnimScript200_0:
-		ac_data 0, 1 @ 0
+		ac_frame idx=0, duration=1 @ 0
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript201: @ 0x085BFFE0
 	.4byte PlttAnimScript201_0
 	PlttAnimScript201_0:
-		ac_data 0, 1 @ 0
+		ac_frame idx=0, duration=1 @ 0
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript202: @ 0x085BFFE8
 	.4byte PlttAnimScript202_0
 	PlttAnimScript202_0:
-		ac_data 0, 10 @ 0
-		ac_data 1, 10 @ 1
-		ac_data 2, 10 @ 2
-		ac_data 3, 10 @ 3
-		ac_data 4, 10 @ 4
-		ac_data 5, 10 @ 5
-		ac_data 4, 10 @ 6
-		ac_data 3, 10 @ 7
-		ac_data 2, 10 @ 8
-		ac_data 1, 10 @ 9
+		ac_frame idx=0, duration=10 @ 0
+		ac_frame idx=1, duration=10 @ 1
+		ac_frame idx=2, duration=10 @ 2
+		ac_frame idx=3, duration=10 @ 3
+		ac_frame idx=4, duration=10 @ 4
+		ac_frame idx=5, duration=10 @ 5
+		ac_frame idx=4, duration=10 @ 6
+		ac_frame idx=3, duration=10 @ 7
+		ac_frame idx=2, duration=10 @ 8
+		ac_frame idx=1, duration=10 @ 9
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript203: @ 0x085C0004
 	.4byte PlttAnimScript203_0
 	PlttAnimScript203_0:
-		ac_data 0, 8 @ 0
-		ac_data 1, 6 @ 1
-		ac_data 2, 6 @ 2
-		ac_data 3, 8 @ 3
-		ac_data 2, 6 @ 4
-		ac_data 1, 6 @ 5
+		ac_frame idx=0, duration=8 @ 0
+		ac_frame idx=1, duration=6 @ 1
+		ac_frame idx=2, duration=6 @ 2
+		ac_frame idx=3, duration=8 @ 3
+		ac_frame idx=2, duration=6 @ 4
+		ac_frame idx=1, duration=6 @ 5
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript204: @ 0x085C0018
 	.4byte PlttAnimScript204_0
 	PlttAnimScript204_0:
-		ac_data 0, 1 @ 0
+		ac_frame idx=0, duration=1 @ 0
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript205: @ 0x085C0020
 	.4byte PlttAnimScript205_0
 	PlttAnimScript205_0:
-		ac_data 0, 2 @ 0
-		ac_data 1, 3 @ 1
-		ac_data 2, 2 @ 2
-		ac_data 3, 30 @ 3
-		ac_data 4, 1 @ 4
-		ac_data 5, 3 @ 5
-		ac_data 6, 1 @ 6
-		ac_data 8, 3 @ 7
-		ac_data 7, 1 @ 8
-		ac_data 9, 127 @ 9
+		ac_frame idx=0, duration=2 @ 0
+		ac_frame idx=1, duration=3 @ 1
+		ac_frame idx=2, duration=2 @ 2
+		ac_frame idx=3, duration=30 @ 3
+		ac_frame idx=4, duration=1 @ 4
+		ac_frame idx=5, duration=3 @ 5
+		ac_frame idx=6, duration=1 @ 6
+		ac_frame idx=8, duration=3 @ 7
+		ac_frame idx=7, duration=1 @ 8
+		ac_frame idx=9, duration=127 @ 9
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript206: @ 0x085C003C
 	.4byte PlttAnimScript206_0
 	PlttAnimScript206_0:
-		ac_data 0, 2 @ 0
-		ac_data 1, 3 @ 1
-		ac_data 2, 2 @ 2
-		ac_data 3, 30 @ 3
-		ac_data 4, 1 @ 4
-		ac_data 5, 3 @ 5
-		ac_data 6, 1 @ 6
-		ac_data 8, 3 @ 7
-		ac_data 7, 1 @ 8
-		ac_data 9, 127 @ 9
+		ac_frame idx=0, duration=2 @ 0
+		ac_frame idx=1, duration=3 @ 1
+		ac_frame idx=2, duration=2 @ 2
+		ac_frame idx=3, duration=30 @ 3
+		ac_frame idx=4, duration=1 @ 4
+		ac_frame idx=5, duration=3 @ 5
+		ac_frame idx=6, duration=1 @ 6
+		ac_frame idx=8, duration=3 @ 7
+		ac_frame idx=7, duration=1 @ 8
+		ac_frame idx=9, duration=127 @ 9
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript207: @ 0x085C0058
 	.4byte PlttAnimScript207_0
 	PlttAnimScript207_0:
-		ac_data 0, 3 @ 0
-		ac_data 1, 3 @ 1
-		ac_data 2, 3 @ 2
+		ac_frame idx=0, duration=3 @ 0
+		ac_frame idx=1, duration=3 @ 1
+		ac_frame idx=2, duration=3 @ 2
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript208: @ 0x085C0064
 	.4byte PlttAnimScript208_0
 	PlttAnimScript208_0:
-		ac_data 0, 6 @ 0
-		ac_data 1, 3 @ 1
-		ac_data 2, 3 @ 2
+		ac_frame idx=0, duration=6 @ 0
+		ac_frame idx=1, duration=3 @ 1
+		ac_frame idx=2, duration=3 @ 2
 		ac_goto 1
 
 .balign 4, 0
 gPlttAnimScript209: @ 0x085C0070
 	.4byte PlttAnimScript209_0
 	PlttAnimScript209_0:
-		ac_data 0, 2 @ 0
-		ac_data 1, 2 @ 1
-		ac_data 2, 2 @ 2
-		ac_data 3, 2 @ 3
-		ac_data 4, 2 @ 4
-		ac_data 5, 2 @ 5
-		ac_data 6, 2 @ 6
-		ac_data 7, 2 @ 7
+		ac_frame idx=0, duration=2 @ 0
+		ac_frame idx=1, duration=2 @ 1
+		ac_frame idx=2, duration=2 @ 2
+		ac_frame idx=3, duration=2 @ 3
+		ac_frame idx=4, duration=2 @ 4
+		ac_frame idx=5, duration=2 @ 5
+		ac_frame idx=6, duration=2 @ 6
+		ac_frame idx=7, duration=2 @ 7
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript210: @ 0x085C0088
 	.4byte PlttAnimScript210_0
 	PlttAnimScript210_0:
-		ac_data 0, 20 @ 0
-		ac_data 1, 6 @ 1
-		ac_data 2, 6 @ 2
-		ac_data 3, 6 @ 3
-		ac_data 4, 6 @ 4
-		ac_data 5, 12 @ 5
-		ac_data 4, 6 @ 6
-		ac_data 3, 6 @ 7
-		ac_data 2, 6 @ 8
-		ac_data 1, 6 @ 9
+		ac_frame idx=0, duration=20 @ 0
+		ac_frame idx=1, duration=6 @ 1
+		ac_frame idx=2, duration=6 @ 2
+		ac_frame idx=3, duration=6 @ 3
+		ac_frame idx=4, duration=6 @ 4
+		ac_frame idx=5, duration=12 @ 5
+		ac_frame idx=4, duration=6 @ 6
+		ac_frame idx=3, duration=6 @ 7
+		ac_frame idx=2, duration=6 @ 8
+		ac_frame idx=1, duration=6 @ 9
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript211: @ 0x085C00A4
 	.4byte PlttAnimScript211_0
 	PlttAnimScript211_0:
-		ac_data 0, 30 @ 0
-		ac_data 1, 10 @ 1
-		ac_data 2, 10 @ 2
-		ac_data 3, 10 @ 3
-		ac_data 4, 10 @ 4
-		ac_data 5, 10 @ 5
-		ac_data 6, 30 @ 6
-		ac_data 0, 30 @ 7
-		ac_data 6, 30 @ 8
-		ac_data 0, 30 @ 9
-		ac_data 6, 30 @ 10
-		ac_data 7, 5 @ 11
-		ac_data 8, 5 @ 12
-		ac_data 9, 5 @ 13
-		ac_data 10, 5 @ 14
+		ac_frame idx=0, duration=30 @ 0
+		ac_frame idx=1, duration=10 @ 1
+		ac_frame idx=2, duration=10 @ 2
+		ac_frame idx=3, duration=10 @ 3
+		ac_frame idx=4, duration=10 @ 4
+		ac_frame idx=5, duration=10 @ 5
+		ac_frame idx=6, duration=30 @ 6
+		ac_frame idx=0, duration=30 @ 7
+		ac_frame idx=6, duration=30 @ 8
+		ac_frame idx=0, duration=30 @ 9
+		ac_frame idx=6, duration=30 @ 10
+		ac_frame idx=7, duration=5 @ 11
+		ac_frame idx=8, duration=5 @ 12
+		ac_frame idx=9, duration=5 @ 13
+		ac_frame idx=10, duration=5 @ 14
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript212: @ 0x085C00C8
 	.4byte PlttAnimScript212_0
 	PlttAnimScript212_0:
-		ac_data 0, 4 @ 0
-		ac_data 1, 4 @ 1
-		ac_data 2, 4 @ 2
-		ac_data 3, 4 @ 3
-		ac_data 4, 4 @ 4
-		ac_data 5, 4 @ 5
+		ac_frame idx=0, duration=4 @ 0
+		ac_frame idx=1, duration=4 @ 1
+		ac_frame idx=2, duration=4 @ 2
+		ac_frame idx=3, duration=4 @ 3
+		ac_frame idx=4, duration=4 @ 4
+		ac_frame idx=5, duration=4 @ 5
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript213: @ 0x085C00DC
 	.4byte PlttAnimScript213_0
 	PlttAnimScript213_0:
-		ac_data 0, 3 @ 0
+		ac_frame idx=0, duration=3 @ 0
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript214: @ 0x085C00E4
 	.4byte PlttAnimScript214_0
 	PlttAnimScript214_0:
-		ac_data 0, 8 @ 0
-		ac_data 1, 8 @ 1
-		ac_data 2, 8 @ 2
-		ac_data 3, 8 @ 3
+		ac_frame idx=0, duration=8 @ 0
+		ac_frame idx=1, duration=8 @ 1
+		ac_frame idx=2, duration=8 @ 2
+		ac_frame idx=3, duration=8 @ 3
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript215: @ 0x085C00F4
 	.4byte PlttAnimScript215_0
 	PlttAnimScript215_0:
-		ac_data 0, 9 @ 0
-		ac_data 1, 9 @ 1
-		ac_data 2, 9 @ 2
-		ac_data 3, 9 @ 3
-		ac_data 4, 9 @ 4
-		ac_data 3, 9 @ 5
-		ac_data 2, 9 @ 6
-		ac_data 1, 9 @ 7
-		ac_data 0, 32 @ 8
+		ac_frame idx=0, duration=9 @ 0
+		ac_frame idx=1, duration=9 @ 1
+		ac_frame idx=2, duration=9 @ 2
+		ac_frame idx=3, duration=9 @ 3
+		ac_frame idx=4, duration=9 @ 4
+		ac_frame idx=3, duration=9 @ 5
+		ac_frame idx=2, duration=9 @ 6
+		ac_frame idx=1, duration=9 @ 7
+		ac_frame idx=0, duration=32 @ 8
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript216: @ 0x085C010C
 	.4byte PlttAnimScript216_0
 	PlttAnimScript216_0:
-		ac_data 0, 20 @ 0
-		ac_data 1, 20 @ 1
-		ac_data 2, 20 @ 2
-		ac_data 3, 20 @ 3
-		ac_data 2, 20 @ 4
-		ac_data 1, 20 @ 5
-		ac_data 0, 20 @ 6
+		ac_frame idx=0, duration=20 @ 0
+		ac_frame idx=1, duration=20 @ 1
+		ac_frame idx=2, duration=20 @ 2
+		ac_frame idx=3, duration=20 @ 3
+		ac_frame idx=2, duration=20 @ 4
+		ac_frame idx=1, duration=20 @ 5
+		ac_frame idx=0, duration=20 @ 6
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript217: @ 0x085C0120
 	.4byte PlttAnimScript217_0
 	PlttAnimScript217_0:
-		ac_data 0, 15 @ 0
-		ac_data 1, 15 @ 1
-		ac_data 2, 15 @ 2
-		ac_data 3, 15 @ 3
-		ac_data 4, 15 @ 4
-		ac_data 5, 15 @ 5
-		ac_data 6, 50 @ 6
-		ac_data 7, 15 @ 7
-		ac_data 8, 15 @ 8
-		ac_data 9, 15 @ 9
-		ac_data 10, 15 @ 10
-		ac_data 11, 15 @ 11
-		ac_data 12, 15 @ 12
+		ac_frame idx=0, duration=15 @ 0
+		ac_frame idx=1, duration=15 @ 1
+		ac_frame idx=2, duration=15 @ 2
+		ac_frame idx=3, duration=15 @ 3
+		ac_frame idx=4, duration=15 @ 4
+		ac_frame idx=5, duration=15 @ 5
+		ac_frame idx=6, duration=50 @ 6
+		ac_frame idx=7, duration=15 @ 7
+		ac_frame idx=8, duration=15 @ 8
+		ac_frame idx=9, duration=15 @ 9
+		ac_frame idx=10, duration=15 @ 10
+		ac_frame idx=11, duration=15 @ 11
+		ac_frame idx=12, duration=15 @ 12
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript218: @ 0x085C0140
 	.4byte PlttAnimScript218_0
 	PlttAnimScript218_0:
-		ac_data 0, 8 @ 0
-		ac_data 1, 8 @ 1
-		ac_data 2, 8 @ 2
-		ac_data 3, 8 @ 3
-		ac_data 4, 8 @ 4
-		ac_data 3, 8 @ 5
-		ac_data 2, 8 @ 6
-		ac_data 1, 8 @ 7
+		ac_frame idx=0, duration=8 @ 0
+		ac_frame idx=1, duration=8 @ 1
+		ac_frame idx=2, duration=8 @ 2
+		ac_frame idx=3, duration=8 @ 3
+		ac_frame idx=4, duration=8 @ 4
+		ac_frame idx=3, duration=8 @ 5
+		ac_frame idx=2, duration=8 @ 6
+		ac_frame idx=1, duration=8 @ 7
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript219: @ 0x085C0158
 	.4byte PlttAnimScript219_0
 	PlttAnimScript219_0:
-		ac_data 0, 32 @ 0
-		ac_data 1, 4 @ 1
-		ac_data 2, 4 @ 2
-		ac_data 3, 4 @ 3
-		ac_data 4, 4 @ 4
-		ac_data 5, 16 @ 5
-		ac_data 4, 4 @ 6
-		ac_data 3, 4 @ 7
-		ac_data 2, 4 @ 8
-		ac_data 1, 4 @ 9
+		ac_frame idx=0, duration=32 @ 0
+		ac_frame idx=1, duration=4 @ 1
+		ac_frame idx=2, duration=4 @ 2
+		ac_frame idx=3, duration=4 @ 3
+		ac_frame idx=4, duration=4 @ 4
+		ac_frame idx=5, duration=16 @ 5
+		ac_frame idx=4, duration=4 @ 6
+		ac_frame idx=3, duration=4 @ 7
+		ac_frame idx=2, duration=4 @ 8
+		ac_frame idx=1, duration=4 @ 9
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript220: @ 0x085C0174
 	.4byte PlttAnimScript220_0
 	PlttAnimScript220_0:
-		ac_data 0, 4 @ 0
-		ac_data 1, 4 @ 1
-		ac_data 2, 4 @ 2
-		ac_data 3, 4 @ 3
-		ac_data 4, 4 @ 4
-		ac_data 5, 4 @ 5
-		ac_data 6, 4 @ 6
-		ac_data 7, 4 @ 7
-		ac_data 8, 4 @ 8
-		ac_data 9, 4 @ 9
-		ac_data 10, 4 @ 10
-		ac_data 11, 4 @ 11
-		ac_data 12, 4 @ 12
-		ac_data 13, 4 @ 13
-		ac_data 14, 4 @ 14
-		ac_data 15, 4 @ 15
+		ac_frame idx=0, duration=4 @ 0
+		ac_frame idx=1, duration=4 @ 1
+		ac_frame idx=2, duration=4 @ 2
+		ac_frame idx=3, duration=4 @ 3
+		ac_frame idx=4, duration=4 @ 4
+		ac_frame idx=5, duration=4 @ 5
+		ac_frame idx=6, duration=4 @ 6
+		ac_frame idx=7, duration=4 @ 7
+		ac_frame idx=8, duration=4 @ 8
+		ac_frame idx=9, duration=4 @ 9
+		ac_frame idx=10, duration=4 @ 10
+		ac_frame idx=11, duration=4 @ 11
+		ac_frame idx=12, duration=4 @ 12
+		ac_frame idx=13, duration=4 @ 13
+		ac_frame idx=14, duration=4 @ 14
+		ac_frame idx=15, duration=4 @ 15
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript221: @ 0x085C019C
 	.4byte PlttAnimScript221_0
 	PlttAnimScript221_0:
-		ac_data 0, 4 @ 0
-		ac_data 1, 4 @ 1
-		ac_data 2, 4 @ 2
-		ac_data 3, 4 @ 3
-		ac_data 4, 4 @ 4
-		ac_data 5, 4 @ 5
-		ac_data 6, 4 @ 6
-		ac_data 7, 4 @ 7
-		ac_data 8, 4 @ 8
-		ac_data 9, 4 @ 9
-		ac_data 10, 4 @ 10
-		ac_data 11, 4 @ 11
-		ac_data 12, 4 @ 12
-		ac_data 13, 4 @ 13
-		ac_data 14, 4 @ 14
-		ac_data 15, 4 @ 15
+		ac_frame idx=0, duration=4 @ 0
+		ac_frame idx=1, duration=4 @ 1
+		ac_frame idx=2, duration=4 @ 2
+		ac_frame idx=3, duration=4 @ 3
+		ac_frame idx=4, duration=4 @ 4
+		ac_frame idx=5, duration=4 @ 5
+		ac_frame idx=6, duration=4 @ 6
+		ac_frame idx=7, duration=4 @ 7
+		ac_frame idx=8, duration=4 @ 8
+		ac_frame idx=9, duration=4 @ 9
+		ac_frame idx=10, duration=4 @ 10
+		ac_frame idx=11, duration=4 @ 11
+		ac_frame idx=12, duration=4 @ 12
+		ac_frame idx=13, duration=4 @ 13
+		ac_frame idx=14, duration=4 @ 14
+		ac_frame idx=15, duration=4 @ 15
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript222: @ 0x085C01C4
 	.4byte PlttAnimScript222_0
 	PlttAnimScript222_0:
-		ac_data 0, 1 @ 0
-		ac_data 1, 8 @ 1
-		ac_data 2, 4 @ 2
-		ac_data 3, 4 @ 3
-		ac_data 4, 4 @ 4
+		ac_frame idx=0, duration=1 @ 0
+		ac_frame idx=1, duration=8 @ 1
+		ac_frame idx=2, duration=4 @ 2
+		ac_frame idx=3, duration=4 @ 3
+		ac_frame idx=4, duration=4 @ 4
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript223: @ 0x085C01D4
 	.4byte PlttAnimScript223_0
 	PlttAnimScript223_0:
-		ac_data 0, 8 @ 0
-		ac_data 1, 4 @ 1
-		ac_data 2, 4 @ 2
-		ac_data 3, 4 @ 3
+		ac_frame idx=0, duration=8 @ 0
+		ac_frame idx=1, duration=4 @ 1
+		ac_frame idx=2, duration=4 @ 2
+		ac_frame idx=3, duration=4 @ 3
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript224: @ 0x085C01E4
 	.4byte PlttAnimScript224_0
 	PlttAnimScript224_0:
-		ac_data 0, 4 @ 0
-		ac_data 1, 4 @ 1
-		ac_data 2, 4 @ 2
-		ac_data 3, 4 @ 3
-		ac_data 4, 4 @ 4
-		ac_data 5, 4 @ 5
-		ac_data 6, 4 @ 6
-		ac_data 7, 4 @ 7
-		ac_data 8, 4 @ 8
-		ac_data 9, 4 @ 9
-		ac_data 10, 4 @ 10
-		ac_data 11, 4 @ 11
-		ac_data 12, 4 @ 12
+		ac_frame idx=0, duration=4 @ 0
+		ac_frame idx=1, duration=4 @ 1
+		ac_frame idx=2, duration=4 @ 2
+		ac_frame idx=3, duration=4 @ 3
+		ac_frame idx=4, duration=4 @ 4
+		ac_frame idx=5, duration=4 @ 5
+		ac_frame idx=6, duration=4 @ 6
+		ac_frame idx=7, duration=4 @ 7
+		ac_frame idx=8, duration=4 @ 8
+		ac_frame idx=9, duration=4 @ 9
+		ac_frame idx=10, duration=4 @ 10
+		ac_frame idx=11, duration=4 @ 11
+		ac_frame idx=12, duration=4 @ 12
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript225: @ 0x085C0204
 	.4byte PlttAnimScript225_0
 	PlttAnimScript225_0:
-		ac_data 0, 8 @ 0
-		ac_data 1, 8 @ 1
-		ac_data 2, 8 @ 2
-		ac_data 3, 8 @ 3
-		ac_data 4, 8 @ 4
-		ac_data 5, 8 @ 5
-		ac_data 6, 8 @ 6
-		ac_data 7, 8 @ 7
-		ac_data 8, 8 @ 8
-		ac_data 9, 8 @ 9
+		ac_frame idx=0, duration=8 @ 0
+		ac_frame idx=1, duration=8 @ 1
+		ac_frame idx=2, duration=8 @ 2
+		ac_frame idx=3, duration=8 @ 3
+		ac_frame idx=4, duration=8 @ 4
+		ac_frame idx=5, duration=8 @ 5
+		ac_frame idx=6, duration=8 @ 6
+		ac_frame idx=7, duration=8 @ 7
+		ac_frame idx=8, duration=8 @ 8
+		ac_frame idx=9, duration=8 @ 9
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript226: @ 0x085C0220
 	.4byte PlttAnimScript226_0
 	PlttAnimScript226_0:
-		ac_data 0, 4 @ 0
-		ac_data 1, 4 @ 1
-		ac_data 2, 4 @ 2
-		ac_data 3, 4 @ 3
-		ac_data 4, 4 @ 4
-		ac_data 5, 4 @ 5
-		ac_data 6, 4 @ 6
-		ac_data 7, 4 @ 7
-		ac_data 6, 4 @ 8
-		ac_data 5, 4 @ 9
-		ac_data 4, 4 @ 10
-		ac_data 3, 4 @ 11
-		ac_data 2, 4 @ 12
-		ac_data 1, 4 @ 13
+		ac_frame idx=0, duration=4 @ 0
+		ac_frame idx=1, duration=4 @ 1
+		ac_frame idx=2, duration=4 @ 2
+		ac_frame idx=3, duration=4 @ 3
+		ac_frame idx=4, duration=4 @ 4
+		ac_frame idx=5, duration=4 @ 5
+		ac_frame idx=6, duration=4 @ 6
+		ac_frame idx=7, duration=4 @ 7
+		ac_frame idx=6, duration=4 @ 8
+		ac_frame idx=5, duration=4 @ 9
+		ac_frame idx=4, duration=4 @ 10
+		ac_frame idx=3, duration=4 @ 11
+		ac_frame idx=2, duration=4 @ 12
+		ac_frame idx=1, duration=4 @ 13
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript227: @ 0x085C0244
 	.4byte PlttAnimScript227_0
 	PlttAnimScript227_0:
-		ac_data 0, 8 @ 0
-		ac_data 1, 8 @ 1
-		ac_data 2, 8 @ 2
-		ac_data 3, 8 @ 3
-		ac_data 4, 8 @ 4
-		ac_data 5, 8 @ 5
-		ac_data 6, 8 @ 6
-		ac_data 7, 8 @ 7
-		ac_data 8, 8 @ 8
-		ac_data 9, 8 @ 9
-		ac_data 10, 8 @ 10
-		ac_data 11, 8 @ 11
-		ac_data 12, 8 @ 12
-		ac_data 13, 8 @ 13
-		ac_data 14, 8 @ 14
-		ac_data 15, 8 @ 15
+		ac_frame idx=0, duration=8 @ 0
+		ac_frame idx=1, duration=8 @ 1
+		ac_frame idx=2, duration=8 @ 2
+		ac_frame idx=3, duration=8 @ 3
+		ac_frame idx=4, duration=8 @ 4
+		ac_frame idx=5, duration=8 @ 5
+		ac_frame idx=6, duration=8 @ 6
+		ac_frame idx=7, duration=8 @ 7
+		ac_frame idx=8, duration=8 @ 8
+		ac_frame idx=9, duration=8 @ 9
+		ac_frame idx=10, duration=8 @ 10
+		ac_frame idx=11, duration=8 @ 11
+		ac_frame idx=12, duration=8 @ 12
+		ac_frame idx=13, duration=8 @ 13
+		ac_frame idx=14, duration=8 @ 14
+		ac_frame idx=15, duration=8 @ 15
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript228: @ 0x085C026C
 	.4byte PlttAnimScript228_0
 	PlttAnimScript228_0:
-		ac_data 0, 4 @ 0
-		ac_data 1, 4 @ 1
-		ac_data 2, 4 @ 2
-		ac_data 3, 4 @ 3
-		ac_data 4, 4 @ 4
-		ac_data 5, 4 @ 5
-		ac_data 6, 4 @ 6
-		ac_data 7, 4 @ 7
-		ac_data 8, 4 @ 8
-		ac_data 9, 4 @ 9
-		ac_data 10, 4 @ 10
-		ac_data 11, 4 @ 11
-		ac_data 12, 4 @ 12
+		ac_frame idx=0, duration=4 @ 0
+		ac_frame idx=1, duration=4 @ 1
+		ac_frame idx=2, duration=4 @ 2
+		ac_frame idx=3, duration=4 @ 3
+		ac_frame idx=4, duration=4 @ 4
+		ac_frame idx=5, duration=4 @ 5
+		ac_frame idx=6, duration=4 @ 6
+		ac_frame idx=7, duration=4 @ 7
+		ac_frame idx=8, duration=4 @ 8
+		ac_frame idx=9, duration=4 @ 9
+		ac_frame idx=10, duration=4 @ 10
+		ac_frame idx=11, duration=4 @ 11
+		ac_frame idx=12, duration=4 @ 12
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript229: @ 0x085C028C
 	.4byte PlttAnimScript229_0
 	PlttAnimScript229_0:
-		ac_data 0, 32 @ 0
-		ac_data 1, 4 @ 1
-		ac_data 2, 4 @ 2
-		ac_data 3, 4 @ 3
-		ac_data 4, 4 @ 4
-		ac_data 5, 4 @ 5
-		ac_data 6, 4 @ 6
-		ac_data 7, 32 @ 7
-		ac_data 6, 4 @ 8
-		ac_data 5, 4 @ 9
-		ac_data 4, 4 @ 10
-		ac_data 3, 4 @ 11
-		ac_data 2, 4 @ 12
-		ac_data 1, 4 @ 13
+		ac_frame idx=0, duration=32 @ 0
+		ac_frame idx=1, duration=4 @ 1
+		ac_frame idx=2, duration=4 @ 2
+		ac_frame idx=3, duration=4 @ 3
+		ac_frame idx=4, duration=4 @ 4
+		ac_frame idx=5, duration=4 @ 5
+		ac_frame idx=6, duration=4 @ 6
+		ac_frame idx=7, duration=32 @ 7
+		ac_frame idx=6, duration=4 @ 8
+		ac_frame idx=5, duration=4 @ 9
+		ac_frame idx=4, duration=4 @ 10
+		ac_frame idx=3, duration=4 @ 11
+		ac_frame idx=2, duration=4 @ 12
+		ac_frame idx=1, duration=4 @ 13
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript230: @ 0x085C02B0
 	.4byte PlttAnimScript230_0
 	PlttAnimScript230_0:
-		ac_data 0, 4 @ 0
-		ac_data 1, 4 @ 1
-		ac_data 2, 4 @ 2
-		ac_data 3, 4 @ 3
-		ac_data 4, 4 @ 4
-		ac_data 5, 4 @ 5
-		ac_data 6, 4 @ 6
-		ac_data 7, 4 @ 7
-		ac_data 8, 4 @ 8
-		ac_data 9, 4 @ 9
-		ac_data 10, 4 @ 10
-		ac_data 11, 4 @ 11
-		ac_data 12, 4 @ 12
-		ac_data 13, 4 @ 13
-		ac_data 14, 4 @ 14
+		ac_frame idx=0, duration=4 @ 0
+		ac_frame idx=1, duration=4 @ 1
+		ac_frame idx=2, duration=4 @ 2
+		ac_frame idx=3, duration=4 @ 3
+		ac_frame idx=4, duration=4 @ 4
+		ac_frame idx=5, duration=4 @ 5
+		ac_frame idx=6, duration=4 @ 6
+		ac_frame idx=7, duration=4 @ 7
+		ac_frame idx=8, duration=4 @ 8
+		ac_frame idx=9, duration=4 @ 9
+		ac_frame idx=10, duration=4 @ 10
+		ac_frame idx=11, duration=4 @ 11
+		ac_frame idx=12, duration=4 @ 12
+		ac_frame idx=13, duration=4 @ 13
+		ac_frame idx=14, duration=4 @ 14
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript231: @ 0x085C02D4
 	.4byte PlttAnimScript231_0
 	PlttAnimScript231_0:
-		ac_data 0, 4 @ 0
-		ac_data 1, 4 @ 1
-		ac_data 2, 4 @ 2
-		ac_data 3, 4 @ 3
-		ac_data 4, 4 @ 4
-		ac_data 5, 4 @ 5
-		ac_data 6, 4 @ 6
-		ac_data 7, 4 @ 7
-		ac_data 6, 4 @ 8
-		ac_data 5, 4 @ 9
-		ac_data 4, 4 @ 10
-		ac_data 3, 4 @ 11
-		ac_data 2, 4 @ 12
-		ac_data 1, 4 @ 13
+		ac_frame idx=0, duration=4 @ 0
+		ac_frame idx=1, duration=4 @ 1
+		ac_frame idx=2, duration=4 @ 2
+		ac_frame idx=3, duration=4 @ 3
+		ac_frame idx=4, duration=4 @ 4
+		ac_frame idx=5, duration=4 @ 5
+		ac_frame idx=6, duration=4 @ 6
+		ac_frame idx=7, duration=4 @ 7
+		ac_frame idx=6, duration=4 @ 8
+		ac_frame idx=5, duration=4 @ 9
+		ac_frame idx=4, duration=4 @ 10
+		ac_frame idx=3, duration=4 @ 11
+		ac_frame idx=2, duration=4 @ 12
+		ac_frame idx=1, duration=4 @ 13
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript232: @ 0x085C02F8
 	.4byte PlttAnimScript232_0
 	PlttAnimScript232_0:
-		ac_data 0, 4 @ 0
-		ac_data 1, 4 @ 1
-		ac_data 2, 4 @ 2
-		ac_data 3, 4 @ 3
-		ac_data 4, 4 @ 4
-		ac_data 5, 4 @ 5
-		ac_data 6, 4 @ 6
-		ac_data 7, 4 @ 7
-		ac_data 6, 4 @ 8
-		ac_data 5, 4 @ 9
-		ac_data 4, 4 @ 10
-		ac_data 3, 4 @ 11
-		ac_data 2, 4 @ 12
-		ac_data 1, 4 @ 13
+		ac_frame idx=0, duration=4 @ 0
+		ac_frame idx=1, duration=4 @ 1
+		ac_frame idx=2, duration=4 @ 2
+		ac_frame idx=3, duration=4 @ 3
+		ac_frame idx=4, duration=4 @ 4
+		ac_frame idx=5, duration=4 @ 5
+		ac_frame idx=6, duration=4 @ 6
+		ac_frame idx=7, duration=4 @ 7
+		ac_frame idx=6, duration=4 @ 8
+		ac_frame idx=5, duration=4 @ 9
+		ac_frame idx=4, duration=4 @ 10
+		ac_frame idx=3, duration=4 @ 11
+		ac_frame idx=2, duration=4 @ 12
+		ac_frame idx=1, duration=4 @ 13
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript233: @ 0x085C031C
 	.4byte PlttAnimScript233_0
 	PlttAnimScript233_0:
-		ac_data 0, 4 @ 0
-		ac_data 1, 4 @ 1
-		ac_data 2, 4 @ 2
-		ac_data 3, 4 @ 3
-		ac_data 4, 4 @ 4
-		ac_data 5, 4 @ 5
-		ac_data 6, 4 @ 6
-		ac_data 7, 32 @ 7
-		ac_data 6, 4 @ 8
-		ac_data 5, 4 @ 9
-		ac_data 4, 4 @ 10
-		ac_data 3, 4 @ 11
-		ac_data 2, 4 @ 12
-		ac_data 1, 4 @ 13
+		ac_frame idx=0, duration=4 @ 0
+		ac_frame idx=1, duration=4 @ 1
+		ac_frame idx=2, duration=4 @ 2
+		ac_frame idx=3, duration=4 @ 3
+		ac_frame idx=4, duration=4 @ 4
+		ac_frame idx=5, duration=4 @ 5
+		ac_frame idx=6, duration=4 @ 6
+		ac_frame idx=7, duration=32 @ 7
+		ac_frame idx=6, duration=4 @ 8
+		ac_frame idx=5, duration=4 @ 9
+		ac_frame idx=4, duration=4 @ 10
+		ac_frame idx=3, duration=4 @ 11
+		ac_frame idx=2, duration=4 @ 12
+		ac_frame idx=1, duration=4 @ 13
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript234: @ 0x085C0340
 	.4byte PlttAnimScript234_0
 	PlttAnimScript234_0:
-		ac_data 0, 8 @ 0
-		ac_data 1, 8 @ 1
-		ac_data 2, 8 @ 2
-		ac_data 3, 8 @ 3
-		ac_data 4, 8 @ 4
-		ac_data 5, 8 @ 5
-		ac_data 6, 8 @ 6
-		ac_data 7, 8 @ 7
-		ac_data 8, 8 @ 8
-		ac_data 9, 8 @ 9
-		ac_data 10, 8 @ 10
-		ac_data 11, 8 @ 11
-		ac_data 12, 8 @ 12
-		ac_data 13, 8 @ 13
+		ac_frame idx=0, duration=8 @ 0
+		ac_frame idx=1, duration=8 @ 1
+		ac_frame idx=2, duration=8 @ 2
+		ac_frame idx=3, duration=8 @ 3
+		ac_frame idx=4, duration=8 @ 4
+		ac_frame idx=5, duration=8 @ 5
+		ac_frame idx=6, duration=8 @ 6
+		ac_frame idx=7, duration=8 @ 7
+		ac_frame idx=8, duration=8 @ 8
+		ac_frame idx=9, duration=8 @ 9
+		ac_frame idx=10, duration=8 @ 10
+		ac_frame idx=11, duration=8 @ 11
+		ac_frame idx=12, duration=8 @ 12
+		ac_frame idx=13, duration=8 @ 13
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript235: @ 0x085C0364
 	.4byte PlttAnimScript235_0
 	PlttAnimScript235_0:
-		ac_data 0, 8 @ 0
-		ac_data 1, 8 @ 1
-		ac_data 2, 8 @ 2
-		ac_data 3, 8 @ 3
-		ac_data 4, 8 @ 4
-		ac_data 5, 8 @ 5
-		ac_data 6, 8 @ 6
-		ac_data 7, 8 @ 7
-		ac_data 6, 8 @ 8
-		ac_data 5, 8 @ 9
-		ac_data 4, 8 @ 10
-		ac_data 3, 8 @ 11
-		ac_data 2, 8 @ 12
-		ac_data 1, 8 @ 13
+		ac_frame idx=0, duration=8 @ 0
+		ac_frame idx=1, duration=8 @ 1
+		ac_frame idx=2, duration=8 @ 2
+		ac_frame idx=3, duration=8 @ 3
+		ac_frame idx=4, duration=8 @ 4
+		ac_frame idx=5, duration=8 @ 5
+		ac_frame idx=6, duration=8 @ 6
+		ac_frame idx=7, duration=8 @ 7
+		ac_frame idx=6, duration=8 @ 8
+		ac_frame idx=5, duration=8 @ 9
+		ac_frame idx=4, duration=8 @ 10
+		ac_frame idx=3, duration=8 @ 11
+		ac_frame idx=2, duration=8 @ 12
+		ac_frame idx=1, duration=8 @ 13
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript236: @ 0x085C0388
 	.4byte PlttAnimScript236_0
 	PlttAnimScript236_0:
-		ac_data 0, 8 @ 0
-		ac_data 1, 8 @ 1
-		ac_data 2, 8 @ 2
-		ac_data 3, 8 @ 3
-		ac_data 4, 8 @ 4
-		ac_data 5, 8 @ 5
-		ac_data 6, 8 @ 6
-		ac_data 7, 8 @ 7
-		ac_data 6, 8 @ 8
-		ac_data 5, 8 @ 9
-		ac_data 4, 8 @ 10
-		ac_data 3, 8 @ 11
-		ac_data 2, 8 @ 12
-		ac_data 1, 8 @ 13
+		ac_frame idx=0, duration=8 @ 0
+		ac_frame idx=1, duration=8 @ 1
+		ac_frame idx=2, duration=8 @ 2
+		ac_frame idx=3, duration=8 @ 3
+		ac_frame idx=4, duration=8 @ 4
+		ac_frame idx=5, duration=8 @ 5
+		ac_frame idx=6, duration=8 @ 6
+		ac_frame idx=7, duration=8 @ 7
+		ac_frame idx=6, duration=8 @ 8
+		ac_frame idx=5, duration=8 @ 9
+		ac_frame idx=4, duration=8 @ 10
+		ac_frame idx=3, duration=8 @ 11
+		ac_frame idx=2, duration=8 @ 12
+		ac_frame idx=1, duration=8 @ 13
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript237: @ 0x085C03AC
 	.4byte PlttAnimScript237_0
 	PlttAnimScript237_0:
-		ac_data 0, 8 @ 0
-		ac_data 1, 8 @ 1
-		ac_data 2, 8 @ 2
-		ac_data 3, 8 @ 3
-		ac_data 4, 8 @ 4
-		ac_data 5, 8 @ 5
-		ac_data 6, 8 @ 6
-		ac_data 7, 8 @ 7
-		ac_data 6, 8 @ 8
-		ac_data 5, 8 @ 9
-		ac_data 4, 8 @ 10
-		ac_data 3, 8 @ 11
-		ac_data 2, 8 @ 12
-		ac_data 1, 8 @ 13
+		ac_frame idx=0, duration=8 @ 0
+		ac_frame idx=1, duration=8 @ 1
+		ac_frame idx=2, duration=8 @ 2
+		ac_frame idx=3, duration=8 @ 3
+		ac_frame idx=4, duration=8 @ 4
+		ac_frame idx=5, duration=8 @ 5
+		ac_frame idx=6, duration=8 @ 6
+		ac_frame idx=7, duration=8 @ 7
+		ac_frame idx=6, duration=8 @ 8
+		ac_frame idx=5, duration=8 @ 9
+		ac_frame idx=4, duration=8 @ 10
+		ac_frame idx=3, duration=8 @ 11
+		ac_frame idx=2, duration=8 @ 12
+		ac_frame idx=1, duration=8 @ 13
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript238: @ 0x085C03D0
 	.4byte PlttAnimScript238_0
 	PlttAnimScript238_0:
-		ac_data 0, 4 @ 0
-		ac_data 1, 4 @ 1
-		ac_data 2, 4 @ 2
-		ac_data 3, 16 @ 3
-		ac_data 4, 4 @ 4
-		ac_data 5, 4 @ 5
-		ac_data 6, 4 @ 6
+		ac_frame idx=0, duration=4 @ 0
+		ac_frame idx=1, duration=4 @ 1
+		ac_frame idx=2, duration=4 @ 2
+		ac_frame idx=3, duration=16 @ 3
+		ac_frame idx=4, duration=4 @ 4
+		ac_frame idx=5, duration=4 @ 5
+		ac_frame idx=6, duration=4 @ 6
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript239: @ 0x085C03E4
 	.4byte PlttAnimScript239_0
 	PlttAnimScript239_0:
-		ac_data 0, 4 @ 0
-		ac_data 1, 4 @ 1
-		ac_data 2, 4 @ 2
-		ac_data 3, 16 @ 3
-		ac_data 4, 4 @ 4
-		ac_data 5, 4 @ 5
-		ac_data 6, 4 @ 6
+		ac_frame idx=0, duration=4 @ 0
+		ac_frame idx=1, duration=4 @ 1
+		ac_frame idx=2, duration=4 @ 2
+		ac_frame idx=3, duration=16 @ 3
+		ac_frame idx=4, duration=4 @ 4
+		ac_frame idx=5, duration=4 @ 5
+		ac_frame idx=6, duration=4 @ 6
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript240: @ 0x085C03F8
 	.4byte PlttAnimScript240_0
 	PlttAnimScript240_0:
-		ac_data 0, 66 @ 0
-		ac_data 1, 2 @ 1
-		ac_data 2, 2 @ 2
-		ac_data 3, 2 @ 3
-		ac_data 4, 2 @ 4
-		ac_data 5, 3 @ 5
-		ac_data 6, 3 @ 6
-		ac_data 7, 3 @ 7
-		ac_data 8, 3 @ 8
-		ac_data 9, 4 @ 9
-		ac_data 10, 4 @ 10
-		ac_data 11, 4 @ 11
-		ac_data 12, 4 @ 12
-		ac_data 13, 4 @ 13
-		ac_data 14, 4 @ 14
-		ac_data 15, 4 @ 15
-		ac_data 16, 4 @ 16
-		ac_data 17, 6 @ 17
-		ac_data 18, 6 @ 18
-		ac_data 19, 6 @ 19
-		ac_data 20, 6 @ 20
-		ac_data 21, 6 @ 21
+		ac_frame idx=0, duration=66 @ 0
+		ac_frame idx=1, duration=2 @ 1
+		ac_frame idx=2, duration=2 @ 2
+		ac_frame idx=3, duration=2 @ 3
+		ac_frame idx=4, duration=2 @ 4
+		ac_frame idx=5, duration=3 @ 5
+		ac_frame idx=6, duration=3 @ 6
+		ac_frame idx=7, duration=3 @ 7
+		ac_frame idx=8, duration=3 @ 8
+		ac_frame idx=9, duration=4 @ 9
+		ac_frame idx=10, duration=4 @ 10
+		ac_frame idx=11, duration=4 @ 11
+		ac_frame idx=12, duration=4 @ 12
+		ac_frame idx=13, duration=4 @ 13
+		ac_frame idx=14, duration=4 @ 14
+		ac_frame idx=15, duration=4 @ 15
+		ac_frame idx=16, duration=4 @ 16
+		ac_frame idx=17, duration=6 @ 17
+		ac_frame idx=18, duration=6 @ 18
+		ac_frame idx=19, duration=6 @ 19
+		ac_frame idx=20, duration=6 @ 20
+		ac_frame idx=21, duration=6 @ 21
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript241: @ 0x085C042C
 	.4byte PlttAnimScript241_0
 	PlttAnimScript241_0:
-		ac_data 0, 2 @ 0
-		ac_data 1, 2 @ 1
+		ac_frame idx=0, duration=2 @ 0
+		ac_frame idx=1, duration=2 @ 1
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript242: @ 0x085C0438
 	.4byte PlttAnimScript242_0
 	PlttAnimScript242_0:
-		ac_data 0, 2 @ 0
-		ac_data 1, 1 @ 1
-		ac_data 2, 2 @ 2
-		ac_data 3, 1 @ 3
-		ac_data 4, 2 @ 4
-		ac_data 5, 1 @ 5
-		ac_data 6, 2 @ 6
-		ac_data 7, 1 @ 7
-		ac_data 8, 2 @ 8
-		ac_data 9, 1 @ 9
-		ac_data 10, 2 @ 10
-		ac_data 11, 1 @ 11
-		ac_data 12, 2 @ 12
-		ac_data 13, 1 @ 13
-		ac_data 14, 2 @ 14
-		ac_data 15, 1 @ 15
+		ac_frame idx=0, duration=2 @ 0
+		ac_frame idx=1, duration=1 @ 1
+		ac_frame idx=2, duration=2 @ 2
+		ac_frame idx=3, duration=1 @ 3
+		ac_frame idx=4, duration=2 @ 4
+		ac_frame idx=5, duration=1 @ 5
+		ac_frame idx=6, duration=2 @ 6
+		ac_frame idx=7, duration=1 @ 7
+		ac_frame idx=8, duration=2 @ 8
+		ac_frame idx=9, duration=1 @ 9
+		ac_frame idx=10, duration=2 @ 10
+		ac_frame idx=11, duration=1 @ 11
+		ac_frame idx=12, duration=2 @ 12
+		ac_frame idx=13, duration=1 @ 13
+		ac_frame idx=14, duration=2 @ 14
+		ac_frame idx=15, duration=1 @ 15
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript243: @ 0x085C0460
 	.4byte PlttAnimScript243_0
 	PlttAnimScript243_0:
-		ac_data 0, 36 @ 0
-		ac_data 1, 4 @ 1
-		ac_data 0, 15 @ 2
-		ac_data 1, 4 @ 3
+		ac_frame idx=0, duration=36 @ 0
+		ac_frame idx=1, duration=4 @ 1
+		ac_frame idx=0, duration=15 @ 2
+		ac_frame idx=1, duration=4 @ 3
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript244: @ 0x085C0470
 	.4byte PlttAnimScript244_0
 	PlttAnimScript244_0:
-		ac_data 0, 1 @ 0
+		ac_frame idx=0, duration=1 @ 0
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript245: @ 0x085C0478
 	.4byte PlttAnimScript245_0
 	PlttAnimScript245_0:
-		ac_data 0, 1 @ 0
+		ac_frame idx=0, duration=1 @ 0
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript246: @ 0x085C0480
 	.4byte PlttAnimScript246_0
 	PlttAnimScript246_0:
-		ac_data 0, 1 @ 0
+		ac_frame idx=0, duration=1 @ 0
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript247: @ 0x085C0488
 	.4byte PlttAnimScript247_0
 	PlttAnimScript247_0:
-		ac_data 0, 1 @ 0
+		ac_frame idx=0, duration=1 @ 0
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript248: @ 0x085C0490
 	.4byte PlttAnimScript248_0
 	PlttAnimScript248_0:
-		ac_data 0, 8 @ 0
-		ac_data 1, 8 @ 1
+		ac_frame idx=0, duration=8 @ 0
+		ac_frame idx=1, duration=8 @ 1
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript249: @ 0x085C049C
 	.4byte PlttAnimScript249_0
 	PlttAnimScript249_0:
-		ac_data 1, 4 @ 0
-		ac_data 0, 4 @ 1
+		ac_frame idx=1, duration=4 @ 0
+		ac_frame idx=0, duration=4 @ 1
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript250: @ 0x085C04A8
 	.4byte PlttAnimScript250_0
 	PlttAnimScript250_0:
-		ac_data 0, 8 @ 0
-		ac_data 1, 8 @ 1
-		ac_data 2, 8 @ 2
-		ac_data 3, 8 @ 3
+		ac_frame idx=0, duration=8 @ 0
+		ac_frame idx=1, duration=8 @ 1
+		ac_frame idx=2, duration=8 @ 2
+		ac_frame idx=3, duration=8 @ 3
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript251: @ 0x085C04B8
 	.4byte PlttAnimScript251_0
 	PlttAnimScript251_0:
-		ac_data 1, 4 @ 0
-		ac_data 2, 4 @ 1
-		ac_data 3, 4 @ 2
-		ac_data 4, 4 @ 3
-		ac_data 5, 4 @ 4
-		ac_data 6, 1 @ 5
+		ac_frame idx=1, duration=4 @ 0
+		ac_frame idx=2, duration=4 @ 1
+		ac_frame idx=3, duration=4 @ 2
+		ac_frame idx=4, duration=4 @ 3
+		ac_frame idx=5, duration=4 @ 4
+		ac_frame idx=6, duration=1 @ 5
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript252: @ 0x085C04CC
 	.4byte PlttAnimScript252_0
 	PlttAnimScript252_0:
-		ac_data 1, 4 @ 0
-		ac_data 2, 4 @ 1
-		ac_data 3, 4 @ 2
-		ac_data 4, 4 @ 3
-		ac_data 5, 4 @ 4
-		ac_data 6, 1 @ 5
+		ac_frame idx=1, duration=4 @ 0
+		ac_frame idx=2, duration=4 @ 1
+		ac_frame idx=3, duration=4 @ 2
+		ac_frame idx=4, duration=4 @ 3
+		ac_frame idx=5, duration=4 @ 4
+		ac_frame idx=6, duration=1 @ 5
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript253: @ 0x085C04E0
 	.4byte PlttAnimScript253_0
 	PlttAnimScript253_0:
-		ac_data 1, 4 @ 0
-		ac_data 2, 4 @ 1
-		ac_data 3, 4 @ 2
-		ac_data 4, 4 @ 3
-		ac_data 5, 4 @ 4
-		ac_data 6, 1 @ 5
+		ac_frame idx=1, duration=4 @ 0
+		ac_frame idx=2, duration=4 @ 1
+		ac_frame idx=3, duration=4 @ 2
+		ac_frame idx=4, duration=4 @ 3
+		ac_frame idx=5, duration=4 @ 4
+		ac_frame idx=6, duration=1 @ 5
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript254: @ 0x085C04F4
 	.4byte PlttAnimScript254_0
 	PlttAnimScript254_0:
-		ac_data 1, 4 @ 0
-		ac_data 2, 4 @ 1
-		ac_data 3, 4 @ 2
-		ac_data 4, 4 @ 3
-		ac_data 5, 4 @ 4
-		ac_data 6, 1 @ 5
+		ac_frame idx=1, duration=4 @ 0
+		ac_frame idx=2, duration=4 @ 1
+		ac_frame idx=3, duration=4 @ 2
+		ac_frame idx=4, duration=4 @ 3
+		ac_frame idx=5, duration=4 @ 4
+		ac_frame idx=6, duration=1 @ 5
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript255: @ 0x085C0508
 	.4byte PlttAnimScript255_0
 	PlttAnimScript255_0:
-		ac_data 1, 4 @ 0
-		ac_data 2, 4 @ 1
-		ac_data 3, 4 @ 2
-		ac_data 4, 4 @ 3
-		ac_data 5, 4 @ 4
-		ac_data 6, 1 @ 5
+		ac_frame idx=1, duration=4 @ 0
+		ac_frame idx=2, duration=4 @ 1
+		ac_frame idx=3, duration=4 @ 2
+		ac_frame idx=4, duration=4 @ 3
+		ac_frame idx=5, duration=4 @ 4
+		ac_frame idx=6, duration=1 @ 5
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript256: @ 0x085C051C
 	.4byte PlttAnimScript256_0
 	PlttAnimScript256_0:
-		ac_data 1, 4 @ 0
-		ac_data 2, 4 @ 1
-		ac_data 3, 4 @ 2
-		ac_data 4, 4 @ 3
-		ac_data 5, 4 @ 4
-		ac_data 6, 1 @ 5
+		ac_frame idx=1, duration=4 @ 0
+		ac_frame idx=2, duration=4 @ 1
+		ac_frame idx=3, duration=4 @ 2
+		ac_frame idx=4, duration=4 @ 3
+		ac_frame idx=5, duration=4 @ 4
+		ac_frame idx=6, duration=1 @ 5
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript257: @ 0x085C0530
 	.4byte PlttAnimScript257_0
 	PlttAnimScript257_0:
-		ac_data 1, 4 @ 0
-		ac_data 2, 4 @ 1
-		ac_data 3, 4 @ 2
-		ac_data 4, 4 @ 3
-		ac_data 5, 4 @ 4
-		ac_data 6, 1 @ 5
+		ac_frame idx=1, duration=4 @ 0
+		ac_frame idx=2, duration=4 @ 1
+		ac_frame idx=3, duration=4 @ 2
+		ac_frame idx=4, duration=4 @ 3
+		ac_frame idx=5, duration=4 @ 4
+		ac_frame idx=6, duration=1 @ 5
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript258: @ 0x085C0544
 	.4byte PlttAnimScript258_0
 	PlttAnimScript258_0:
-		ac_data 1, 4 @ 0
-		ac_data 2, 4 @ 1
-		ac_data 3, 4 @ 2
-		ac_data 4, 4 @ 3
-		ac_data 5, 4 @ 4
-		ac_data 6, 1 @ 5
+		ac_frame idx=1, duration=4 @ 0
+		ac_frame idx=2, duration=4 @ 1
+		ac_frame idx=3, duration=4 @ 2
+		ac_frame idx=4, duration=4 @ 3
+		ac_frame idx=5, duration=4 @ 4
+		ac_frame idx=6, duration=1 @ 5
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript259: @ 0x085C0558
 	.4byte PlttAnimScript259_0
 	PlttAnimScript259_0:
-		ac_data 0, 3 @ 0
-		ac_data 1, 3 @ 1
-		ac_data 0, 3 @ 2
-		ac_data 1, 3 @ 3
-		ac_data 0, 3 @ 4
-		ac_data 1, 3 @ 5
-		ac_data 0, 3 @ 6
-		ac_data 1, 3 @ 7
-		ac_data 0, 3 @ 8
-		ac_data 1, 3 @ 9
-		ac_data 0, 3 @ 10
-		ac_data 1, 3 @ 11
-		ac_data 0, 3 @ 12
-		ac_data 1, 3 @ 13
-		ac_data 0, 3 @ 14
-		ac_data 1, 3 @ 15
-		ac_data 0, 3 @ 16
-		ac_data 2, 3 @ 17
-		ac_data 0, 3 @ 18
-		ac_data 2, 3 @ 19
-		ac_data 0, 3 @ 20
-		ac_data 2, 3 @ 21
-		ac_data 0, 3 @ 22
-		ac_data 2, 3 @ 23
-		ac_data 0, 3 @ 24
-		ac_data 2, 3 @ 25
-		ac_data 0, 3 @ 26
-		ac_data 2, 3 @ 27
-		ac_data 0, 3 @ 28
-		ac_data 2, 3 @ 29
-		ac_data 0, 3 @ 30
-		ac_data 2, 3 @ 31
-		ac_data 0, 3 @ 32
-		ac_data 3, 3 @ 33
-		ac_data 0, 3 @ 34
-		ac_data 3, 3 @ 35
-		ac_data 0, 3 @ 36
-		ac_data 3, 3 @ 37
-		ac_data 0, 3 @ 38
-		ac_data 3, 3 @ 39
-		ac_data 0, 3 @ 40
-		ac_data 3, 3 @ 41
-		ac_data 0, 3 @ 42
-		ac_data 3, 3 @ 43
-		ac_data 0, 3 @ 44
-		ac_data 3, 3 @ 45
-		ac_data 0, 3 @ 46
-		ac_data 3, 3 @ 47
+		ac_frame idx=0, duration=3 @ 0
+		ac_frame idx=1, duration=3 @ 1
+		ac_frame idx=0, duration=3 @ 2
+		ac_frame idx=1, duration=3 @ 3
+		ac_frame idx=0, duration=3 @ 4
+		ac_frame idx=1, duration=3 @ 5
+		ac_frame idx=0, duration=3 @ 6
+		ac_frame idx=1, duration=3 @ 7
+		ac_frame idx=0, duration=3 @ 8
+		ac_frame idx=1, duration=3 @ 9
+		ac_frame idx=0, duration=3 @ 10
+		ac_frame idx=1, duration=3 @ 11
+		ac_frame idx=0, duration=3 @ 12
+		ac_frame idx=1, duration=3 @ 13
+		ac_frame idx=0, duration=3 @ 14
+		ac_frame idx=1, duration=3 @ 15
+		ac_frame idx=0, duration=3 @ 16
+		ac_frame idx=2, duration=3 @ 17
+		ac_frame idx=0, duration=3 @ 18
+		ac_frame idx=2, duration=3 @ 19
+		ac_frame idx=0, duration=3 @ 20
+		ac_frame idx=2, duration=3 @ 21
+		ac_frame idx=0, duration=3 @ 22
+		ac_frame idx=2, duration=3 @ 23
+		ac_frame idx=0, duration=3 @ 24
+		ac_frame idx=2, duration=3 @ 25
+		ac_frame idx=0, duration=3 @ 26
+		ac_frame idx=2, duration=3 @ 27
+		ac_frame idx=0, duration=3 @ 28
+		ac_frame idx=2, duration=3 @ 29
+		ac_frame idx=0, duration=3 @ 30
+		ac_frame idx=2, duration=3 @ 31
+		ac_frame idx=0, duration=3 @ 32
+		ac_frame idx=3, duration=3 @ 33
+		ac_frame idx=0, duration=3 @ 34
+		ac_frame idx=3, duration=3 @ 35
+		ac_frame idx=0, duration=3 @ 36
+		ac_frame idx=3, duration=3 @ 37
+		ac_frame idx=0, duration=3 @ 38
+		ac_frame idx=3, duration=3 @ 39
+		ac_frame idx=0, duration=3 @ 40
+		ac_frame idx=3, duration=3 @ 41
+		ac_frame idx=0, duration=3 @ 42
+		ac_frame idx=3, duration=3 @ 43
+		ac_frame idx=0, duration=3 @ 44
+		ac_frame idx=3, duration=3 @ 45
+		ac_frame idx=0, duration=3 @ 46
+		ac_frame idx=3, duration=3 @ 47
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript260: @ 0x085C05C0
 	.4byte PlttAnimScript260_0
 	PlttAnimScript260_0:
-		ac_data 0, 3 @ 0
-		ac_data 1, 3 @ 1
-		ac_data 0, 3 @ 2
-		ac_data 1, 3 @ 3
-		ac_data 0, 3 @ 4
-		ac_data 1, 3 @ 5
-		ac_data 0, 3 @ 6
-		ac_data 1, 3 @ 7
-		ac_data 0, 3 @ 8
-		ac_data 1, 3 @ 9
-		ac_data 0, 3 @ 10
-		ac_data 1, 3 @ 11
-		ac_data 0, 3 @ 12
-		ac_data 1, 3 @ 13
-		ac_data 0, 3 @ 14
-		ac_data 1, 3 @ 15
-		ac_data 0, 3 @ 16
-		ac_data 2, 3 @ 17
-		ac_data 0, 3 @ 18
-		ac_data 2, 3 @ 19
-		ac_data 0, 3 @ 20
-		ac_data 2, 3 @ 21
-		ac_data 0, 3 @ 22
-		ac_data 2, 3 @ 23
-		ac_data 0, 3 @ 24
-		ac_data 2, 3 @ 25
-		ac_data 0, 3 @ 26
-		ac_data 2, 3 @ 27
-		ac_data 0, 3 @ 28
-		ac_data 2, 3 @ 29
-		ac_data 0, 3 @ 30
-		ac_data 2, 3 @ 31
-		ac_data 0, 3 @ 32
-		ac_data 3, 3 @ 33
-		ac_data 0, 3 @ 34
-		ac_data 3, 3 @ 35
-		ac_data 0, 3 @ 36
-		ac_data 3, 3 @ 37
-		ac_data 0, 3 @ 38
-		ac_data 3, 3 @ 39
-		ac_data 0, 3 @ 40
-		ac_data 3, 3 @ 41
-		ac_data 0, 3 @ 42
-		ac_data 3, 3 @ 43
-		ac_data 0, 3 @ 44
-		ac_data 3, 3 @ 45
-		ac_data 0, 3 @ 46
-		ac_data 3, 3 @ 47
+		ac_frame idx=0, duration=3 @ 0
+		ac_frame idx=1, duration=3 @ 1
+		ac_frame idx=0, duration=3 @ 2
+		ac_frame idx=1, duration=3 @ 3
+		ac_frame idx=0, duration=3 @ 4
+		ac_frame idx=1, duration=3 @ 5
+		ac_frame idx=0, duration=3 @ 6
+		ac_frame idx=1, duration=3 @ 7
+		ac_frame idx=0, duration=3 @ 8
+		ac_frame idx=1, duration=3 @ 9
+		ac_frame idx=0, duration=3 @ 10
+		ac_frame idx=1, duration=3 @ 11
+		ac_frame idx=0, duration=3 @ 12
+		ac_frame idx=1, duration=3 @ 13
+		ac_frame idx=0, duration=3 @ 14
+		ac_frame idx=1, duration=3 @ 15
+		ac_frame idx=0, duration=3 @ 16
+		ac_frame idx=2, duration=3 @ 17
+		ac_frame idx=0, duration=3 @ 18
+		ac_frame idx=2, duration=3 @ 19
+		ac_frame idx=0, duration=3 @ 20
+		ac_frame idx=2, duration=3 @ 21
+		ac_frame idx=0, duration=3 @ 22
+		ac_frame idx=2, duration=3 @ 23
+		ac_frame idx=0, duration=3 @ 24
+		ac_frame idx=2, duration=3 @ 25
+		ac_frame idx=0, duration=3 @ 26
+		ac_frame idx=2, duration=3 @ 27
+		ac_frame idx=0, duration=3 @ 28
+		ac_frame idx=2, duration=3 @ 29
+		ac_frame idx=0, duration=3 @ 30
+		ac_frame idx=2, duration=3 @ 31
+		ac_frame idx=0, duration=3 @ 32
+		ac_frame idx=3, duration=3 @ 33
+		ac_frame idx=0, duration=3 @ 34
+		ac_frame idx=3, duration=3 @ 35
+		ac_frame idx=0, duration=3 @ 36
+		ac_frame idx=3, duration=3 @ 37
+		ac_frame idx=0, duration=3 @ 38
+		ac_frame idx=3, duration=3 @ 39
+		ac_frame idx=0, duration=3 @ 40
+		ac_frame idx=3, duration=3 @ 41
+		ac_frame idx=0, duration=3 @ 42
+		ac_frame idx=3, duration=3 @ 43
+		ac_frame idx=0, duration=3 @ 44
+		ac_frame idx=3, duration=3 @ 45
+		ac_frame idx=0, duration=3 @ 46
+		ac_frame idx=3, duration=3 @ 47
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript261: @ 0x085C0628
 	.4byte PlttAnimScript261_0
 	PlttAnimScript261_0:
-		ac_data 0, 3 @ 0
-		ac_data 1, 3 @ 1
-		ac_data 0, 3 @ 2
-		ac_data 1, 3 @ 3
-		ac_data 0, 3 @ 4
-		ac_data 1, 3 @ 5
-		ac_data 0, 3 @ 6
-		ac_data 1, 3 @ 7
-		ac_data 0, 3 @ 8
-		ac_data 1, 3 @ 9
-		ac_data 0, 3 @ 10
-		ac_data 1, 3 @ 11
-		ac_data 0, 3 @ 12
-		ac_data 1, 3 @ 13
-		ac_data 0, 3 @ 14
-		ac_data 1, 3 @ 15
-		ac_data 0, 3 @ 16
-		ac_data 2, 3 @ 17
-		ac_data 0, 3 @ 18
-		ac_data 2, 3 @ 19
-		ac_data 0, 3 @ 20
-		ac_data 2, 3 @ 21
-		ac_data 0, 3 @ 22
-		ac_data 2, 3 @ 23
-		ac_data 0, 3 @ 24
-		ac_data 2, 3 @ 25
-		ac_data 0, 3 @ 26
-		ac_data 2, 3 @ 27
-		ac_data 0, 3 @ 28
-		ac_data 2, 3 @ 29
-		ac_data 0, 3 @ 30
-		ac_data 2, 3 @ 31
-		ac_data 0, 3 @ 32
-		ac_data 3, 3 @ 33
-		ac_data 0, 3 @ 34
-		ac_data 3, 3 @ 35
-		ac_data 0, 3 @ 36
-		ac_data 3, 3 @ 37
-		ac_data 0, 3 @ 38
-		ac_data 3, 3 @ 39
-		ac_data 0, 3 @ 40
-		ac_data 3, 3 @ 41
-		ac_data 0, 3 @ 42
-		ac_data 3, 3 @ 43
-		ac_data 0, 3 @ 44
-		ac_data 3, 3 @ 45
-		ac_data 0, 3 @ 46
-		ac_data 3, 3 @ 47
+		ac_frame idx=0, duration=3 @ 0
+		ac_frame idx=1, duration=3 @ 1
+		ac_frame idx=0, duration=3 @ 2
+		ac_frame idx=1, duration=3 @ 3
+		ac_frame idx=0, duration=3 @ 4
+		ac_frame idx=1, duration=3 @ 5
+		ac_frame idx=0, duration=3 @ 6
+		ac_frame idx=1, duration=3 @ 7
+		ac_frame idx=0, duration=3 @ 8
+		ac_frame idx=1, duration=3 @ 9
+		ac_frame idx=0, duration=3 @ 10
+		ac_frame idx=1, duration=3 @ 11
+		ac_frame idx=0, duration=3 @ 12
+		ac_frame idx=1, duration=3 @ 13
+		ac_frame idx=0, duration=3 @ 14
+		ac_frame idx=1, duration=3 @ 15
+		ac_frame idx=0, duration=3 @ 16
+		ac_frame idx=2, duration=3 @ 17
+		ac_frame idx=0, duration=3 @ 18
+		ac_frame idx=2, duration=3 @ 19
+		ac_frame idx=0, duration=3 @ 20
+		ac_frame idx=2, duration=3 @ 21
+		ac_frame idx=0, duration=3 @ 22
+		ac_frame idx=2, duration=3 @ 23
+		ac_frame idx=0, duration=3 @ 24
+		ac_frame idx=2, duration=3 @ 25
+		ac_frame idx=0, duration=3 @ 26
+		ac_frame idx=2, duration=3 @ 27
+		ac_frame idx=0, duration=3 @ 28
+		ac_frame idx=2, duration=3 @ 29
+		ac_frame idx=0, duration=3 @ 30
+		ac_frame idx=2, duration=3 @ 31
+		ac_frame idx=0, duration=3 @ 32
+		ac_frame idx=3, duration=3 @ 33
+		ac_frame idx=0, duration=3 @ 34
+		ac_frame idx=3, duration=3 @ 35
+		ac_frame idx=0, duration=3 @ 36
+		ac_frame idx=3, duration=3 @ 37
+		ac_frame idx=0, duration=3 @ 38
+		ac_frame idx=3, duration=3 @ 39
+		ac_frame idx=0, duration=3 @ 40
+		ac_frame idx=3, duration=3 @ 41
+		ac_frame idx=0, duration=3 @ 42
+		ac_frame idx=3, duration=3 @ 43
+		ac_frame idx=0, duration=3 @ 44
+		ac_frame idx=3, duration=3 @ 45
+		ac_frame idx=0, duration=3 @ 46
+		ac_frame idx=3, duration=3 @ 47
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript262: @ 0x085C0690
 	.4byte PlttAnimScript262_0
 	PlttAnimScript262_0:
-		ac_data 0, 3 @ 0
-		ac_data 1, 3 @ 1
-		ac_data 2, 3 @ 2
-		ac_data 3, 3 @ 3
-		ac_data 4, 3 @ 4
-		ac_data 5, 32 @ 5
-		ac_data 6, 3 @ 6
-		ac_data 7, 3 @ 7
-		ac_data 8, 3 @ 8
-		ac_data 9, 3 @ 9
-		ac_data 10, 3 @ 10
-		ac_data 11, 3 @ 11
+		ac_frame idx=0, duration=3 @ 0
+		ac_frame idx=1, duration=3 @ 1
+		ac_frame idx=2, duration=3 @ 2
+		ac_frame idx=3, duration=3 @ 3
+		ac_frame idx=4, duration=3 @ 4
+		ac_frame idx=5, duration=32 @ 5
+		ac_frame idx=6, duration=3 @ 6
+		ac_frame idx=7, duration=3 @ 7
+		ac_frame idx=8, duration=3 @ 8
+		ac_frame idx=9, duration=3 @ 9
+		ac_frame idx=10, duration=3 @ 10
+		ac_frame idx=11, duration=3 @ 11
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript263: @ 0x085C06B0
 	.4byte PlttAnimScript263_0
 	PlttAnimScript263_0:
-		ac_data 0, 3 @ 0
-		ac_data 1, 3 @ 1
-		ac_data 0, 3 @ 2
-		ac_data 1, 3 @ 3
-		ac_data 0, 3 @ 4
-		ac_data 1, 3 @ 5
-		ac_data 0, 3 @ 6
-		ac_data 1, 3 @ 7
-		ac_data 0, 3 @ 8
-		ac_data 1, 3 @ 9
-		ac_data 0, 3 @ 10
-		ac_data 1, 3 @ 11
-		ac_data 0, 3 @ 12
-		ac_data 1, 3 @ 13
-		ac_data 0, 3 @ 14
-		ac_data 1, 3 @ 15
-		ac_data 0, 3 @ 16
-		ac_data 2, 3 @ 17
-		ac_data 0, 3 @ 18
-		ac_data 2, 3 @ 19
-		ac_data 0, 3 @ 20
-		ac_data 2, 3 @ 21
-		ac_data 0, 3 @ 22
-		ac_data 2, 3 @ 23
-		ac_data 0, 3 @ 24
-		ac_data 2, 3 @ 25
-		ac_data 0, 3 @ 26
-		ac_data 2, 3 @ 27
-		ac_data 0, 3 @ 28
-		ac_data 2, 3 @ 29
-		ac_data 0, 3 @ 30
-		ac_data 2, 3 @ 31
-		ac_data 0, 3 @ 32
-		ac_data 3, 3 @ 33
-		ac_data 0, 3 @ 34
-		ac_data 3, 3 @ 35
-		ac_data 0, 3 @ 36
-		ac_data 3, 3 @ 37
-		ac_data 0, 3 @ 38
-		ac_data 3, 3 @ 39
-		ac_data 0, 3 @ 40
-		ac_data 3, 3 @ 41
-		ac_data 0, 3 @ 42
-		ac_data 3, 3 @ 43
-		ac_data 0, 3 @ 44
-		ac_data 3, 3 @ 45
-		ac_data 0, 3 @ 46
-		ac_data 3, 3 @ 47
+		ac_frame idx=0, duration=3 @ 0
+		ac_frame idx=1, duration=3 @ 1
+		ac_frame idx=0, duration=3 @ 2
+		ac_frame idx=1, duration=3 @ 3
+		ac_frame idx=0, duration=3 @ 4
+		ac_frame idx=1, duration=3 @ 5
+		ac_frame idx=0, duration=3 @ 6
+		ac_frame idx=1, duration=3 @ 7
+		ac_frame idx=0, duration=3 @ 8
+		ac_frame idx=1, duration=3 @ 9
+		ac_frame idx=0, duration=3 @ 10
+		ac_frame idx=1, duration=3 @ 11
+		ac_frame idx=0, duration=3 @ 12
+		ac_frame idx=1, duration=3 @ 13
+		ac_frame idx=0, duration=3 @ 14
+		ac_frame idx=1, duration=3 @ 15
+		ac_frame idx=0, duration=3 @ 16
+		ac_frame idx=2, duration=3 @ 17
+		ac_frame idx=0, duration=3 @ 18
+		ac_frame idx=2, duration=3 @ 19
+		ac_frame idx=0, duration=3 @ 20
+		ac_frame idx=2, duration=3 @ 21
+		ac_frame idx=0, duration=3 @ 22
+		ac_frame idx=2, duration=3 @ 23
+		ac_frame idx=0, duration=3 @ 24
+		ac_frame idx=2, duration=3 @ 25
+		ac_frame idx=0, duration=3 @ 26
+		ac_frame idx=2, duration=3 @ 27
+		ac_frame idx=0, duration=3 @ 28
+		ac_frame idx=2, duration=3 @ 29
+		ac_frame idx=0, duration=3 @ 30
+		ac_frame idx=2, duration=3 @ 31
+		ac_frame idx=0, duration=3 @ 32
+		ac_frame idx=3, duration=3 @ 33
+		ac_frame idx=0, duration=3 @ 34
+		ac_frame idx=3, duration=3 @ 35
+		ac_frame idx=0, duration=3 @ 36
+		ac_frame idx=3, duration=3 @ 37
+		ac_frame idx=0, duration=3 @ 38
+		ac_frame idx=3, duration=3 @ 39
+		ac_frame idx=0, duration=3 @ 40
+		ac_frame idx=3, duration=3 @ 41
+		ac_frame idx=0, duration=3 @ 42
+		ac_frame idx=3, duration=3 @ 43
+		ac_frame idx=0, duration=3 @ 44
+		ac_frame idx=3, duration=3 @ 45
+		ac_frame idx=0, duration=3 @ 46
+		ac_frame idx=3, duration=3 @ 47
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript264: @ 0x085C0718
 	.4byte PlttAnimScript264_0
 	PlttAnimScript264_0:
-		ac_data 0, 3 @ 0
-		ac_data 1, 3 @ 1
-		ac_data 2, 3 @ 2
-		ac_data 3, 3 @ 3
-		ac_data 4, 3 @ 4
-		ac_data 5, 3 @ 5
-		ac_data 6, 3 @ 6
-		ac_data 7, 3 @ 7
-		ac_data 8, 3 @ 8
-		ac_data 9, 3 @ 9
-		ac_data 10, 3 @ 10
-		ac_data 11, 3 @ 11
-		ac_data 12, 3 @ 12
-		ac_data 13, 3 @ 13
-		ac_data 14, 3 @ 14
-		ac_data 15, 3 @ 15
-		ac_data 16, 3 @ 16
-		ac_data 17, 3 @ 17
-		ac_data 18, 3 @ 18
-		ac_data 19, 3 @ 19
-		ac_data 20, 3 @ 20
-		ac_data 21, 3 @ 21
-		ac_data 22, 3 @ 22
-		ac_data 23, 3 @ 23
-		ac_data 24, 3 @ 24
-		ac_data 25, 3 @ 25
-		ac_data 26, 3 @ 26
-		ac_data 27, 3 @ 27
-		ac_data 28, 3 @ 28
-		ac_data 29, 3 @ 29
-		ac_data 30, 3 @ 30
-		ac_data 31, 3 @ 31
+		ac_frame idx=0, duration=3 @ 0
+		ac_frame idx=1, duration=3 @ 1
+		ac_frame idx=2, duration=3 @ 2
+		ac_frame idx=3, duration=3 @ 3
+		ac_frame idx=4, duration=3 @ 4
+		ac_frame idx=5, duration=3 @ 5
+		ac_frame idx=6, duration=3 @ 6
+		ac_frame idx=7, duration=3 @ 7
+		ac_frame idx=8, duration=3 @ 8
+		ac_frame idx=9, duration=3 @ 9
+		ac_frame idx=10, duration=3 @ 10
+		ac_frame idx=11, duration=3 @ 11
+		ac_frame idx=12, duration=3 @ 12
+		ac_frame idx=13, duration=3 @ 13
+		ac_frame idx=14, duration=3 @ 14
+		ac_frame idx=15, duration=3 @ 15
+		ac_frame idx=16, duration=3 @ 16
+		ac_frame idx=17, duration=3 @ 17
+		ac_frame idx=18, duration=3 @ 18
+		ac_frame idx=19, duration=3 @ 19
+		ac_frame idx=20, duration=3 @ 20
+		ac_frame idx=21, duration=3 @ 21
+		ac_frame idx=22, duration=3 @ 22
+		ac_frame idx=23, duration=3 @ 23
+		ac_frame idx=24, duration=3 @ 24
+		ac_frame idx=25, duration=3 @ 25
+		ac_frame idx=26, duration=3 @ 26
+		ac_frame idx=27, duration=3 @ 27
+		ac_frame idx=28, duration=3 @ 28
+		ac_frame idx=29, duration=3 @ 29
+		ac_frame idx=30, duration=3 @ 30
+		ac_frame idx=31, duration=3 @ 31
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript265: @ 0x085C0760
 	.4byte PlttAnimScript265_0
 	PlttAnimScript265_0:
-		ac_data 0, 3 @ 0
-		ac_data 1, 3 @ 1
-		ac_data 2, 3 @ 2
-		ac_data 3, 3 @ 3
-		ac_data 4, 3 @ 4
-		ac_data 5, 3 @ 5
-		ac_data 6, 3 @ 6
-		ac_data 7, 3 @ 7
-		ac_data 8, 16 @ 8
-		ac_data 9, 3 @ 9
-		ac_data 10, 3 @ 10
-		ac_data 11, 3 @ 11
-		ac_data 12, 3 @ 12
-		ac_data 13, 3 @ 13
-		ac_data 14, 3 @ 14
-		ac_data 15, 3 @ 15
-		ac_data 16, 3 @ 16
-		ac_data 17, 3 @ 17
-		ac_data 18, 64 @ 18
+		ac_frame idx=0, duration=3 @ 0
+		ac_frame idx=1, duration=3 @ 1
+		ac_frame idx=2, duration=3 @ 2
+		ac_frame idx=3, duration=3 @ 3
+		ac_frame idx=4, duration=3 @ 4
+		ac_frame idx=5, duration=3 @ 5
+		ac_frame idx=6, duration=3 @ 6
+		ac_frame idx=7, duration=3 @ 7
+		ac_frame idx=8, duration=16 @ 8
+		ac_frame idx=9, duration=3 @ 9
+		ac_frame idx=10, duration=3 @ 10
+		ac_frame idx=11, duration=3 @ 11
+		ac_frame idx=12, duration=3 @ 12
+		ac_frame idx=13, duration=3 @ 13
+		ac_frame idx=14, duration=3 @ 14
+		ac_frame idx=15, duration=3 @ 15
+		ac_frame idx=16, duration=3 @ 16
+		ac_frame idx=17, duration=3 @ 17
+		ac_frame idx=18, duration=64 @ 18
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript266: @ 0x085C078C
 	.4byte PlttAnimScript266_0
 	PlttAnimScript266_0:
-		ac_data 0, 16 @ 0
-		ac_data 1, 3 @ 1
-		ac_data 2, 3 @ 2
-		ac_data 3, 3 @ 3
-		ac_data 4, 3 @ 4
-		ac_data 5, 3 @ 5
-		ac_data 6, 3 @ 6
-		ac_data 7, 3 @ 7
-		ac_data 8, 32 @ 8
-		ac_data 7, 3 @ 9
-		ac_data 6, 3 @ 10
-		ac_data 5, 3 @ 11
-		ac_data 4, 3 @ 12
-		ac_data 3, 3 @ 13
-		ac_data 2, 3 @ 14
-		ac_data 1, 3 @ 15
+		ac_frame idx=0, duration=16 @ 0
+		ac_frame idx=1, duration=3 @ 1
+		ac_frame idx=2, duration=3 @ 2
+		ac_frame idx=3, duration=3 @ 3
+		ac_frame idx=4, duration=3 @ 4
+		ac_frame idx=5, duration=3 @ 5
+		ac_frame idx=6, duration=3 @ 6
+		ac_frame idx=7, duration=3 @ 7
+		ac_frame idx=8, duration=32 @ 8
+		ac_frame idx=7, duration=3 @ 9
+		ac_frame idx=6, duration=3 @ 10
+		ac_frame idx=5, duration=3 @ 11
+		ac_frame idx=4, duration=3 @ 12
+		ac_frame idx=3, duration=3 @ 13
+		ac_frame idx=2, duration=3 @ 14
+		ac_frame idx=1, duration=3 @ 15
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript267: @ 0x085C07B4
 	.4byte PlttAnimScript267_0
 	PlttAnimScript267_0:
-		ac_data 0, 3 @ 0
-		ac_data 1, 3 @ 1
+		ac_frame idx=0, duration=3 @ 0
+		ac_frame idx=1, duration=3 @ 1
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript268: @ 0x085C07C0
 	.4byte PlttAnimScript268_0
 	PlttAnimScript268_0:
-		ac_data 0, 3 @ 0
-		ac_data 1, 3 @ 1
+		ac_frame idx=0, duration=3 @ 0
+		ac_frame idx=1, duration=3 @ 1
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript269: @ 0x085C07CC
 	.4byte PlttAnimScript269_0
 	PlttAnimScript269_0:
-		ac_data 0, 1 @ 0
-		ac_data 1, 3 @ 1
-		ac_data 2, 16 @ 2
-		ac_data 3, 3 @ 3
-		ac_data 7, 3 @ 4
-		ac_data 4, 3 @ 5
-		ac_data 8, 3 @ 6
-		ac_data 5, 3 @ 7
-		ac_data 9, 3 @ 8
-		ac_data 6, 3 @ 9
-		ac_data 10, 3 @ 10
+		ac_frame idx=0, duration=1 @ 0
+		ac_frame idx=1, duration=3 @ 1
+		ac_frame idx=2, duration=16 @ 2
+		ac_frame idx=3, duration=3 @ 3
+		ac_frame idx=7, duration=3 @ 4
+		ac_frame idx=4, duration=3 @ 5
+		ac_frame idx=8, duration=3 @ 6
+		ac_frame idx=5, duration=3 @ 7
+		ac_frame idx=9, duration=3 @ 8
+		ac_frame idx=6, duration=3 @ 9
+		ac_frame idx=10, duration=3 @ 10
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript270: @ 0x085C07E8
 	.4byte PlttAnimScript270_0
 	PlttAnimScript270_0:
-		ac_data 0, 3 @ 0
-		ac_data 1, 3 @ 1
+		ac_frame idx=0, duration=3 @ 0
+		ac_frame idx=1, duration=3 @ 1
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript271: @ 0x085C07F4
 	.4byte PlttAnimScript271_0
 	PlttAnimScript271_0:
-		ac_data 0, 1 @ 0
+		ac_frame idx=0, duration=1 @ 0
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript272: @ 0x085C07FC
 	.4byte PlttAnimScript272_0
 	PlttAnimScript272_0:
-		ac_data 0, 4 @ 0
-		ac_data 1, 4 @ 1
-		ac_data 2, 4 @ 2
-		ac_data 3, 4 @ 3
+		ac_frame idx=0, duration=4 @ 0
+		ac_frame idx=1, duration=4 @ 1
+		ac_frame idx=2, duration=4 @ 2
+		ac_frame idx=3, duration=4 @ 3
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript273: @ 0x085C080C
 	.4byte PlttAnimScript273_0
 	PlttAnimScript273_0:
-		ac_data 0, 3 @ 0
-		ac_data 1, 3 @ 1
+		ac_frame idx=0, duration=3 @ 0
+		ac_frame idx=1, duration=3 @ 1
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript274: @ 0x085C0818
 	.4byte PlttAnimScript274_0
 	PlttAnimScript274_0:
-		ac_data 0, 127 @ 0
+		ac_frame idx=0, duration=127 @ 0
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript275: @ 0x085C0820
 	.4byte PlttAnimScript275_0
 	PlttAnimScript275_0:
-		ac_data 0, 127 @ 0
+		ac_frame idx=0, duration=127 @ 0
 		ac_goto 0
 
 .balign 4, 0
 gPlttAnimScript276: @ 0x085C0828
 	.4byte PlttAnimScript276_0
 	PlttAnimScript276_0:
-		ac_data 0, 4 @ 0
-		ac_data 1, 4 @ 1
-		ac_data 2, 4 @ 2
-		ac_data 3, 4 @ 3
-		ac_data 4, 4 @ 4
-		ac_data 5, 4 @ 5
-		ac_data 6, 4 @ 6
-		ac_data 7, 4 @ 7
-		ac_data 8, 4 @ 8
-		ac_data 9, 4 @ 9
-		ac_data 10, 4 @ 10
+		ac_frame idx=0, duration=4 @ 0
+		ac_frame idx=1, duration=4 @ 1
+		ac_frame idx=2, duration=4 @ 2
+		ac_frame idx=3, duration=4 @ 3
+		ac_frame idx=4, duration=4 @ 4
+		ac_frame idx=5, duration=4 @ 5
+		ac_frame idx=6, duration=4 @ 6
+		ac_frame idx=7, duration=4 @ 7
+		ac_frame idx=8, duration=4 @ 8
+		ac_frame idx=9, duration=4 @ 9
+		ac_frame idx=10, duration=4 @ 10
 		ac_goto 3
 
 .balign 4, 0
 gPlttAnimScript277: @ 0x085C0844
 	.4byte PlttAnimScript277_0
 	PlttAnimScript277_0:
-		ac_data 0, 1 @ 0
+		ac_frame idx=0, duration=1 @ 0
 		ac_end
 
 .balign 4, 0
 gPlttAnimScript278: @ 0x085C084C
 	.4byte PlttAnimScript278_0
 	PlttAnimScript278_0:
-		ac_data 0, 4 @ 0
-		ac_data 1, 4 @ 1
-		ac_data 2, 4 @ 2
-		ac_data 3, 4 @ 3
-		ac_data 4, 4 @ 4
-		ac_data 5, 4 @ 5
-		ac_data 6, 4 @ 6
-		ac_data 7, 4 @ 7
-		ac_data 8, 4 @ 8
-		ac_data 9, 4 @ 9
-		ac_data 10, 4 @ 10
+		ac_frame idx=0, duration=4 @ 0
+		ac_frame idx=1, duration=4 @ 1
+		ac_frame idx=2, duration=4 @ 2
+		ac_frame idx=3, duration=4 @ 3
+		ac_frame idx=4, duration=4 @ 4
+		ac_frame idx=5, duration=4 @ 5
+		ac_frame idx=6, duration=4 @ 6
+		ac_frame idx=7, duration=4 @ 7
+		ac_frame idx=8, duration=4 @ 8
+		ac_frame idx=9, duration=4 @ 9
+		ac_frame idx=10, duration=4 @ 10
 		ac_goto 3
 
 .balign 4, 0
 gPlttAnimScript279: @ 0x085C0868
 	.4byte PlttAnimScript279_0
 	PlttAnimScript279_0:
-		ac_data 0, 4 @ 0
-		ac_data 1, 4 @ 1
-		ac_data 2, 4 @ 2
-		ac_data 3, 4 @ 3
+		ac_frame idx=0, duration=4 @ 0
+		ac_frame idx=1, duration=4 @ 1
+		ac_frame idx=2, duration=4 @ 2
+		ac_frame idx=3, duration=4 @ 3
 		ac_end
 
 .balign 4, 0

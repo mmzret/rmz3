@@ -1,80 +1,109 @@
 #include "global.h"
-#include "overworld.h"
+#include "player.h"
+#include "progress.h"
 #include "spawn.h"
-#include "story.h"
+#include "stage/area_x2.h"
+#include "stagerun.h"
+#include "world.h"
 
-s16 AreaX2_MissionUpdate(struct StageRun* p) {
-  struct Zero* z = (struct Zero*)(p->vm).entities[0].entity;
+// gStageRun.checkpoint
+enum AreaX2Checkpoint {
+  AX2CP_LOADING,        // ステージ読み込み中
+  AX2CP_MISSION_START,  // ミッション開始の演出中
+  AX2CP_START,          // スタート地点
+  AX2CP_MIDPOINT,       // 中間地点
+  AX2CP_GUARDER_ROOM,   // ボス部屋ガーダールーム, ボス戦が始まってからのリトライもここ
+  AX2CP_BOSS,           // ボス戦の始まりの演出中
+  AX2CP_BOSS_CLEARED,   // ボスを倒した後の演出中
+  AX2CP_END,            // 最後のスクリプトを流した後, すぐにランを終える
+};
 
-  if (p->stageEventPhase == 0) {
+// gStageRun.stageEventPhase
+enum AreaX2EventPhase {
+  AX2PHASE_INIT,                // チェックポイントに応じたスクリプトを流す
+  AX2PHASE_MISSION_START,       // ミッション開始の演出が終わったら, チェックポイントを AX2CP_START にする
+  AX2PHASE_TO_MIDPOINT,         // 中間地点まで
+  AX2PHASE_TO_GUARDER_ROOM,     // ボス部屋の扉まで, 扉で BGM を切り替える
+  AX2PHASE_GUARDER_ROOM,        // ガーダールームでボス戦の位置まで進むのを待つ
+  AX2PHASE_GUARDER_ROOM_RETRY,  // ガーダールームからのリトライ, ボス戦の位置まで進むのを待つ
+  AX2PHASE_BOSS_START,          // ボス戦の始まりの演出が終わったら, チェックポイントを AX2CP_GUARDER_ROOM にする
+  AX2PHASE_BOSS,                // ボス戦, ボスを倒すのを待つ
+  AX2PHASE_BOSS_CLEARED,        // ボスを倒した後の演出が終わったら, 最後のスクリプトを流してランを終える
+  AX2PHASE_END,                 // ランを終えた
+};
+
+s16 AreaX2_MissionUpdate(StageRun* p) {
+  Player* z = (Player*)(p->vm).actors[0].entity;
+
+  if (p->stageEventPhase == AX2PHASE_INIT) {
     gStageRun.missionStatus |= MISSION_STAY;
 
-    if (gStageRun.checkpoint == 0) {
+    if (gStageRun.checkpoint == AX2CP_LOADING) {
       if (IS_MISSION) {
-        SetScript(&gStageRun.vm, gStageScriptList[STAGE_AREA_X2][0]);
+        VM_SetScript(&gStageRun.vm, gStageScriptList[ST_AREA_X2][0]);
       } else {
-        SetScript(&gStageRun.vm, gStageScriptList[STAGE_AREA_X2][11]);
+        VM_SetScript(&gStageRun.vm, gStageScriptList[ST_AREA_X2][11]);
       }
-      setStageCheckpoint(1);
-      p->stageEventPhase = 1;
+      StageRun_SetCheckpoint(AX2CP_MISSION_START);
+      p->stageEventPhase = AX2PHASE_MISSION_START;
 
-    } else if (gStageRun.checkpoint == 1) {
-      SetScript(&gStageRun.vm, gStageScriptList[STAGE_AREA_X2][1]);
-      setStageCheckpoint(2);
-      p->stageEventPhase = 2;
+    } else if (gStageRun.checkpoint == AX2CP_MISSION_START) {
+      VM_SetScript(&gStageRun.vm, gStageScriptList[ST_AREA_X2][1]);
+      StageRun_SetCheckpoint(AX2CP_START);
+      p->stageEventPhase = AX2PHASE_TO_MIDPOINT;
 
-    } else if (gStageRun.checkpoint == 2) {
-      SetScript(&gStageRun.vm, gStageScriptList[STAGE_AREA_X2][2]);
-      p->stageEventPhase = 2;
+    } else if (gStageRun.checkpoint == AX2CP_START) {
+      VM_SetScript(&gStageRun.vm, gStageScriptList[ST_AREA_X2][2]);
+      p->stageEventPhase = AX2PHASE_TO_MIDPOINT;
 
-    } else if (gStageRun.checkpoint == 3) {
-      SetScript(&gStageRun.vm, gStageScriptList[STAGE_AREA_X2][3]);
-      p->stageEventPhase = 3;
+    } else if (gStageRun.checkpoint == AX2CP_MIDPOINT) {
+      VM_SetScript(&gStageRun.vm, gStageScriptList[ST_AREA_X2][3]);
+      p->stageEventPhase = AX2PHASE_TO_GUARDER_ROOM;
 
-    } else if (gStageRun.checkpoint == 4) {
-      SetScript(&gStageRun.vm, gStageScriptList[STAGE_AREA_X2][4]);
-      p->stageEventPhase = 5;
+    } else if (gStageRun.checkpoint == AX2CP_GUARDER_ROOM) {
+      VM_SetScript(&gStageRun.vm, gStageScriptList[ST_AREA_X2][4]);
+      p->stageEventPhase = AX2PHASE_GUARDER_ROOM_RETRY;
 
-    } else if (gStageRun.checkpoint == 5) {
-      SetScript(&gStageRun.vm, gStageScriptList[STAGE_AREA_X2][7]);
-      p->stageEventPhase = 6;
+    } else if (gStageRun.checkpoint == AX2CP_BOSS) {
+      VM_SetScript(&gStageRun.vm, gStageScriptList[ST_AREA_X2][7]);
+      p->stageEventPhase = AX2PHASE_BOSS_START;
 
-    } else if (gStageRun.checkpoint == 6) {
-      SetScript(&gStageRun.vm, gStageScriptList[STAGE_AREA_X2][9]);
-      p->stageEventPhase = 8;
+    } else if (gStageRun.checkpoint == AX2CP_BOSS_CLEARED) {
+      VM_SetScript(&gStageRun.vm, gStageScriptList[ST_AREA_X2][9]);
+      p->stageEventPhase = AX2PHASE_BOSS_CLEARED;
 
-    } else if (gStageRun.checkpoint == 7) {
+    } else if (gStageRun.checkpoint == AX2CP_END) {
       gStageRun.missionStatus &= ~MISSION_STAY;
-      p->stageEventPhase = 9;
+      p->stageEventPhase = AX2PHASE_END;
     }
 
-  } else if (p->stageEventPhase == 1) {
-    setStageCheckpoint(2);
-    p->stageEventPhase = 2;
+  } else if (p->stageEventPhase == AX2PHASE_MISSION_START) {
+    StageRun_SetCheckpoint(AX2CP_START);
+    p->stageEventPhase = AX2PHASE_TO_MIDPOINT;
 
-  } else if (p->stageEventPhase == 2 && (z->s).coord.y <= PIXEL(2080)) {
-    setStageCheckpoint(3);
-    p->stageEventPhase = 3;
+  } else if (p->stageEventPhase == AX2PHASE_TO_MIDPOINT && z->pos.y <= PIXEL(2080)) {
+    StageRun_SetCheckpoint(AX2CP_MIDPOINT);
+    p->stageEventPhase = AX2PHASE_TO_GUARDER_ROOM;
 
-  } else if (p->stageEventPhase == 3 && (z->s).coord.y < PIXEL(480)) {
+  } else if (p->stageEventPhase == AX2PHASE_TO_GUARDER_ROOM && z->pos.y < PIXEL(480)) {
     // Enter Boss door
-    if ((z->s).coord.x >= PIXEL(3824)) {
+    if (z->pos.x >= PIXEL(3824)) {
       if (IS_MISSION) {
         if (gStageRun.vm.bgm != MUS_NONE) {
           FadeOutBGM(gStageRun.vm.bgm);
           gStageRun.vm.bgm = MUS_NONE;
         }
       } else {
-        ClipSpawnRange(gSpawnManager.borderY[0], PIXEL(480));
-        gCollisionManager.sweep |= (1 << FACTION_ENEMY);
-        p->stageEventPhase = 4;
+        Spawn_ClipRange(gSpawnManager.boundsY.min, PIXEL(480));
+        gHitboxManager.sweep |= (1 << FACTION_ENEMY);
+        p->stageEventPhase = AX2PHASE_GUARDER_ROOM;
       }
     }
 
     // Leave Boss door (= into Guarder room)
-    if ((z->s).coord.x >= PIXEL(3856)) {
-      ClipSpawnRange(gSpawnManager.borderY[0], PIXEL(480));
-      gCollisionManager.sweep |= (1 << FACTION_ENEMY);
+    if (z->pos.x >= PIXEL(3856)) {
+      Spawn_ClipRange(gSpawnManager.boundsY.min, PIXEL(480));
+      gHitboxManager.sweep |= (1 << FACTION_ENEMY);
       if (gStageRun.vm.bgm != BGM_GUARDER_ROOM) {
         if (gStageRun.vm.bgm != MUS_NONE) {
           FadeOutBGM(gStageRun.vm.bgm);
@@ -83,51 +112,51 @@ s16 AreaX2_MissionUpdate(struct StageRun* p) {
         PlayBGM(BGM_GUARDER_ROOM);
         gStageRun.vm.bgm = BGM_GUARDER_ROOM;
       }
-      p->stageEventPhase = 4;
+      p->stageEventPhase = AX2PHASE_GUARDER_ROOM;
     }
 
-  } else if (p->stageEventPhase == 4 && (z->s).coord.x >= PIXEL(4080)) {
-    gCollisionManager.sweep = 0;
+  } else if (p->stageEventPhase == AX2PHASE_GUARDER_ROOM && z->pos.x >= PIXEL(4080)) {
+    gHitboxManager.sweep = 0;
     if (IS_MISSION) {
-      SetScript(&gStageRun.vm, gStageScriptList[STAGE_AREA_X2][5]);
+      VM_SetScript(&gStageRun.vm, gStageScriptList[ST_AREA_X2][5]);
     } else {
-      SetScript(&gStageRun.vm, gStageScriptList[STAGE_AREA_X2][12]);
+      VM_SetScript(&gStageRun.vm, gStageScriptList[ST_AREA_X2][12]);
       gStageRun.missionStatus &= ~MISSION_STAY;
     }
-    setStageCheckpoint(5);
-    p->stageEventPhase = 6;
+    StageRun_SetCheckpoint(AX2CP_BOSS);
+    p->stageEventPhase = AX2PHASE_BOSS_START;
 
-  } else if (p->stageEventPhase == 5 && (z->s).coord.x >= PIXEL(4080)) {
-    gCollisionManager.sweep = 0;
-    SetScript(&gStageRun.vm, gStageScriptList[STAGE_AREA_X2][6]);
-    setStageCheckpoint(5);
-    p->stageEventPhase = 6;
+  } else if (p->stageEventPhase == AX2PHASE_GUARDER_ROOM_RETRY && z->pos.x >= PIXEL(4080)) {
+    gHitboxManager.sweep = 0;
+    VM_SetScript(&gStageRun.vm, gStageScriptList[ST_AREA_X2][6]);
+    StageRun_SetCheckpoint(AX2CP_BOSS);
+    p->stageEventPhase = AX2PHASE_BOSS_START;
 
-  } else if (p->stageEventPhase == 6) {
-    setStageCheckpoint(4);
-    p->stageEventPhase = 7;
+  } else if (p->stageEventPhase == AX2PHASE_BOSS_START) {
+    StageRun_SetCheckpoint(AX2CP_GUARDER_ROOM);
+    p->stageEventPhase = AX2PHASE_BOSS;
 
-  } else if (p->stageEventPhase == 7 && (gStageRun.missionStatus & MISSION_SUCCESS)) {
-    gCollisionManager.disabled |= COLLMAN_DISABLED;
-    gCollisionManager.sweep |= (1 << FACTION_ENEMY);
-    SetScript(&gStageRun.vm, gStageScriptList[STAGE_AREA_X2][8]);
+  } else if (p->stageEventPhase == AX2PHASE_BOSS && (gStageRun.missionStatus & MISSION_SUCCESS)) {
+    gHitboxManager.disabled |= HITBOXMAN_DISABLED;
+    gHitboxManager.sweep |= (1 << FACTION_ENEMY);
+    VM_SetScript(&gStageRun.vm, gStageScriptList[ST_AREA_X2][8]);
     gStageRun.missionStatus &= ~MISSION_SUCCESS;
     gStageRun.vm.active &= ~VM_FLAG1;
     gStageRun.missionStatus |= STOP_TIME_COUNT;
     gStageRun.missionStatus |= MISSION_STAY;
-    setStageCheckpoint2(6);
-    p->stageEventPhase = 8;
+    StageRun_SetResultCheckpoint(AX2CP_BOSS_CLEARED);
+    p->stageEventPhase = AX2PHASE_BOSS_CLEARED;
 
-  } else if (p->stageEventPhase == 8) {
-    gCollisionManager.disabled &= ~COLLMAN_DISABLED;
-    gCollisionManager.sweep = 0;
-    SetScript(&gStageRun.vm, gStageScriptList[STAGE_AREA_X2][10]);
-    setStageCheckpoint(7);
+  } else if (p->stageEventPhase == AX2PHASE_BOSS_CLEARED) {
+    gHitboxManager.disabled &= ~HITBOXMAN_DISABLED;
+    gHitboxManager.sweep = 0;
+    VM_SetScript(&gStageRun.vm, gStageScriptList[ST_AREA_X2][10]);
+    StageRun_SetCheckpoint(AX2CP_END);
     gStageRun.missionStatus &= ~MISSION_STAY;
-    p->stageEventPhase = 9;
+    p->stageEventPhase = AX2PHASE_END;
   }
 
   return 0;
 }
 
-s16 AreaX2_FreeUpdate(struct StageRun* p) { return AreaX2_MissionUpdate(p); }
+s16 AreaX2_FreeUpdate(StageRun* p) { return AreaX2_MissionUpdate(p); }

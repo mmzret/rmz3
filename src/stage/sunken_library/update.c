@@ -1,778 +1,233 @@
+#include "game.h"
 #include "global.h"
-#include "overworld.h"
+#include "msg_window.h"
+#include "progress.h"
+#include "score.h"
+#include "stage/sunken_library.h"
+#include "stagerun.h"
+#include "world.h"
 
-static const Coords32 sSunkenLibRoom[24];
+static const Coords32 sSunkenLibInnerRooms[8];
+static const Coords32 sSunkenLibOuterRooms[16];
+extern const DiskIDu8 gSunkenDataFileIdxs[4];
+extern const MsgID gSunkenDataMsgIDs[4];
+extern const MsgID gSunkenDataFileMsgIDs[4];
+extern const MsgID gSunkenDataAnalyzeMsgIDs[4];
+extern const s32 gSunkenLibBossTriggerX[4];
+static void SunkenLibrary_CalcDiskRoom(StageRun*);
 
-/*
-checkpoint (0202fe62):
-  00: ステージ読み込み中
-  01: ブリーフィング
-  02: スタートポイント
-  03: データルーム
-  04: データルーム(リトライ時用？)
-  05: ボス部屋ガーダールーム
-  06: ボス戦
+// gStageRun.checkpoint
+enum SunkenLibCheckpoint {
+  SLCP_LOADING,          // ステージ読み込み中
+  SLCP_BRIEFING,         // ブリーフィング
+  SLCP_START,            // スタートポイント
+  SLCP_DATA_ROOM,        // データルーム
+  SLCP_DATA_ROOM_RETRY,  // データルーム (リトライ時用？)
+  SLCP_GUARDER_ROOM,     // ボス部屋ガーダールーム
+  SLCP_BOSS,             // ボス戦
+};
 
-StageEventPhase (0202ffdc):
-  00: チェックポイントに応じた初期化処理
-  01: ブリーフィング中
-  02: ミッション開始後~検索ルームまで
-      データのある部屋を決める乱数シードは毎フレーム変わる
-      乱数シードから部屋を決める処理は次のフェーズ(3)に移行する直前に1度だけ実行される
-  03:
-  04: 検索ルーム~
+// gStageRun.stageEventPhase
+enum SunkenLibEventPhase {
+  SLPHASE_INIT,               // チェックポイントに応じた初期化処理
+  SLPHASE_BRIEFING,           // ブリーフィング中
+  SLPHASE_TO_SEARCH_ROOM,     // ミッション開始後から検索ルームまで, データのある部屋を決める乱数シードは毎フレーム変わり, 次のフェーズに移る直前に 1 度だけ部屋を決める
+  SLPHASE_SEARCH_ROOM_ENTER,  // 検索ルームに入った直後
+  SLPHASE_SEARCH_ROOM,        // 検索ルーム以降, 3D ドアの先の部屋でデータを拾うのを待つ
+  SLPHASE_GUARDER_ROOM,       // ガーダールームからのリトライ, 最後のデータの部屋でボス戦の位置まで進むのを待つ
+  SLPHASE_BOSS_START,         // ボス戦のスクリプトを流した直後
+  SLPHASE_BOSS,               // ボス戦, ボスを倒すのを待つ
+  SLPHASE_CLEAR,              // ボスを倒した
+};
 
-データ検索処理は、 080f2620 で行われる
-*/
-NAKED s16 SunkenLib_MissionUpdate(struct StageRun* p) {
-  asm(".syntax unified\n\
-	push {r4, r5, r6, r7, lr}\n\
-	mov r7, r8\n\
-	push {r7}\n\
-	adds r6, r0, #0\n\
-	ldr r5, [r6, #0x20]\n\
-	movs r0, #0xbe\n\
-	lsls r0, r0, #1\n\
-	adds r7, r6, r0\n\
-	ldrb r0, [r7]\n\
-	cmp r0, #0\n\
-	beq _0801F268\n\
-	b _0801F3B0\n\
-_0801F268:\n\
-	ldr r2, _0801F2C4 @ =gStageRun\n\
-	ldrh r0, [r2, #8]\n\
-	movs r1, #1\n\
-	orrs r1, r0\n\
-	strh r1, [r2, #8]\n\
-	ldr r5, _0801F2C8 @ =gCurStory\n\
-	ldrb r0, [r5, #4]\n\
-	movs r1, #0xfb\n\
-	ands r1, r0\n\
-	strb r1, [r5, #4]\n\
-	ldrb r4, [r2, #2]\n\
-	cmp r4, #0\n\
-	bne _0801F304\n\
-	movs r0, #0x20\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	bne _0801F2D4\n\
-	adds r0, r2, #0\n\
-	adds r0, #0x10\n\
-	ldr r1, _0801F2CC @ =gStageScriptList\n\
-	ldr r1, [r1, #0x34]\n\
-	ldr r1, [r1]\n\
-	bl SetScript\n\
-	ldr r4, _0801F2D0 @ =gStageDiskManager\n\
-	ldr r3, [r4]\n\
-	ldrb r1, [r3, #2]\n\
-	movs r2, #0xfd\n\
-	adds r0, r2, #0\n\
-	ands r0, r1\n\
-	strb r0, [r3, #2]\n\
-	ldr r3, [r4]\n\
-	ldrb r1, [r3, #4]\n\
-	movs r0, #0xfe\n\
-	ands r0, r1\n\
-	strb r0, [r3, #4]\n\
-	ldr r3, [r4]\n\
-	ldrb r1, [r3, #3]\n\
-	movs r0, #0xf7\n\
-	ands r0, r1\n\
-	strb r0, [r3, #3]\n\
-	ldr r1, [r4]\n\
-	ldrb r0, [r1, #4]\n\
-	ands r2, r0\n\
-	strb r2, [r1, #4]\n\
-	b _0801F2E2\n\
-	.align 2, 0\n\
-_0801F2C4: .4byte gStageRun\n\
-_0801F2C8: .4byte gCurStory\n\
-_0801F2CC: .4byte gStageScriptList\n\
-_0801F2D0: .4byte gStageDiskManager\n\
-_0801F2D4:\n\
-	adds r0, r2, #0\n\
-	adds r0, #0x10\n\
-	ldr r1, _0801F300 @ =gStageScriptList\n\
-	ldr r1, [r1, #0x34]\n\
-	ldr r1, [r1, #0x60]\n\
-	bl SetScript\n\
-_0801F2E2:\n\
-	movs r0, #1\n\
-	bl setStageCheckpoint\n\
-	movs r2, #0xbf\n\
-	lsls r2, r2, #1\n\
-	adds r1, r6, r2\n\
-	movs r0, #0\n\
-	strh r0, [r1]\n\
-	movs r3, #0xbe\n\
-	lsls r3, r3, #1\n\
-	adds r1, r6, r3\n\
-	movs r0, #1\n\
-	strb r0, [r1]\n\
-	b _0801F6BE\n\
-	.align 2, 0\n\
-_0801F300: .4byte gStageScriptList\n\
-_0801F304:\n\
-	cmp r4, #1\n\
-	bne _0801F31C\n\
-	adds r0, r2, #0\n\
-	adds r0, #0x10\n\
-	ldr r1, _0801F318 @ =gStageScriptList\n\
-	ldr r1, [r1, #0x34]\n\
-	ldr r1, [r1, #4]\n\
-	bl SetScript\n\
-	b _0801F3B4\n\
-	.align 2, 0\n\
-_0801F318: .4byte gStageScriptList\n\
-_0801F31C:\n\
-	cmp r4, #2\n\
-	bne _0801F330\n\
-	adds r0, r2, #0\n\
-	adds r0, #0x10\n\
-	ldr r1, _0801F32C @ =gStageScriptList\n\
-	ldr r1, [r1, #0x34]\n\
-	ldr r1, [r1, #8]\n\
-	b _0801F372\n\
-	.align 2, 0\n\
-_0801F32C: .4byte gStageScriptList\n\
-_0801F330:\n\
-	cmp r4, #3\n\
-	bne _0801F344\n\
-	adds r0, r2, #0\n\
-	adds r0, #0x10\n\
-	ldr r1, _0801F340 @ =gStageScriptList\n\
-	ldr r1, [r1, #0x34]\n\
-	ldr r1, [r1, #0x10]\n\
-	b _0801F372\n\
-	.align 2, 0\n\
-_0801F340: .4byte gStageScriptList\n\
-_0801F344:\n\
-	cmp r4, #4\n\
-	bne _0801F358\n\
-	adds r0, r2, #0\n\
-	adds r0, #0x10\n\
-	ldr r1, _0801F354 @ =gStageScriptList\n\
-	ldr r1, [r1, #0x34]\n\
-	ldr r1, [r1, #0x14]\n\
-	b _0801F372\n\
-	.align 2, 0\n\
-_0801F354: .4byte gStageScriptList\n\
-_0801F358:\n\
-	cmp r4, #5\n\
-	bne _0801F380\n\
-	adds r0, r2, #0\n\
-	adds r0, #0x10\n\
-	ldr r2, _0801F37C @ =gStageScriptList\n\
-	movs r3, #0xc0\n\
-	lsls r3, r3, #1\n\
-	adds r1, r6, r3\n\
-	ldr r1, [r1]\n\
-	ldr r2, [r2, #0x34]\n\
-	lsls r1, r1, #2\n\
-	adds r1, r1, r2\n\
-	ldr r1, [r1, #0x1c]\n\
-_0801F372:\n\
-	bl SetScript\n\
-	strb r4, [r7]\n\
-	b _0801F6BE\n\
-	.align 2, 0\n\
-_0801F37C: .4byte gStageScriptList\n\
-_0801F380:\n\
-	cmp r4, #6\n\
-	beq _0801F386\n\
-	b _0801F6BE\n\
-_0801F386:\n\
-	adds r0, r2, #0\n\
-	adds r0, #0x10\n\
-	ldr r2, _0801F3AC @ =gStageScriptList\n\
-	movs r3, #0xc0\n\
-	lsls r3, r3, #1\n\
-	adds r1, r6, r3\n\
-	ldr r1, [r1]\n\
-	ldr r2, [r2, #0x34]\n\
-	lsls r1, r1, #2\n\
-	adds r1, r1, r2\n\
-	ldr r1, [r1, #0x4c]\n\
-	bl SetScript\n\
-	ldrb r0, [r5, #4]\n\
-	movs r1, #4\n\
-	orrs r0, r1\n\
-	strb r0, [r5, #4]\n\
-	strb r4, [r7]\n\
-	b _0801F6BE\n\
-	.align 2, 0\n\
-_0801F3AC: .4byte gStageScriptList\n\
-_0801F3B0:\n\
-	cmp r0, #1\n\
-	bne _0801F3C0\n\
-_0801F3B4:\n\
-	movs r0, #2\n\
-	bl setStageCheckpoint\n\
-	movs r0, #2\n\
-	strb r0, [r7]\n\
-	b _0801F6BE\n\
-_0801F3C0:\n\
-	cmp r0, #2\n\
-	bne _0801F450\n\
-	ldr r4, _0801F404 @ =gStageRun\n\
-	movs r0, #0xc8\n\
-	lsls r0, r0, #1\n\
-	adds r2, r4, r0\n\
-	ldr r1, [r2]\n\
-	ldr r0, _0801F408 @ =0x000343FD\n\
-	muls r0, r1, r0\n\
-	ldr r1, _0801F40C @ =0x00269EC3\n\
-	adds r0, r0, r1\n\
-	lsls r0, r0, #1\n\
-	lsrs r0, r0, #1\n\
-	str r0, [r2]\n\
-	ldr r1, [r5, #0x54]\n\
-	movs r0, #0xa5\n\
-	lsls r0, r0, #0xd\n\
-	cmp r1, r0\n\
-	bgt _0801F3E8\n\
-	b _0801F6BE\n\
-_0801F3E8:\n\
-	ldr r0, _0801F410 @ =gCurStory\n\
-	ldrb r1, [r0, #4]\n\
-	movs r0, #0x20\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	bne _0801F418\n\
-	adds r0, r4, #0\n\
-	adds r0, #0x10\n\
-	ldr r1, _0801F414 @ =gStageScriptList\n\
-	ldr r1, [r1, #0x34]\n\
-	ldr r1, [r1, #0xc]\n\
-	bl SetScript\n\
-	b _0801F42E\n\
-	.align 2, 0\n\
-_0801F404: .4byte gStageRun\n\
-_0801F408: .4byte 0x000343FD\n\
-_0801F40C: .4byte 0x00269EC3\n\
-_0801F410: .4byte gCurStory\n\
-_0801F414: .4byte gStageScriptList\n\
-_0801F418:\n\
-	adds r0, r4, #0\n\
-	adds r0, #0x10\n\
-	ldr r1, _0801F448 @ =gStageScriptList\n\
-	ldr r1, [r1, #0x34]\n\
-	ldr r1, [r1, #0x64]\n\
-	bl SetScript\n\
-	ldrh r1, [r4, #8]\n\
-	ldr r0, _0801F44C @ =0x0000FFFE\n\
-	ands r0, r1\n\
-	strh r0, [r4, #8]\n\
-_0801F42E:\n\
-	adds r0, r6, #0\n\
-	bl calcSunkenLibDiskRoom\n\
-	movs r0, #3\n\
-	bl setStageCheckpoint\n\
-	movs r2, #0xbe\n\
-	lsls r2, r2, #1\n\
-	adds r1, r6, r2\n\
-	movs r0, #3\n\
-	strb r0, [r1]\n\
-	b _0801F6BE\n\
-	.align 2, 0\n\
-_0801F448: .4byte gStageScriptList\n\
-_0801F44C: .4byte 0x0000FFFE\n\
-_0801F450:\n\
-	cmp r0, #3\n\
-	bne _0801F460\n\
-	movs r0, #4\n\
-	bl setStageCheckpoint\n\
-	movs r0, #4\n\
-	strb r0, [r7]\n\
-	b _0801F6BE\n\
-_0801F460:\n\
-	cmp r0, #4\n\
-	beq _0801F466\n\
-	b _0801F600\n\
-_0801F466:\n\
-	ldr r0, [r5, #0x54]\n\
-	ldr r3, _0801F494 @ =0xFFEB0000\n\
-	adds r2, r0, r3\n\
-	ldr r1, _0801F498 @ =0x00002FFF\n\
-	adds r3, r0, #0\n\
-	cmp r2, r1\n\
-	bhi _0801F4AC\n\
-	ldr r1, [r5, #0x58]\n\
-	ldr r0, _0801F49C @ =0x0001DFFF\n\
-	cmp r1, r0\n\
-	bgt _0801F4AC\n\
-	ldr r0, _0801F4A0 @ =gTextWindow+8\n\
-	ldrh r0, [r0, #2]\n\
-	cmp r0, #0\n\
-	bne _0801F4CE\n\
-	ldr r0, _0801F4A4 @ =gGameState\n\
-	ldrb r0, [r0, #2]\n\
-	cmp r0, #0\n\
-	bne _0801F4CE\n\
-	ldr r0, _0801F4A8 @ =0x00000F02\n\
-	bl PrintOptionMessage1\n\
-	b _0801F4CE\n\
-	.align 2, 0\n\
-_0801F494: .4byte 0xFFEB0000\n\
-_0801F498: .4byte 0x00002FFF\n\
-_0801F49C: .4byte 0x0001DFFF\n\
-_0801F4A0: .4byte gTextWindow+8\n\
-_0801F4A4: .4byte gGameState\n\
-_0801F4A8: .4byte 0x00000F02\n\
-_0801F4AC:\n\
-	ldr r0, _0801F570 @ =0xFFEB6000\n\
-	adds r1, r3, r0\n\
-	ldr r0, _0801F574 @ =0x0000EFFF\n\
-	cmp r1, r0\n\
-	bhi _0801F4CE\n\
-	ldr r1, [r5, #0x58]\n\
-	ldr r0, _0801F578 @ =0x0001DFFF\n\
-	cmp r1, r0\n\
-	bgt _0801F4CE\n\
-	ldr r2, _0801F57C @ =gTextWindow+8\n\
-	ldrh r0, [r2, #2]\n\
-	cmp r0, #0\n\
-	beq _0801F4CE\n\
-	ldrh r1, [r2]\n\
-	movs r0, #2\n\
-	orrs r0, r1\n\
-	strh r0, [r2]\n\
-_0801F4CE:\n\
-	ldr r1, [r5, #0x58]\n\
-	ldr r0, _0801F580 @ =0x0003BFFF\n\
-	cmp r1, r0\n\
-	bgt _0801F4D8\n\
-	b _0801F6BE\n\
-_0801F4D8:\n\
-	ldr r1, [r5, #0x54]\n\
-	movs r0, #0xb4\n\
-	lsls r0, r0, #0xc\n\
-	cmp r1, r0\n\
-	ble _0801F4E4\n\
-	b _0801F6BE\n\
-_0801F4E4:\n\
-	movs r5, #0\n\
-	movs r1, #0xbf\n\
-	lsls r1, r1, #1\n\
-	adds r0, r6, r1\n\
-	ldrh r7, [r0]\n\
-	movs r4, #1\n\
-	ldr r2, _0801F584 @ =gStageDiskManager\n\
-	mov r8, r2\n\
-	ldr r3, _0801F588 @ =0x0834CE78\n\
-	mov ip, r3\n\
-_0801F4F8:\n\
-	lsls r0, r5, #0x10\n\
-	asrs r3, r0, #0x10\n\
-	adds r0, r7, #0\n\
-	asrs r0, r3\n\
-	ands r0, r4\n\
-	cmp r0, #0\n\
-	bne _0801F526\n\
-	mov r0, r8\n\
-	ldr r1, [r0]\n\
-	mov r2, ip\n\
-	adds r0, r3, r2\n\
-	ldrb r2, [r0]\n\
-	lsrs r0, r2, #2\n\
-	adds r1, r1, r0\n\
-	ldrb r0, [r1]\n\
-	movs r1, #0xf\n\
-	ands r1, r0\n\
-	movs r0, #3\n\
-	ands r0, r2\n\
-	asrs r1, r0\n\
-	ands r1, r4\n\
-	cmp r1, #0\n\
-	bne _0801F532\n\
-_0801F526:\n\
-	adds r0, r3, #1\n\
-	lsls r0, r0, #0x10\n\
-	lsrs r5, r0, #0x10\n\
-	asrs r0, r0, #0x10\n\
-	cmp r0, #3\n\
-	ble _0801F4F8\n\
-_0801F532:\n\
-	movs r3, #0xbf\n\
-	lsls r3, r3, #1\n\
-	adds r2, r6, r3\n\
-	ldrh r1, [r2]\n\
-	cmp r1, #0xf\n\
-	bne _0801F598\n\
-	ldr r2, _0801F58C @ =gCurStory\n\
-	ldrb r1, [r2, #4]\n\
-	movs r0, #4\n\
-	orrs r0, r1\n\
-	strb r0, [r2, #4]\n\
-	ldr r0, _0801F590 @ =gStageRun+16\n\
-	ldr r2, _0801F594 @ =gStageScriptList\n\
-	adds r3, #2\n\
-	adds r1, r6, r3\n\
-	ldr r1, [r1]\n\
-	ldr r2, [r2, #0x34]\n\
-	lsls r1, r1, #2\n\
-	adds r1, r1, r2\n\
-	ldr r1, [r1, #0x2c]\n\
-	bl SetScript\n\
-	movs r0, #6\n\
-	bl setStageCheckpoint\n\
-	movs r0, #0xbe\n\
-	lsls r0, r0, #1\n\
-	adds r1, r6, r0\n\
-	movs r0, #6\n\
-	strb r0, [r1]\n\
-	b _0801F6BE\n\
-	.align 2, 0\n\
-_0801F570: .4byte 0xFFEB6000\n\
-_0801F574: .4byte 0x0000EFFF\n\
-_0801F578: .4byte 0x0001DFFF\n\
-_0801F57C: .4byte gTextWindow+8\n\
-_0801F580: .4byte 0x0003BFFF\n\
-_0801F584: .4byte gStageDiskManager\n\
-_0801F588: .4byte gSunkenDataFileIdxs\n\
-_0801F58C: .4byte gCurStory\n\
-_0801F590: .4byte gStageRun+16\n\
-_0801F594: .4byte gStageScriptList\n\
-_0801F598:\n\
-	lsls r0, r5, #0x10\n\
-	asrs r4, r0, #0x10\n\
-	cmp r4, #3\n\
-	ble _0801F5A2\n\
-	b _0801F6BE\n\
-_0801F5A2:\n\
-	movs r0, #1\n\
-	lsls r0, r4\n\
-	orrs r0, r1\n\
-	strh r0, [r2]\n\
-	movs r1, #0xc0\n\
-	lsls r1, r1, #1\n\
-	adds r0, r6, r1\n\
-	str r4, [r0]\n\
-	ldr r0, _0801F5EC @ =0x0834CE7C\n\
-	lsls r4, r4, #1\n\
-	adds r0, r4, r0\n\
-	ldrh r0, [r0]\n\
-	movs r1, #0x5a\n\
-	bl PrintTextWindow\n\
-	ldr r0, _0801F5F0 @ =0x0834CE84\n\
-	adds r0, r4, r0\n\
-	ldrh r1, [r0]\n\
-	movs r2, #0xb6\n\
-	lsls r2, r2, #1\n\
-	adds r0, r6, r2\n\
-	strh r1, [r0]\n\
-	ldr r0, _0801F5F4 @ =0x0834CE8C\n\
-	adds r4, r4, r0\n\
-	ldrh r0, [r4]\n\
-	movs r3, #0xb7\n\
-	lsls r3, r3, #1\n\
-	adds r1, r6, r3\n\
-	strh r0, [r1]\n\
-	ldr r0, _0801F5F8 @ =gStageRun+16\n\
-	ldr r1, _0801F5FC @ =gStageScriptList\n\
-	ldr r1, [r1, #0x34]\n\
-	ldr r1, [r1, #0x18]\n\
-	bl SetScript\n\
-	b _0801F6BE\n\
-	.align 2, 0\n\
-_0801F5EC: .4byte gSunkenDataTextIDs\n\
-_0801F5F0: .4byte u16_ARRAY_0834ce84\n\
-_0801F5F4: .4byte u16_ARRAY_0834ce8c\n\
-_0801F5F8: .4byte gStageRun+16\n\
-_0801F5FC: .4byte gStageScriptList\n\
-_0801F600:\n\
-	cmp r0, #5\n\
-	bne _0801F650\n\
-	ldr r1, _0801F640 @ =s32_ARRAY_0834ce94\n\
-	movs r2, #0xc0\n\
-	lsls r2, r2, #1\n\
-	adds r0, r6, r2\n\
-	ldr r0, [r0]\n\
-	lsls r3, r0, #2\n\
-	adds r1, r3, r1\n\
-	ldr r2, [r5, #0x54]\n\
-	ldr r0, [r1]\n\
-	cmp r2, r0\n\
-	blt _0801F650\n\
-	ldr r0, _0801F644 @ =gStageRun+16\n\
-	ldr r1, _0801F648 @ =gStageScriptList\n\
-	ldr r1, [r1, #0x34]\n\
-	adds r1, r3, r1\n\
-	ldr r1, [r1, #0x3c]\n\
-	bl SetScript\n\
-	ldr r2, _0801F64C @ =gCurStory\n\
-	ldrb r1, [r2, #4]\n\
-	movs r0, #4\n\
-	orrs r0, r1\n\
-	strb r0, [r2, #4]\n\
-	movs r0, #6\n\
-	bl setStageCheckpoint\n\
-	movs r0, #6\n\
-	strb r0, [r7]\n\
-	b _0801F6BE\n\
-	.align 2, 0\n\
-_0801F640: .4byte s32_ARRAY_0834ce94\n\
-_0801F644: .4byte gStageRun+16\n\
-_0801F648: .4byte gStageScriptList\n\
-_0801F64C: .4byte gCurStory\n\
-_0801F650:\n\
-	movs r3, #0xbe\n\
-	lsls r3, r3, #1\n\
-	adds r5, r6, r3\n\
-	ldrb r0, [r5]\n\
-	cmp r0, #6\n\
-	beq _0801F6B4\n\
-	cmp r0, #7\n\
-	bne _0801F6BE\n\
-	ldr r4, _0801F6A4 @ =gStageRun\n\
-	ldrh r1, [r4, #8]\n\
-	movs r0, #0x10\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	beq _0801F6BE\n\
-	ldr r1, _0801F6A8 @ =gCollisionManager\n\
-	ldrb r2, [r1]\n\
-	movs r0, #0x80\n\
-	orrs r0, r2\n\
-	strb r0, [r1]\n\
-	ldrb r2, [r1, #1]\n\
-	movs r0, #2\n\
-	orrs r0, r2\n\
-	strb r0, [r1, #1]\n\
-	adds r0, r4, #0\n\
-	adds r0, #0x10\n\
-	ldr r1, _0801F6AC @ =gStageScriptList\n\
-	ldr r1, [r1, #0x34]\n\
-	ldr r1, [r1, #0x5c]\n\
-	bl SetScript\n\
-	ldrh r0, [r4, #8]\n\
-	ldr r1, _0801F6B0 @ =0x0000FFEF\n\
-	ands r1, r0\n\
-	ldrb r2, [r4, #0x12]\n\
-	movs r0, #0xfd\n\
-	ands r0, r2\n\
-	strb r0, [r4, #0x12]\n\
-	movs r0, #4\n\
-	orrs r1, r0\n\
-	strh r1, [r4, #8]\n\
-	movs r0, #8\n\
-	b _0801F6BC\n\
-	.align 2, 0\n\
-_0801F6A4: .4byte gStageRun\n\
-_0801F6A8: .4byte gCollisionManager\n\
-_0801F6AC: .4byte gStageScriptList\n\
-_0801F6B0: .4byte 0x0000FFEF\n\
-_0801F6B4:\n\
-	movs r0, #5\n\
-	bl setStageCheckpoint\n\
-	movs r0, #7\n\
-_0801F6BC:\n\
-	strb r0, [r5]\n\
-_0801F6BE:\n\
-	movs r0, #0\n\
-	pop {r3}\n\
-	mov r8, r3\n\
-	pop {r4, r5, r6, r7}\n\
-	pop {r1}\n\
-	bx r1\n\
- .syntax divided\n");
+// ミッションで来た水没した図書館の進行, 検索ルームの 3D ドアの先で 4 つのデータを集めさせ, 最後のデータの部屋でボス戦を始め, ボスを倒したらクリアのスクリプトを流す
+// データ検索処理は 080F2620 で行われる
+s16 SunkenLibrary_MissionUpdate(StageRun* p) {
+  Entity* z = (p->vm).actors[0].entity;
+  if (p->stageEventPhase == SLPHASE_INIT) {
+    gStageRun.missionStatus |= MISSION_STAY;
+    CLEAR_FLAG(gRunProgress.progress.flags, FLAG_2);
+    if (gStageRun.checkpoint == SLCP_LOADING) {
+      if (!FLAG(gRunProgress.progress.flags, IS_FREERUN)) {
+        VM_SetScript(&gStageRun.vm, gStageScriptList[ST_SUNKEN_LIBRARY][0]);
+        LOCK_DISK(gStageDiskManager.disk, DISK_ID(DISK_FILE_D));
+        LOCK_DISK(gStageDiskManager.disk, DISK_ID(DISK_FILE_K));
+        LOCK_DISK(gStageDiskManager.disk, DISK_ID(DISK_FILE_J));
+        LOCK_DISK(gStageDiskManager.disk, DISK_ID(DISK_FILE_L));
+      } else {
+        VM_SetScript(&gStageRun.vm, gStageScriptList[ST_SUNKEN_LIBRARY][24]);
+      }
+      StageRun_SetCheckpoint(SLCP_BRIEFING);
+      p->data = 0;
+      p->stageEventPhase = SLPHASE_BRIEFING;
+    } else if (gStageRun.checkpoint == SLCP_BRIEFING) {
+      VM_SetScript(&gStageRun.vm, gStageScriptList[ST_SUNKEN_LIBRARY][1]);
+      StageRun_SetCheckpoint(SLCP_START);
+      p->stageEventPhase = SLPHASE_TO_SEARCH_ROOM;
+    } else if (gStageRun.checkpoint == SLCP_START) {
+      VM_SetScript(&gStageRun.vm, gStageScriptList[ST_SUNKEN_LIBRARY][2]);
+      p->stageEventPhase = SLPHASE_TO_SEARCH_ROOM;
+    } else if (gStageRun.checkpoint == SLCP_DATA_ROOM) {
+      VM_SetScript(&gStageRun.vm, gStageScriptList[ST_SUNKEN_LIBRARY][4]);
+      p->stageEventPhase = SLPHASE_SEARCH_ROOM_ENTER;
+    } else if (gStageRun.checkpoint == SLCP_DATA_ROOM_RETRY) {
+      VM_SetScript(&gStageRun.vm, gStageScriptList[ST_SUNKEN_LIBRARY][5]);
+      p->stageEventPhase = SLPHASE_SEARCH_ROOM;
+    } else if (gStageRun.checkpoint == SLCP_GUARDER_ROOM) {
+      VM_SetScript(&gStageRun.vm, gStageScriptList[ST_SUNKEN_LIBRARY][7 + p->work32]);
+      p->stageEventPhase = SLPHASE_GUARDER_ROOM;
+    } else if (gStageRun.checkpoint == SLCP_BOSS) {
+      VM_SetScript(&gStageRun.vm, gStageScriptList[ST_SUNKEN_LIBRARY][19 + p->work32]);
+      SET_FLAG(gRunProgress.progress.flags, FLAG_2);
+      p->stageEventPhase = SLPHASE_BOSS_START;
+    }
+  } else if (p->stageEventPhase == SLPHASE_BRIEFING) {
+    StageRun_SetCheckpoint(SLCP_START);
+    p->stageEventPhase = SLPHASE_TO_SEARCH_ROOM;
+  } else if (p->stageEventPhase == SLPHASE_TO_SEARCH_ROOM) {
+    gStageRun.stage.sunkenLib.rng = LCG(gStageRun.stage.sunkenLib.rng);
+    if (z->pos.x > PIXEL(5280)) {
+      if (!FLAG(gRunProgress.progress.flags, IS_FREERUN)) {
+        VM_SetScript(&gStageRun.vm, gStageScriptList[ST_SUNKEN_LIBRARY][3]);
+      } else {
+        VM_SetScript(&gStageRun.vm, gStageScriptList[ST_SUNKEN_LIBRARY][25]);
+        gStageRun.missionStatus &= ~MISSION_STAY;
+      }
+      SunkenLibrary_CalcDiskRoom(p);
+      StageRun_SetCheckpoint(SLCP_DATA_ROOM);
+      p->stageEventPhase = SLPHASE_SEARCH_ROOM_ENTER;
+    }
+  } else if (p->stageEventPhase == SLPHASE_SEARCH_ROOM_ENTER) {
+    StageRun_SetCheckpoint(SLCP_DATA_ROOM_RETRY);
+    p->stageEventPhase = SLPHASE_SEARCH_ROOM;
+  } else if (p->stageEventPhase == SLPHASE_SEARCH_ROOM) {
+    s16 i;
+    if ((z->pos.x >= PIXEL(5376)) && (z->pos.x < PIXEL(5424)) && (z->pos.y < PIXEL(480))) {
+      if ((!IS_MSG_OPEN()) && (gGameState.mode[2] == 0)) {
+        MsgWin_ShowChoice(0xF02);
+      }
+    } else if ((z->pos.x >= PIXEL(5280)) && (z->pos.x < PIXEL(5520)) && (z->pos.y < PIXEL(480))) {
+      if (IS_MSG_OPEN()) {
+        MSG->flags |= MSG_FLAG_TERMINATE;
+      }
+    }
+    if ((z->pos.y >= PIXEL(960)) && (z->pos.x <= PIXEL(2880))) {
+      for (i = 0; i < 4; i++) {
+        if (!(p->data & (1 << i))) {
+          if (IS_DISK_UNLOCKED(gStageDiskManager.disk, gSunkenDataFileIdxs[i])) break;
+        }
+      }
+      if (p->data == 0xF) {
+        SET_FLAG(gRunProgress.progress.flags, FLAG_2);
+        VM_SetScript(&gStageRun.vm, gStageScriptList[ST_SUNKEN_LIBRARY][11 + p->work32]);
+        StageRun_SetCheckpoint(SLCP_BOSS);
+        p->stageEventPhase = SLPHASE_BOSS_START;
+      } else if (i <= 3) {
+        p->data |= (1 << i);
+        p->work32 = i;
+        MsgWin_Show(gSunkenDataMsgIDs[i], 90);
+        (p->vm).pendingMsgIDs[0] = gSunkenDataFileMsgIDs[i];
+        (p->vm).pendingMsgIDs[1] = gSunkenDataAnalyzeMsgIDs[i];
+        VM_SetScript(&gStageRun.vm, gStageScriptList[ST_SUNKEN_LIBRARY][6]);
+      }
+    }
+  } else if (p->stageEventPhase == SLPHASE_GUARDER_ROOM && (z->pos.x >= gSunkenLibBossTriggerX[p->work32])) {
+    VM_SetScript(&gStageRun.vm, gStageScriptList[ST_SUNKEN_LIBRARY][15 + p->work32]);
+    SET_FLAG(gRunProgress.progress.flags, FLAG_2);
+    StageRun_SetCheckpoint(SLCP_BOSS);
+    p->stageEventPhase = SLPHASE_BOSS_START;
+  } else {
+    switch (p->stageEventPhase) {
+      case SLPHASE_BOSS: {
+        if (gStageRun.missionStatus & MISSION_SUCCESS) {
+          gHitboxManager.disabled |= HITBOXMAN_DISABLED;
+          gHitboxManager.sweep |= SWEEP_ALL_ENEMY;
+          VM_SetScript(&gStageRun.vm, gStageScriptList[ST_SUNKEN_LIBRARY][23]);
+          gStageRun.missionStatus &= ~MISSION_SUCCESS;
+          gStageRun.vm.active &= ~VM_FLAG1;
+          gStageRun.missionStatus |= STOP_TIME_COUNT;
+          p->stageEventPhase = SLPHASE_CLEAR;
+        }
+        break;
+      }
+      case SLPHASE_BOSS_START: {
+        StageRun_SetCheckpoint(SLCP_GUARDER_ROOM);
+        p->stageEventPhase = SLPHASE_BOSS;
+        break;
+      }
+    }
+  }
+  return 0;
 }
 
-s16 SunkenLib_FreeUpdate(struct StageRun* p) { return SunkenLib_MissionUpdate(p); }
+s16 SunkenLibrary_FreeUpdate(StageRun* p) { return SunkenLibrary_MissionUpdate(p); }
 
-// 0x0801f6dc
-NAKED Coords32* getSunkenLibRoomCoord(u8 idx) {
-  asm(".syntax unified\n\
-	push {lr}\n\
-	lsls r0, r0, #0x18\n\
-	lsrs r1, r0, #0x18\n\
-	cmp r1, #7\n\
-	bls _0801F6FC\n\
-	ldr r0, _0801F6F4 @ =gSunkenLibDiskRoomIdxs\n\
-	adds r0, r1, r0\n\
-	ldrb r0, [r0]\n\
-	lsls r0, r0, #3\n\
-	ldr r1, _0801F6F8 @ =sSunkenLibRoom\n\
-	b _0801F706\n\
-	.align 2, 0\n\
-_0801F6F4: .4byte gSunkenLibDiskRoomIdxs\n\
-_0801F6F8: .4byte sSunkenLibRoom\n\
-_0801F6FC:\n\
-	ldr r0, _0801F70C @ =gSunkenLibDiskRoomIdxs\n\
-	adds r0, r1, r0\n\
-	ldrb r0, [r0]\n\
-	lsls r0, r0, #3\n\
-	ldr r1, _0801F710 @ =sSunkenLibRoom\n\
-_0801F706:\n\
-	adds r0, r0, r1\n\
-	pop {r1}\n\
-	bx r1\n\
-	.align 2, 0\n\
-_0801F70C: .4byte gSunkenLibDiskRoomIdxs\n\
-_0801F710: .4byte sSunkenLibRoom\n\
- .syntax divided\n");
+// 0x0801F6DC
+// idx 番目の部屋の座標を返す, idx 0..7 は内側の 8 部屋, 8..23 は外周の 16 部屋を並べ替えた順で引く
+Coords32* SunkenLibrary_GetRoomCoord(u8 idx) {
+  if (idx < 8) {
+    return (Coords32*)&sSunkenLibInnerRooms[*(gStageRun.stage.sunkenLib.diskRoomIdxs + idx)];
+  }
+  return (Coords32*)&sSunkenLibOuterRooms[*(gStageRun.stage.sunkenLib.diskRoomIdxs + idx) - 8];
 }
 
-NAKED Coords32* FUN_0801f714(Coords32* c) {
-  asm(".syntax unified\n\
-	push {r4, r5, lr}\n\
-	adds r5, r0, #0\n\
-	movs r4, #0\n\
-	b _0801F71E\n\
-_0801F71C:\n\
-	adds r4, #1\n\
-_0801F71E:\n\
-	cmp r4, #0x17\n\
-	bgt _0801F750\n\
-	lsls r0, r4, #0x18\n\
-	lsrs r0, r0, #0x18\n\
-	bl getSunkenLibRoomCoord\n\
-	adds r2, r0, #0\n\
-	ldr r1, [r2]\n\
-	ldr r0, [r5]\n\
-	subs r1, r1, r0\n\
-	movs r0, #0xc0\n\
-	lsls r0, r0, #5\n\
-	adds r1, r1, r0\n\
-	ldr r0, _0801F774 @ =0x00002FFF\n\
-	cmp r1, r0\n\
-	bhi _0801F71C\n\
-	ldr r0, [r2, #4]\n\
-	ldr r1, [r5, #4]\n\
-	subs r0, r0, r1\n\
-	movs r1, #0x80\n\
-	lsls r1, r1, #5\n\
-	adds r0, r0, r1\n\
-	ldr r1, _0801F778 @ =0x00001FFF\n\
-	cmp r0, r1\n\
-	bhi _0801F71C\n\
-_0801F750:\n\
-	cmp r4, #0x18\n\
-	bne _0801F756\n\
-	movs r4, #4\n\
-_0801F756:\n\
-	cmp r4, #3\n\
-	ble _0801F784\n\
-	subs r0, r4, #4\n\
-	movs r1, #3\n\
-	ands r0, r1\n\
-	adds r4, r0, #4\n\
-	ldr r1, _0801F77C @ =gScore\n\
-	movs r0, #7\n\
-	ldrsb r0, [r1, r0]\n\
-	subs r0, #2\n\
-	cmp r0, #0\n\
-	ble _0801F780\n\
-	ldrb r0, [r1, #7]\n\
-	subs r0, #2\n\
-	b _0801F782\n\
-	.align 2, 0\n\
-_0801F774: .4byte 0x00002FFF\n\
-_0801F778: .4byte 0x00001FFF\n\
-_0801F77C: .4byte gScore\n\
-_0801F780:\n\
-	movs r0, #0\n\
-_0801F782:\n\
-	strb r0, [r1, #7]\n\
-_0801F784:\n\
-	ldr r1, _0801F79C @ =gStageRun+392\n\
-	ldr r0, [r5]\n\
-	str r0, [r1]\n\
-	ldr r0, [r5, #4]\n\
-	str r0, [r1, #4]\n\
-	lsls r0, r4, #3\n\
-	ldr r1, _0801F7A0 @ =Coord_ARRAY_0834cea4\n\
-	adds r0, r0, r1\n\
-	pop {r4, r5}\n\
-	pop {r1}\n\
-	bx r1\n\
-	.align 2, 0\n\
-_0801F79C: .4byte gStageRun+392\n\
-_0801F7A0: .4byte Coord_ARRAY_0834cea4\n\
- .syntax divided\n");
+static const Coords32 sSunkenLibDoorDestinations[8];
+Coords32* SunkenLibrary_GetRoomCoord(u8 idx);
+
+// 3D ドアから入った先のワープ先を返す, 入った座標の部屋がデータのある部屋ならその部屋へ, そうでなければ外れの部屋へ送ってミッションポイントを 2 減らし, 入った座標を戻り先として覚えておく
+Coords32* SunkenLibrary_GetDoorDestination(Coords32* c) {
+  s32 i;
+  Coords32* room;
+  for (i = 0; i < 24; i++) {
+    room = SunkenLibrary_GetRoomCoord(i);
+    if (!(((room->x - c->x) >= -PIXEL(24)) && ((room->x - c->x) < PIXEL(24)))) continue;
+    if (!(((room->y - c->y) >= -PIXEL(16)) && ((room->y - c->y) < PIXEL(16)))) continue;
+    break;
+  }
+  if (i == 24) {
+    i = 4;
+  }
+  if (i > 3) {
+    i = ((i - 4) & 3) + 4;
+    if (gScore.missionPoint - 2 > 0) {
+      gScore.missionPoint -= 2;
+    } else {
+      gScore.missionPoint = 0;
+    }
+  }
+  (&gStageRun.stage.sunkenLib.doorReturnCoord)->x = c->x;
+  (&gStageRun.stage.sunkenLib.doorReturnCoord)->y = c->y;
+  return (Coords32*)&sSunkenLibDoorDestinations[i];
 }
 
-Coords32* FUN_0801f7a4(Coords32* _ UNUSED) { return (Coords32*)&gStageRun.unk_188; }
+// 3D ドアで部屋から出るときの戻り先 (入ったときに覚えた座標)
+Coords32* SunkenLibrary_GetReturnCoord(Coords32* _) { return &gStageRun.stage.sunkenLib.doorReturnCoord; }
 
-NAKED void calcSunkenLibDiskRoom(void) {
-  asm(".syntax unified\n\
-	push {r4, r5, r6, r7, lr}\n\
-	ldr r0, _0801F82C @ =gSunkenLibDiskRoomIdxs\n\
-	movs r3, #0x17\n\
-	adds r0, #0x17\n\
-_0801F7B4:\n\
-	strb r3, [r0]\n\
-	subs r0, #1\n\
-	subs r3, #1\n\
-	cmp r3, #0\n\
-	bge _0801F7B4\n\
-	ldr r5, _0801F830 @ =0x0202FFF0\n\
-	adds r4, r5, #4\n\
-	movs r3, #0x1f\n\
-	ldr r7, _0801F834 @ =0x000343FD\n\
-	ldr r6, _0801F838 @ =0x00269EC3\n\
-_0801F7C8:\n\
-	ldr r0, [r5]\n\
-	muls r0, r7, r0\n\
-	adds r0, r0, r6\n\
-	lsls r0, r0, #1\n\
-	lsrs r1, r0, #1\n\
-	str r1, [r5]\n\
-	lsrs r0, r0, #0x11\n\
-	movs r1, #7\n\
-	ands r0, r1\n\
-	adds r0, r0, r4\n\
-	ldrb r2, [r0]\n\
-	ldrb r1, [r4]\n\
-	strb r1, [r0]\n\
-	strb r2, [r4]\n\
-	subs r3, #1\n\
-	cmp r3, #0\n\
-	bge _0801F7C8\n\
-	ldr r6, _0801F83C @ =gStageRun\n\
-	movs r0, #0xc8\n\
-	lsls r0, r0, #1\n\
-	adds r5, r6, r0\n\
-	movs r1, #0xce\n\
-	lsls r1, r1, #1\n\
-	adds r4, r6, r1\n\
-	movs r3, #0x1f\n\
-	ldr r7, _0801F834 @ =0x000343FD\n\
-_0801F7FC:\n\
-	ldr r0, [r5]\n\
-	muls r0, r7, r0\n\
-	ldr r1, _0801F838 @ =0x00269EC3\n\
-	adds r0, r0, r1\n\
-	lsls r0, r0, #1\n\
-	lsrs r1, r0, #1\n\
-	str r1, [r5]\n\
-	lsrs r0, r0, #0x11\n\
-	movs r1, #0xf\n\
-	ands r0, r1\n\
-	adds r0, r6, r0\n\
-	movs r1, #0xce\n\
-	lsls r1, r1, #1\n\
-	adds r0, r0, r1\n\
-	ldrb r2, [r0]\n\
-	ldrb r1, [r4]\n\
-	strb r1, [r0]\n\
-	strb r2, [r4]\n\
-	subs r3, #1\n\
-	cmp r3, #0\n\
-	bge _0801F7FC\n\
-	pop {r4, r5, r6, r7}\n\
-	pop {r0}\n\
-	bx r0\n\
-	.align 2, 0\n\
-_0801F82C: .4byte gSunkenLibDiskRoomIdxs\n\
-_0801F830: .4byte 0x0202FFF0\n\
-_0801F834: .4byte 0x000343FD\n\
-_0801F838: .4byte 0x00269EC3\n\
-_0801F83C: .4byte gStageRun\n\
- .syntax divided\n");
+// データのある部屋を決める, 内側の 8 部屋と外周の 16 部屋をそれぞれ乱数で並べ替える
+// 残差は入れ替えのループで定数をレジスタに置くかどうか (原典はループ 1 で & 7 の 7 を毎回作り, ループ 2 は gStageRun を基底に添字を gStageRun + 乱数 + 412 で作る)
+// Tier A-C は試済 (初期化を昇順にすると逆向きのループで一致, SWAP マクロ, 添字を局所変数で受ける, % 8 / % 16), 未: Tier C の残り
+NON_MATCH static void SunkenLibrary_CalcDiskRoom(StageRun* p) {
+#ifdef NONMATCHING_C
+  s32 i;
+  for (i = 0; i < 24; i++) {
+    gStageRun.stage.sunkenLib.diskRoomIdxs[i] = i;
+  }
+  for (i = 0; i < 32; i++) {
+    u8* a = &gStageRun.stage.sunkenLib.diskRoomIdxs[RANDOM(gStageRun.stage.sunkenLib.rng) & 7];
+    u8 tmp = *a;
+    *a = gStageRun.stage.sunkenLib.diskRoomIdxs[0];
+    gStageRun.stage.sunkenLib.diskRoomIdxs[0] = tmp;
+  }
+  for (i = 0; i < 32; i++) {
+    u8* a = &gStageRun.stage.sunkenLib.diskRoomIdxs[8 + (RANDOM(gStageRun.stage.sunkenLib.rng) & 15)];
+    u8 tmp = *a;
+    *a = gStageRun.stage.sunkenLib.diskRoomIdxs[8];
+    gStageRun.stage.sunkenLib.diskRoomIdxs[8] = tmp;
+  }
+#else
+  INCFUNC("asm/func/SunkenLibrary_CalcDiskRoom.inc");
+#endif
 }
-
-// ------------------------------------------------------------------------------------------------------------------------------------
 
 // clang-format off
 /*
@@ -782,58 +237,33 @@ _0801F83C: .4byte gStageRun\n\
     16 04 05 06 07 17
     18 19 20 21 22 23
 */
-static const Coords32 sSunkenLibRoom[24] = {
-  { 0x001A5000, 0x00031F00 }, { 0x001AA000, 0x00031F00 }, { 0x001AF000, 0x00031F00 }, { 0x001B4000, 0x00031F00 }, { 0x001A5000, 0x00035F00 }, { 0x001AA000, 0x00035F00 },
-  { 0x001AF000, 0x00035F00 }, { 0x001B4000, 0x00035F00 }, { 0x001A0000, 0x0002DF00 }, { 0x001A5000, 0x0002DF00 }, { 0x001AA000, 0x0002DF00 }, { 0x001AF000, 0x0002DF00 },
-  { 0x001B4000, 0x0002DF00 }, { 0x001B9000, 0x0002DF00 }, { 0x001A0000, 0x00031F00 }, { 0x001B9000, 0x00031F00 }, { 0x001A0000, 0x00035F00 }, { 0x001B9000, 0x00035F00 },
-  { 0x001A0000, 0x00039F00 }, { 0x001A5000, 0x00039F00 }, { 0x001AA000, 0x00039F00 }, { 0x001AF000, 0x00039F00 }, { 0x001B4000, 0x00039F00 }, { 0x001B9000, 0x00039F00 },
+static const Coords32 sSunkenLibInnerRooms[8] = {
+    {PIXEL(6736), PIXEL(799)}, {PIXEL(6816), PIXEL(799)}, {PIXEL(6896), PIXEL(799)}, {PIXEL(6976), PIXEL(799)},
+    {PIXEL(6736), PIXEL(863)}, {PIXEL(6816), PIXEL(863)}, {PIXEL(6896), PIXEL(863)}, {PIXEL(6976), PIXEL(863)},
+};
+
+static const Coords32 sSunkenLibOuterRooms[16] = {
+    {PIXEL(6656), PIXEL(735)}, {PIXEL(6736), PIXEL(735)}, {PIXEL(6816), PIXEL(735)}, {PIXEL(6896), PIXEL(735)},
+    {PIXEL(6976), PIXEL(735)}, {PIXEL(7056), PIXEL(735)}, {PIXEL(6656), PIXEL(799)}, {PIXEL(7056), PIXEL(799)},
+    {PIXEL(6656), PIXEL(863)}, {PIXEL(7056), PIXEL(863)}, {PIXEL(6656), PIXEL(927)}, {PIXEL(6736), PIXEL(927)},
+    {PIXEL(6816), PIXEL(927)}, {PIXEL(6896), PIXEL(927)}, {PIXEL(6976), PIXEL(927)}, {PIXEL(7056), PIXEL(927)},
 };
 // clang-format on
 
-const disk_t gSunkenDataFileIdxs[4] = {
-    DISK_ID(DISK_FILE_D),
-    DISK_ID(DISK_FILE_K),
-    DISK_ID(DISK_FILE_J),
-    DISK_ID(DISK_FILE_L),
-};
+const DiskIDu8 gSunkenDataFileIdxs[4] = {DISK_ID(DISK_FILE_D), DISK_ID(DISK_FILE_K), DISK_ID(DISK_FILE_J), DISK_ID(DISK_FILE_L)};
 
-const TextID gSunkenDataTextIDs[4] = {
-    0x0F11,
-    0x0F12,
-    0x0F13,
-    0x0F14,
-};
+const MsgID gSunkenDataMsgIDs[4] = {0x0F11, 0x0F12, 0x0F13, 0x0F14};
 
-const TextID u16_ARRAY_0834ce84[4] = {
-    0x0F15,
-    0x0F17,
-    0x0F19,
-    0x0F1B,
-};
+const MsgID gSunkenDataFileMsgIDs[4] = {0x0F15, 0x0F17, 0x0F19, 0x0F1B};
 
-const TextID u16_ARRAY_0834ce8c[4] = {
-    0x0F16,
-    0x0F18,
-    0x0F1A,
-    0x0F1C,
-};
+const MsgID gSunkenDataAnalyzeMsgIDs[4] = {0x0F16, 0x0F18, 0x0F1A, 0x0F1C};
 
-const s32 s32_ARRAY_0834ce94[4] = {
-    0x1E000,
-    0x78000,
-    0x4B000,
-    0xA5000,
-};
+const s32 gSunkenLibBossTriggerX[4] = {PIXEL(480), PIXEL(1920), PIXEL(1200), PIXEL(2640)};
 
+// 3D ドアのワープ先, 0..3 は 4 つのデータの部屋, 4..7 は外れの部屋
 // clang-format off
-const Coords32 Coord_ARRAY_0834cea4[8] = {
-    { 0x11000, 0x4E000},
-    { 0x6B000, 0x4E000},
-    { 0x3E000, 0x4E000},
-    { 0x98000, 0x40000},
-    { 0xC5000, 0x4E000},
-    { 0xF2000, 0x40000},
-    {0x11F000, 0x4E000},
-    {0x14C000, 0x40000},
+static const Coords32 sSunkenLibDoorDestinations[8] = {
+    {PIXEL(272), PIXEL(1248)}, {PIXEL(1712), PIXEL(1248)}, {PIXEL(992), PIXEL(1248)}, {PIXEL(2432), PIXEL(1024)},
+    {PIXEL(3152), PIXEL(1248)}, {PIXEL(3872), PIXEL(1024)}, {PIXEL(4592), PIXEL(1248)}, {PIXEL(5312), PIXEL(1024)},
 };
 // clang-format on

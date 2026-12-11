@@ -1,11 +1,29 @@
 #include "link.h"
 
 #include "global.h"
-#include "mmbn4.h"
+#include "sio/core.h"
+
+static u16 gLinkSavedIme;
+static u8 sNumVBlanksWithoutSerialIntr;
+static bool8 sSendBufferEmpty;
+static u8 sHandshakePlayerCount;
+static u8 sChecksumAvailable;
+static u16 sSendNonzeroCheck;
+static u16 sRecvNonzeroCheck;
+
+COMMON_DATA ALIGNED(16) u8 gLastSendQueueCount = 0;  // 0x020014F0
+COMMON_DATA ALIGNED(4) u16 gLinkHandshake = 0;       // 0x020014F4
+COMMON_DATA ALIGNED(4) u8 gLastRecvQueueCount = 0;
+COMMON_DATA ALIGNED(4) u8 u8_ARRAY_020014fc[4] = {};
+COMMON_DATA u8 u8_02001500 = 0;
+COMMON_DATA ALIGNED(16) Link gLink = {};  // 0x02001510
 
 #define MASTER_HANDSHAKE 0x8FFF
 
+static void CheckMasterOrSlave(void);
 static void InitTimer(void);
+static void EnqueueSendCmd(u16*);
+static void DequeueRecvCmds(u16 (*)[MAX_LINK_PLAYERS]);
 static void StopTimer(void);
 static void StartTransfer(void);
 
@@ -67,148 +85,97 @@ void ResetSerial(void) {
   DisableSerial();
 }
 
-NAKED u32 LinkMain1(u8* shouldAdvanceLinkState, u16* sendCmd, u16 (*recvCmds)[CMD_LENGTH]) {
-  asm(".syntax unified\n\
-	push {r4, r5, r6, r7, lr}\n\
-	adds r4, r0, #0\n\
-	adds r5, r1, #0\n\
-	adds r6, r2, #0\n\
-	ldr r0, _080025E0 @ =gLink\n\
-	ldrb r0, [r0, #1]\n\
-	cmp r0, #4\n\
-	bhi _08002676\n\
-	lsls r0, r0, #2\n\
-	ldr r1, _080025E4 @ =_080025E8\n\
-	adds r0, r0, r1\n\
-	ldr r0, [r0]\n\
-	mov pc, r0\n\
-	.align 2, 0\n\
-_080025E0: .4byte gLink\n\
-_080025E4: .4byte _080025E8\n\
-_080025E8: @ jump table\n\
-	.4byte _080025FC @ case 0\n\
-	.4byte _0800260C @ case 1\n\
-	.4byte _08002624 @ case 2\n\
-	.4byte _08002660 @ case 3\n\
-	.4byte _0800266A @ case 4\n\
-_080025FC:\n\
-	bl DisableSerial\n\
-	ldr r1, _08002608 @ =gLink\n\
-	movs r0, #1\n\
-	strb r0, [r1, #1]\n\
-	b _08002676\n\
-	.align 2, 0\n\
-_08002608: .4byte gLink\n\
-_0800260C:\n\
-	ldrb r0, [r4]\n\
-	cmp r0, #1\n\
-	bne _08002676\n\
-	bl EnableSerial\n\
-	ldr r1, _08002620 @ =gLink\n\
-	movs r0, #2\n\
-	strb r0, [r1, #1]\n\
-	b _08002676\n\
-	.align 2, 0\n\
-_08002620: .4byte gLink\n\
-_08002624:\n\
-	ldrb r1, [r4]\n\
-	cmp r1, #1\n\
-	beq _08002634\n\
-	cmp r1, #2\n\
-	beq _0800264C\n\
-	bl CheckMasterOrSlave\n\
-	b _08002676\n\
-_08002634:\n\
-	ldr r2, _08002648 @ =gLink\n\
-	ldrb r0, [r2]\n\
-	cmp r0, #0\n\
-	beq _08002676\n\
-	ldrb r0, [r2, #3]\n\
-	cmp r0, #1\n\
-	bls _08002676\n\
-	strb r1, [r2, #0x10]\n\
-	b _08002676\n\
-	.align 2, 0\n\
-_08002648: .4byte gLink\n\
-_0800264C:\n\
-	ldr r0, _08002658 @ =gLink\n\
-	movs r1, #0\n\
-	strb r1, [r0, #1]\n\
-	ldr r0, _0800265C @ =0x0400012A\n\
-	strh r1, [r0]\n\
-	b _08002676\n\
-	.align 2, 0\n\
-_08002658: .4byte gLink\n\
-_0800265C: .4byte 0x0400012A\n\
-_08002660:\n\
-	bl InitTimer\n\
-	ldr r1, _080026B8 @ =gLink\n\
-	movs r0, #4\n\
-	strb r0, [r1, #1]\n\
-_0800266A:\n\
-	adds r0, r5, #0\n\
-	bl EnqueueSendCmd\n\
-	adds r0, r6, #0\n\
-	bl DequeueRecvCmds\n\
-_08002676:\n\
-	movs r0, #0\n\
-	strb r0, [r4]\n\
-	ldr r1, _080026B8 @ =gLink\n\
-	ldrb r2, [r1, #2]\n\
-	ldrb r0, [r1, #3]\n\
-	lsls r0, r0, #2\n\
-	orrs r2, r0\n\
-	ldrb r0, [r1]\n\
-	cmp r0, #8\n\
-	bne _0800268E\n\
-	movs r0, #0x20\n\
-	orrs r2, r0\n\
-_0800268E:\n\
-	ldrb r0, [r1, #0xc]\n\
-	lsls r3, r0, #8\n\
-	ldrb r0, [r1, #0x11]\n\
-	lsls r4, r0, #9\n\
-	ldrb r0, [r1, #0x12]\n\
-	lsls r5, r0, #0x10\n\
-	ldrb r0, [r1, #0x13]\n\
-	lsls r6, r0, #0x11\n\
-	ldrb r0, [r1, #0x14]\n\
-	lsls r7, r0, #0x12\n\
-	ldrb r0, [r1, #0x15]\n\
-	lsls r0, r0, #0x14\n\
-	mov ip, r0\n\
-	ldrb r0, [r1, #1]\n\
-	cmp r0, #4\n\
-	bne _080026BC\n\
-	movs r0, #0x40\n\
-	orrs r0, r3\n\
-	orrs r0, r2\n\
-	b _080026C0\n\
-	.align 2, 0\n\
-_080026B8: .4byte gLink\n\
-_080026BC:\n\
-	adds r0, r2, #0\n\
-	orrs r0, r3\n\
-_080026C0:\n\
-	orrs r0, r4\n\
-	orrs r0, r5\n\
-	orrs r0, r6\n\
-	orrs r0, r7\n\
-	mov r2, ip\n\
-	orrs r0, r2\n\
-	adds r2, r0, #0\n\
-	ldrb r0, [r1, #2]\n\
-	cmp r0, #3\n\
-	bls _080026DA\n\
-	movs r0, #0x80\n\
-	lsls r0, r0, #0xf\n\
-	orrs r2, r0\n\
-_080026DA:\n\
-	adds r0, r2, #0\n\
-	pop {r4, r5, r6, r7}\n\
-	pop {r1}\n\
-	bx r1\n\
- .syntax divided\n");
+// リンクの状態を進めてコマンドを送受信し, 状態ビット (LINK_STAT_*) を返す
+u32 LinkMain1(u8* shouldAdvanceLinkState, u16* sendCmd, u16 (*recvCmds)[MAX_LINK_PLAYERS]) {
+  u32 retVal;
+
+  switch (gLink.state) {
+    case LINK_STATE_START0: {
+      DisableSerial();
+      gLink.state = LINK_STATE_START1;
+      break;
+    }
+    case LINK_STATE_START1: {
+      if (*shouldAdvanceLinkState == 1) {
+        EnableSerial();
+        gLink.state = LINK_STATE_HANDSHAKE;
+      }
+      break;
+    }
+    case LINK_STATE_HANDSHAKE: {
+      switch (*shouldAdvanceLinkState) {
+        default: {
+          CheckMasterOrSlave();
+          break;
+        }
+        case 1: {
+          if (gLink.isMaster && gLink.playerCount > 1) {
+            gLink.handshakeAsMaster = TRUE;
+          }
+          break;
+        }
+        case 2: {
+          gLink.state = LINK_STATE_START0;
+          REG_SIOMLT_SEND = 0;
+          break;
+        }
+      }
+      break;
+    }
+    case LINK_STATE_INIT_TIMER: {
+      InitTimer();
+      gLink.state = LINK_STATE_CONN_ESTABLISHED;
+      FALLTHROUGH;
+    }
+    case LINK_STATE_CONN_ESTABLISHED: {
+      EnqueueSendCmd(sendCmd);
+      DequeueRecvCmds(recvCmds);
+      break;
+    }
+  }
+
+  *shouldAdvanceLinkState = 0;
+
+  retVal = gLink.localId;
+  retVal |= gLink.playerCount << LINK_STAT_PLAYER_COUNT_SHIFT;
+  if (gLink.isMaster == LINK_MASTER) {
+    retVal |= LINK_STAT_MASTER;
+  }
+
+  {
+    u32 receivedNothing = gLink.receivedNothing << LINK_STAT_RECEIVED_NOTHING_SHIFT;
+    u32 field11 = gLink.link_field_11 << LINK_STAT_FIELD_11_SHIFT;
+    u32 hardwareError = gLink.hardwareError << LINK_STAT_HARDWARE_ERROR_SHIFT;
+    u32 badChecksum = gLink.badChecksum << LINK_STAT_BAD_CHECKSUM_SHIFT;
+    u32 queueFull = gLink.queueFull << LINK_STAT_QUEUE_FULL_SHIFT;
+    u32 lag = gLink.lag << LINK_STAT_LAG_SHIFT;
+    u32 val;
+
+    if (gLink.state == LINK_STATE_CONN_ESTABLISHED) {
+      val = LINK_STAT_CONN_ESTABLISHED;
+      val |= receivedNothing;
+      val |= retVal;
+      val |= field11;
+      val |= hardwareError;
+      val |= badChecksum;
+      val |= queueFull;
+      val |= lag;
+    } else {
+      val = retVal;
+      val |= receivedNothing;
+      val |= field11;
+      val |= hardwareError;
+      val |= badChecksum;
+      val |= queueFull;
+      val |= lag;
+    }
+    retVal = val;
+  }
+
+  if (gLink.localId >= MAX_LINK_PLAYERS) {
+    retVal |= LINK_STAT_INVALID_ID;
+  }
+  return retVal;
 }
 
 static void CheckMasterOrSlave(void) {
@@ -259,7 +226,7 @@ static void EnqueueSendCmd(u16* sendCmd) {
   gLastSendQueueCount = gLink.sendQueue.count;
 }
 
-static void DequeueRecvCmds(u16 (*recvCmds)[4]) {
+static void DequeueRecvCmds(u16 (*recvCmds)[MAX_LINK_PLAYERS]) {
   u8 i, j;
 
   gLinkSavedIme = REG_IME;
@@ -365,7 +332,7 @@ void SerialCB(void) {
         break;
       }
       for (i = 0; i < MAX_LINK_PLAYERS; i++) {
-        gLink.unk_2a[i] = 0xFF;
+        gLink.playerStatus[i] = 0xFF;
       }
       break;
     }
@@ -379,253 +346,64 @@ void SerialCB(void) {
 
 static void StartTransfer(void) { REG_SIOCNT |= SIO_START; }
 
-NAKED static bool8 DoHandshake(void) {
-  asm(".syntax unified\n\
-	push {r4, r5, r6, r7, lr}\n\
-	mov r7, sl\n\
-	mov r6, sb\n\
-	mov r5, r8\n\
-	push {r5, r6, r7}\n\
-	movs r0, #0\n\
-	mov sl, r0\n\
-	ldr r1, _08002B00 @ =0x0000FFFF\n\
-	mov ip, r1\n\
-	ldr r0, _08002B04 @ =0x02001500\n\
-	ldrb r0, [r0]\n\
-	cmp r0, #0\n\
-	beq _08002AEC\n\
-	cmp r0, #2\n\
-	beq _08002AEC\n\
-	b _08002C5C\n\
-_08002AEC:\n\
-	ldr r0, _08002B08 @ =gLink\n\
-	ldrb r1, [r0, #0x10]\n\
-	cmp r1, #1\n\
-	bne _08002B24\n\
-	ldr r1, _08002B0C @ =0x0400012A\n\
-	ldr r2, _08002B10 @ =0x00008FFF\n\
-	adds r0, r2, #0\n\
-	strh r0, [r1]\n\
-	b _08002B2C\n\
-	.align 2, 0\n\
-_08002B00: .4byte 0x0000FFFF\n\
-_08002B04: .4byte 0x02001500\n\
-_08002B08: .4byte gLink\n\
-_08002B0C: .4byte 0x0400012A\n\
-_08002B10: .4byte 0x00008FFF\n\
-_08002B14:\n\
-	mov r0, sb\n\
-	adds r0, #0x2a\n\
-	adds r0, r4, r0\n\
-	movs r1, #0xff\n\
-	strb r1, [r0]\n\
-	movs r7, #0\n\
-	mov sl, r7\n\
-	b _08002BF6\n\
-_08002B24:\n\
-	ldr r2, _08002BA0 @ =0x0400012A\n\
-	ldr r1, _08002BA4 @ =gLinkHandshake\n\
-	ldrh r0, [r1]\n\
-	strh r0, [r2]\n\
-_08002B2C:\n\
-	movs r0, #0\n\
-	ldr r1, _08002BA8 @ =gLink\n\
-	strb r0, [r1, #0x10]\n\
-	movs r4, #0\n\
-	adds r2, r1, #0\n\
-	adds r2, #4\n\
-	adds r5, r1, #0\n\
-	adds r5, #0x2a\n\
-	movs r3, #0xff\n\
-_08002B3E:\n\
-	adds r0, r4, r5\n\
-	ldrb r1, [r0]\n\
-	orrs r1, r3\n\
-	strb r1, [r0]\n\
-	adds r0, r4, #1\n\
-	lsls r0, r0, #0x18\n\
-	lsrs r4, r0, #0x18\n\
-	cmp r4, #3\n\
-	bls _08002B3E\n\
-	ldr r0, _08002BAC @ =0x04000120\n\
-	ldr r1, [r0, #4]\n\
-	ldr r0, [r0]\n\
-	str r0, [r2]\n\
-	str r1, [r2, #4]\n\
-	movs r4, #0\n\
-	movs r7, #4\n\
-	rsbs r7, r7, #0\n\
-	mov r8, r7\n\
-	subs r0, r2, #4\n\
-	mov sb, r0\n\
-	adds r5, r2, #0\n\
-	mov r6, sb\n\
-	adds r6, #0x2a\n\
-_08002B6C:\n\
-	ldr r2, _08002BA4 @ =gLinkHandshake\n\
-	ldrh r1, [r2]\n\
-	mov r7, r8\n\
-	ands r1, r7\n\
-	lsls r2, r4, #1\n\
-	adds r0, r2, r5\n\
-	ldrh r3, [r0]\n\
-	adds r0, r3, #0\n\
-	ands r0, r7\n\
-	cmp r1, r0\n\
-	beq _08002B90\n\
-	adds r0, r3, #0\n\
-	ldr r1, _08002BB0 @ =0x00008FFF\n\
-	cmp r0, r1\n\
-	beq _08002B90\n\
-	ldr r7, _08002BB4 @ =0x0000FFC6\n\
-	cmp r0, r7\n\
-	bne _08002BDA\n\
-_08002B90:\n\
-	adds r0, r2, r5\n\
-	ldrh r0, [r0]\n\
-	ldr r1, _08002BB4 @ =0x0000FFC6\n\
-	cmp r0, r1\n\
-	bne _08002BB8\n\
-	adds r1, r4, r6\n\
-	movs r0, #2\n\
-	b _08002BBC\n\
-	.align 2, 0\n\
-_08002BA0: .4byte 0x0400012A\n\
-_08002BA4: .4byte gLinkHandshake\n\
-_08002BA8: .4byte gLink\n\
-_08002BAC: .4byte 0x04000120\n\
-_08002BB0: .4byte 0x00008FFF\n\
-_08002BB4: .4byte 0x0000FFC6\n\
-_08002BB8:\n\
-	adds r1, r4, r6\n\
-	movs r0, #1\n\
-_08002BBC:\n\
-	strb r0, [r1]\n\
-	mov r0, sl\n\
-	adds r0, #1\n\
-	lsls r0, r0, #0x18\n\
-	lsrs r0, r0, #0x18\n\
-	mov sl, r0\n\
-	adds r0, r2, r5\n\
-	ldrh r1, [r0]\n\
-	cmp ip, r1\n\
-	bls _08002BEC\n\
-	cmp r1, #0\n\
-	beq _08002BEC\n\
-	adds r0, r1, #0\n\
-	mov ip, r0\n\
-	b _08002BEC\n\
-_08002BDA:\n\
-	ldr r2, _08002C18 @ =0x0000FFFF\n\
-	cmp r0, r2\n\
-	bne _08002B14\n\
-	mov r7, sb\n\
-	ldrb r7, [r7, #2]\n\
-	cmp r4, r7\n\
-	bne _08002BEC\n\
-	movs r0, #0\n\
-	mov sl, r0\n\
-_08002BEC:\n\
-	adds r0, r4, #1\n\
-	lsls r0, r0, #0x18\n\
-	lsrs r4, r0, #0x18\n\
-	cmp r4, #3\n\
-	bls _08002B6C\n\
-_08002BF6:\n\
-	mov r2, sl\n\
-	ldr r1, _08002C1C @ =gLink\n\
-	strb r2, [r1, #3]\n\
-	mov r0, sl\n\
-	cmp r0, #1\n\
-	bls _08002C44\n\
-	ldr r7, _08002C20 @ =0x02000008\n\
-	ldrb r7, [r7]\n\
-	cmp r0, r7\n\
-	bne _08002C28\n\
-	ldrh r1, [r1, #4]\n\
-	ldr r0, _08002C24 @ =0x00008FFF\n\
-	cmp r1, r0\n\
-	bne _08002C28\n\
-	movs r0, #1\n\
-	b _08002C98\n\
-	.align 2, 0\n\
-_08002C18: .4byte 0x0000FFFF\n\
-_08002C1C: .4byte gLink\n\
-_08002C20: .4byte 0x02000008\n\
-_08002C24: .4byte 0x00008FFF\n\
-_08002C28:\n\
-	ldr r1, _08002C40 @ =gLink\n\
-	ldrb r0, [r1, #3]\n\
-	cmp r0, #1\n\
-	bls _08002C44\n\
-	movs r0, #3\n\
-	mov r2, ip\n\
-	ands r2, r0\n\
-	mov ip, r2\n\
-	mov r0, ip\n\
-	adds r0, #1\n\
-	strb r0, [r1, #0x11]\n\
-	b _08002C4A\n\
-	.align 2, 0\n\
-_08002C40: .4byte gLink\n\
-_08002C44:\n\
-	movs r0, #0\n\
-	ldr r7, _08002C54 @ =gLink\n\
-	strb r0, [r7, #0x11]\n\
-_08002C4A:\n\
-	ldr r1, _08002C54 @ =gLink\n\
-	ldrb r0, [r1, #3]\n\
-	ldr r2, _08002C58 @ =0x02000008\n\
-	strb r0, [r2]\n\
-	b _08002C96\n\
-	.align 2, 0\n\
-_08002C54: .4byte gLink\n\
-_08002C58: .4byte 0x02000008\n\
-_08002C5C:\n\
-	ldr r0, _08002C70 @ =gLink\n\
-	ldrb r1, [r0, #0x10]\n\
-	cmp r1, #1\n\
-	bne _08002C7C\n\
-	ldr r1, _08002C74 @ =0x0400012A\n\
-	ldr r7, _08002C78 @ =0x00008FFF\n\
-	adds r0, r7, #0\n\
-	strh r0, [r1]\n\
-	b _08002C84\n\
-	.align 2, 0\n\
-_08002C70: .4byte gLink\n\
-_08002C74: .4byte 0x0400012A\n\
-_08002C78: .4byte 0x00008FFF\n\
-_08002C7C:\n\
-	ldr r0, _08002CA8 @ =0x0400012A\n\
-	ldr r1, _08002CAC @ =gLinkHandshake\n\
-	ldrh r1, [r1]\n\
-	strh r1, [r0]\n\
-_08002C84:\n\
-	movs r0, #0\n\
-	ldr r1, _08002CB0 @ =gLink\n\
-	strb r0, [r1, #0x10]\n\
-	ldr r0, _08002CB4 @ =0x04000120\n\
-	ldr r1, [r0, #4]\n\
-	ldr r0, [r0]\n\
-	ldr r2, _08002CB0 @ =gLink\n\
-	str r0, [r2, #4]\n\
-	str r1, [r2, #8]\n\
-_08002C96:\n\
-	movs r0, #0\n\
-_08002C98:\n\
-	pop {r3, r4, r5}\n\
-	mov r8, r3\n\
-	mov sb, r4\n\
-	mov sl, r5\n\
-	pop {r4, r5, r6, r7}\n\
-	pop {r1}\n\
-	bx r1\n\
-	.align 2, 0\n\
-_08002CA8: .4byte 0x0400012A\n\
-_08002CAC: .4byte gLinkHandshake\n\
-_08002CB0: .4byte gLink\n\
-_08002CB4: .4byte 0x04000120\n\
- .syntax divided\n");
+// 受信したハンドシェイク値から接続中のプレイヤーを数え, 全員がそろって親機の合図が届いたら TRUE を返す
+static bool8 DoHandshake(void) {
+  u8 i;
+  u8 playerCount = 0;
+  u16 minRecv = 0xFFFF;
+
+  if (u8_02001500 == 0 || u8_02001500 == 2) {
+    if (gLink.handshakeAsMaster == TRUE) {
+      REG_SIOMLT_SEND = MASTER_HANDSHAKE;
+    } else {
+      REG_SIOMLT_SEND = gLinkHandshake;
+    }
+    gLink.handshakeAsMaster = FALSE;
+    for (i = 0; i < MAX_LINK_PLAYERS; i++) {
+      gLink.playerStatus[i] |= 0xFF;
+    }
+    *(u64*)gLink.tempRecvBuffer = REG_SIOMLT_RECV;
+
+    for (i = 0; i < MAX_LINK_PLAYERS; i++) {
+      if ((gLinkHandshake & ~3) == (gLink.tempRecvBuffer[i] & ~3) || gLink.tempRecvBuffer[i] == MASTER_HANDSHAKE || gLink.tempRecvBuffer[i] == 0xFFC6) {
+        if (gLink.tempRecvBuffer[i] == 0xFFC6) {
+          gLink.playerStatus[i] = 2;
+        } else {
+          gLink.playerStatus[i] = 1;
+        }
+        playerCount++;
+        if (minRecv > gLink.tempRecvBuffer[i] && gLink.tempRecvBuffer[i] != 0) {
+          minRecv = gLink.tempRecvBuffer[i];
+        }
+      } else if (gLink.tempRecvBuffer[i] != 0xFFFF) {
+        gLink.playerStatus[i] = 0xFF;
+        playerCount = 0;
+        break;
+      } else if (i == gLink.localId) {
+        playerCount = 0;
+      }
+    }
+
+    gLink.playerCount = playerCount;
+    if (gLink.playerCount > 1 && gLink.playerCount == sHandshakePlayerCount && gLink.tempRecvBuffer[0] == MASTER_HANDSHAKE) {
+      return TRUE;
+    }
+    if (gLink.playerCount > 1) {
+      gLink.link_field_11 = (minRecv & 3) + 1;
+    } else {
+      gLink.link_field_11 = 0;
+    }
+    sHandshakePlayerCount = gLink.playerCount;
+  } else {
+    if (gLink.handshakeAsMaster == TRUE) {
+      REG_SIOMLT_SEND = MASTER_HANDSHAKE;
+    } else {
+      REG_SIOMLT_SEND = gLinkHandshake;
+    }
+    gLink.handshakeAsMaster = FALSE;
+    *(u64*)gLink.tempRecvBuffer = REG_SIOMLT_RECV;
+  }
+  return FALSE;
 }
 
 static void DoRecv(void) {
@@ -636,14 +414,14 @@ static void DoRecv(void) {
   *(u64*)recv = REG_SIOMLT_RECV;
 
   for (i = 0; i < 4; i++) {
-    FUN_08000eac(recv[i], i, gLink.recvCmdIndex);
+    Sio_08000eac(recv[i], i, gLink.recvCmdIndex);
   }
 
   if (gLink.sendCmdIndex == 0) {
     for (i = 0; i < gLink.playerCount; i++) {
-      if (gLink.unk_2a[i] == 1) {
+      if (gLink.playerStatus[i] == 1) {
         if (gLink.checksum != recv[i] && sChecksumAvailable) gLink.badChecksum = TRUE;
-      } else if (gLink.unk_2a[i] == 2) {
+      } else if (gLink.playerStatus[i] == 2) {
         if (recv[i] == 0xFFC6) gLink.unk_20[i] = 0;
       }
     }
@@ -655,12 +433,12 @@ static void DoRecv(void) {
 
     if (gLink.recvQueue.count < QUEUE_CAPACITY) {
       for (i = 0; i < gLink.playerCount; i++) {
-        if (gLink.unk_2a[i] == 1) {
+        if (gLink.playerStatus[i] == 1) {
           gLink.checksum += recv[i];
           sRecvNonzeroCheck |= recv[i];
           gLink.recvQueue.data[i][gLink.recvCmdIndex][index] = recv[i];
 
-        } else if (gLink.unk_2a[i] == 2) {
+        } else if (gLink.playerStatus[i] == 2) {
           if (gLink.sendCmdIndex == 4) {
             gLink.unk_18[i] = recv[i];
 
@@ -756,7 +534,7 @@ static u8 unused_GetRecvCmdIndex(void) { return gLink.recvCmdIndex; }
 // 0x08003090
 static void unused_Set0x02001500(u8 val) { u8_02001500 = val; }
 
-u8 SioLink_GetPlayerStatus(u8 idx) { return gLink.unk_2a[idx]; }
+u8 SioLink_GetPlayerStatus(u8 idx) { return gLink.playerStatus[idx]; }
 
 u8 GetLastSendQueueCount(void) { return gLastSendQueueCount; }
 u8 GetLastRecvQueueCount(void) { return gLastRecvQueueCount; }

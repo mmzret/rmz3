@@ -1,334 +1,283 @@
 #include "spawn.h"
 
+#include "enemy_id.h"
 #include "global.h"
+#include "pickup_id.h"
+#include "solid_id.h"
 
-// 0x0834a08c
-const struct SpawnTemplate gAreaX2Entity[36] =
-    {
-        [0] = {0},
-        [1] =
-            {
-                .flag = SF_FLAG_1,
-                .kind = SpawnEntity(ENTITY_ITEM, ITEM_GENERAL, ITEM_LIFE_M, 2),
-            },
-        [2] =
-            {
-                .flag = SF_FLAG_1,
-                .kind = SpawnEntity(ENTITY_ITEM, ITEM_GENERAL, ITEM_LIFE_L, 2),
-            },
-        [3] =
-            {
-                .flag = SF_FLAG_1,
-                .kind = SpawnEntity(ENTITY_ITEM, ITEM_GENERAL, ITEM_EC_L, 2),
-            },
-        [4] =
-            {
-                .flag = SF_FLAG_1,
-                .kind = SpawnEntity(ENTITY_ITEM, ITEM_GENERAL, ITEM_EXLIFE, 2),
-            },
-        [5] =
-            {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_SOLID, SOLID_DOOR_2D_BLUE, 0, 0),
-            },
-        [6] =
-            {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_SOLID, SOLID_DOOR_2D_GRAY_H, 1, 0),
-            },
-        [7] =
-            {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_SOLID, SOLID_PLATFORM_AREAX2_WEILLABO, 0, 0),
-            },
-        [8] =
-            {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_SOLID, SOLID_PLATFORM_AREAX2_WEILLABO, 1, 0),
-            },
-        [9] =
-            {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_SOLID, SOLID_PLATFORM_AREAX2_WEILLABO, 2, 0),
-            },
-        [10] =
-            {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_SOLID, SOLID_PLATFORM_AREAX2_WEILLABO, 3, 0),
-            },
-        [11] =
-            {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_ENEMY, ENEMY_GALLISNI, 0, 0),
-            },
-        [12] =
-            {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_ENEMY, ENEMY_P_HUNTER, 0, 0),
-                .attr = SA_KNIGHT,
-                .mettaurID = 1,
-                .virusID = VIRUS_BEETANK,
-            },
-        [13] =
-            {
-                .flag = SF_FLAG_1,
-                .kind = SpawnEntity(ENTITY_ENEMY, ENEMY_EYE_CANNON, 0, 0),
-            },
-        [14] =
-            {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_ENEMY, ENEMY_CLAVEKER, 0, 0),
-                .attr = SA_KNIGHT,
-                .mettaurID = 2,
-            },
-        [15] =
-            {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_ENEMY, ENEMY_CAPSULE_CANNON, 1, 0),
-                .attr = SA_KNIGHT,
-                .mettaurID = 2,
-            },
-        [16] =
-            {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_ENEMY, ENEMY_CAPSULE_CANNON, 0, 0),
-                .attr = SA_KNIGHT,
-                .mettaurID = 2,
-            },
-        [17] =
-            {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_ENEMY, ENEMY_FLOPPER, 0, 0),
-                .attr = SA_KNIGHT,
-                .mettaurID = 2,
-                .virusID = VIRUS_SWORDY,
-            },
-        [18] =
-            {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_ENEMY, ENEMY_FLOPPER, 1, 0),
-                .attr = SA_KNIGHT,
-                .mettaurID = 2,
-                .virusID = VIRUS_SWORDY,
-            },
-        [19] =
-            {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_ENEMY, ENEMY_FLOPPER, 2, 0),
-                .attr = SA_KNIGHT,
-                .mettaurID = 2,
-                .virusID = VIRUS_SWORDY,
-            },
-        [20] =
-            {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_ENEMY, ENEMY_FLOPPER, 3, 0),
-                .attr = SA_KNIGHT,
-                .mettaurID = 2,
-                .virusID = VIRUS_SWORDY,
-            },
-        [21] =
-            {
-                .flag = SF_FLAG_1,
-                .kind = SpawnEntity(ENTITY_ITEM, ITEM_DISK, 61, 2),
-            },
-        [22] =
-            {
-                .flag = SF_FLAG_1,
-                .kind = SpawnEntity(ENTITY_ITEM, ITEM_DISK, 62, 2),
-            },
-        [23] =
-            {
-                .flag = SF_FLAG_1,
-                .kind = SpawnEntity(ENTITY_ITEM, ITEM_DISK, 69, 2),
-            },
-        [24] =
-            {
-                .flag = SF_FLAG_1,
-                .kind = SpawnEntity(ENTITY_ITEM, ITEM_DISK, 70, 2),
-            },
-        [25] =
-            {
-                .flag = SF_FLAG_1,
-                .kind = SpawnEntity(ENTITY_ITEM, ITEM_DISK, 77, 2),
-            },
-        [26] =
-            {
-                .flag = SF_FLAG_1,
-                .kind = SpawnEntity(ENTITY_ITEM, ITEM_DISK, 110, 2),
-            },
-        [27] =
-            {
-                .flag = SF_FLAG_1,
-                .kind = SpawnEntity(ENTITY_SOLID, SOLID_CONTAINER, 0, 34),
-            },
-        [28] =
-            {
-                .flag = SF_FLAG_1,
-                .kind = SpawnEntity(ENTITY_SOLID, SOLID_CONTAINER, 0, 42),
-            },
-        [29] =
-            {
-                .flag = SF_FLAG_1,
-                .kind = SpawnEntity(ENTITY_SOLID, SOLID_CONTAINER, 0, 121),
-            },
-        [30] =
-            {
-                .flag = SF_FLAG_1,
-                .kind = SpawnEntity(ENTITY_SOLID, SOLID_CONTAINER, 0, 254),
-            },
-        [31] =
-            {
-                .flag = SF_FLAG_1,
-                .kind = SpawnEntity(ENTITY_SOLID, SOLID_CONTAINER, 0, 255),
-            },
-        [32] =
-            {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_SOLID, SOLID_CYBERSPACE_DOOR, 0, 0),
-            },
-        [33] =
-            {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_SOLID, SOLID_CYBERSPACE_DOOR, 1, 0),
-            },
-        [34] =
-            {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_ENEMY, ENEMY_P_HUNTER, 1, 0),
-                .attr = SA_KNIGHT,
-                .mettaurID = 1,
-                .virusID = VIRUS_BEETANK,
-            },
-        [35] =
-            {
-                .flag = 0xF,
-                .kind = SpawnEntity(15, 255, 255, 255),
-            },
-};
+const SpawnTemplate gAreaX2Entity[36] = {
+    [0] = {0},
+    [1] =
+        {
+           .flag = SF_FLAG_1,
+           .kind = SpawnEntity(ENTITY_ITEM, ITEM_GENERAL, ITEM_LIFE_M, 2),
+           },
+    [2] =
+        {
+           .flag = SF_FLAG_1,
+           .kind = SpawnEntity(ENTITY_ITEM, ITEM_GENERAL, ITEM_LIFE_L, 2),
+           },
+    [3] =
+        {
+           .flag = SF_FLAG_1,
+           .kind = SpawnEntity(ENTITY_ITEM, ITEM_GENERAL, ITEM_EC_L, 2),
+           },
+    [4] =
+        {
+           .flag = SF_FLAG_1,
+           .kind = SpawnEntity(ENTITY_ITEM, ITEM_GENERAL, ITEM_EXLIFE, 2),
+           },
+    [5] =
+        {
+           .flag = SF_RESPAWN,
+           .kind = SpawnEntity(ENTITY_SOLID, SOLID_DOOR_2D_BLUE, 0, 0),
+           },
+    [6] =
+        {
+           .flag = SF_RESPAWN,
+           .kind = SpawnEntity(ENTITY_SOLID, SOLID_DOOR_2D_GRAY_H, 1, 0),
+           },
+    [7] =
+        {
+           .flag = SF_RESPAWN,
+           .kind = SpawnEntity(ENTITY_SOLID, SOLID_PLATFORM_AREAX2_WEILLABO, 0, 0),
+           },
+    [8] =
+        {
+           .flag = SF_RESPAWN,
+           .kind = SpawnEntity(ENTITY_SOLID, SOLID_PLATFORM_AREAX2_WEILLABO, 1, 0),
+           },
+    [9] =
+        {
+           .flag = SF_RESPAWN,
+           .kind = SpawnEntity(ENTITY_SOLID, SOLID_PLATFORM_AREAX2_WEILLABO, 2, 0),
+           },
+    [10] =
+        {
+           .flag = SF_RESPAWN,
+           .kind = SpawnEntity(ENTITY_SOLID, SOLID_PLATFORM_AREAX2_WEILLABO, 3, 0),
+           },
+    [11] =
+        {
+           .flag = SF_RESPAWN,
+           .kind = SpawnEntity(ENTITY_ENEMY, ENEMY_GALLISNI, 0, 0),
+           },
+    [12] =
+        {
+           .flag = SF_RESPAWN,
+           .kind = SpawnEntity(ENTITY_ENEMY, ENEMY_P_HUNTER, 0, 0),
+           .attr = SA_KNIGHT,
+           .mettaurID = 1,
+           .virusID = VIRUS_BEETANK,
+           },
+    [13] =
+        {
+           .flag = SF_FLAG_1,
+           .kind = SpawnEntity(ENTITY_ENEMY, ENEMY_EYE_CANNON, 0, 0),
+           },
+    [14] =
+        {
+           .flag = SF_RESPAWN,
+           .kind = SpawnEntity(ENTITY_ENEMY, ENEMY_CLAVEKER, 0, 0),
+           .attr = SA_KNIGHT,
+           .mettaurID = 2,
+           },
+    [15] =
+        {
+           .flag = SF_RESPAWN,
+           .kind = SpawnEntity(ENTITY_ENEMY, ENEMY_CAPSULE_CANNON, 1, 0),
+           .attr = SA_KNIGHT,
+           .mettaurID = 2,
+           },
+    [16] =
+        {
+           .flag = SF_RESPAWN,
+           .kind = SpawnEntity(ENTITY_ENEMY, ENEMY_CAPSULE_CANNON, 0, 0),
+           .attr = SA_KNIGHT,
+           .mettaurID = 2,
+           },
+    [17] =
+        {
+           .flag = SF_RESPAWN,
+           .kind = SpawnEntity(ENTITY_ENEMY, ENEMY_FLOPPER, 0, 0),
+           .attr = SA_KNIGHT,
+           .mettaurID = 2,
+           .virusID = VIRUS_SWORDY,
+           },
+    [18] =
+        {
+           .flag = SF_RESPAWN,
+           .kind = SpawnEntity(ENTITY_ENEMY, ENEMY_FLOPPER, 1, 0),
+           .attr = SA_KNIGHT,
+           .mettaurID = 2,
+           .virusID = VIRUS_SWORDY,
+           },
+    [19] =
+        {
+           .flag = SF_RESPAWN,
+           .kind = SpawnEntity(ENTITY_ENEMY, ENEMY_FLOPPER, 2, 0),
+           .attr = SA_KNIGHT,
+           .mettaurID = 2,
+           .virusID = VIRUS_SWORDY,
+           },
+    [20] =
+        {
+           .flag = SF_RESPAWN,
+           .kind = SpawnEntity(ENTITY_ENEMY, ENEMY_FLOPPER, 3, 0),
+           .attr = SA_KNIGHT,
+           .mettaurID = 2,
+           .virusID = VIRUS_SWORDY,
+           },
+    [21] =
+        {
+           .flag = SF_FLAG_1,
+           .kind = SpawnEntity(ENTITY_ITEM, ITEM_DISK, 61, 2),
+           },
+    [22] =
+        {
+           .flag = SF_FLAG_1,
+           .kind = SpawnEntity(ENTITY_ITEM, ITEM_DISK, 62, 2),
+           },
+    [23] =
+        {
+           .flag = SF_FLAG_1,
+           .kind = SpawnEntity(ENTITY_ITEM, ITEM_DISK, 69, 2),
+           },
+    [24] =
+        {
+           .flag = SF_FLAG_1,
+           .kind = SpawnEntity(ENTITY_ITEM, ITEM_DISK, 70, 2),
+           },
+    [25] =
+        {
+           .flag = SF_FLAG_1,
+           .kind = SpawnEntity(ENTITY_ITEM, ITEM_DISK, 77, 2),
+           },
+    [26] =
+        {
+           .flag = SF_FLAG_1,
+           .kind = SpawnEntity(ENTITY_ITEM, ITEM_DISK, 110, 2),
+           },
+    [27] =
+        {
+           .flag = SF_FLAG_1,
+           .kind = SpawnEntity(ENTITY_SOLID, SOLID_CONTAINER, 0, 34),
+           },
+    [28] =
+        {
+           .flag = SF_FLAG_1,
+           .kind = SpawnEntity(ENTITY_SOLID, SOLID_CONTAINER, 0, 42),
+           },
+    [29] =
+        {
+           .flag = SF_FLAG_1,
+           .kind = SpawnEntity(ENTITY_SOLID, SOLID_CONTAINER, 0, 121),
+           },
+    [30] =
+        {
+           .flag = SF_FLAG_1,
+           .kind = SpawnEntity(ENTITY_SOLID, SOLID_CONTAINER, 0, 254),
+           },
+    [31] =
+        {
+           .flag = SF_FLAG_1,
+           .kind = SpawnEntity(ENTITY_SOLID, SOLID_CONTAINER, 0, 255),
+           },
+    [32] =
+        {
+           .flag = SF_RESPAWN,
+           .kind = SpawnEntity(ENTITY_SOLID, SOLID_CYBERSPACE_DOOR, 0, 0),
+           },
+    [33] =
+        {
+           .flag = SF_RESPAWN,
+           .kind = SpawnEntity(ENTITY_SOLID, SOLID_CYBERSPACE_DOOR, 1, 0),
+           },
+    [34] =
+        {
+           .flag = SF_RESPAWN,
+           .kind = SpawnEntity(ENTITY_ENEMY, ENEMY_P_HUNTER, 1, 0),
+           .attr = SA_KNIGHT,
+           .mettaurID = 1,
+           .virusID = VIRUS_BEETANK,
+           },
+    [35] =
+        {
+           .flag = 0xF,
+           .kind = SpawnEntity(15, 255, 255, 255),
+           },
+};  // 0x0834A08C
 
-const struct PreloadEntity gAreaX2Static[13] = {
+const PreloadEntity gAreaX2ObjectPreloads[13] = {
     {
-        124,
-        3,
-        512,
-        4,
-        3,
-        3,
-        1,
-    },
+     124, 3,
+     512,    4,
+     3,        3,
+     1, },
     {
-        103,
-        1,
-        547,
-        5,
-        3,
-        3,
-        0,
-    },
+     103,  1,
+     547,    5,
+     3,      3,
+     0, },
     {
-        19,
-        1,
-        680,
-        6,
-        1,
-        1,
-        0,
-    },
+     19,  1,
+     680,  6,
+     1,       1,
+     0, },
     {
-        102,
-        1,
-        800,
-        7,
-        3,
-        3,
-        0,
-    },
+     102,  1,
+     800,   7,
+     3,    3,
+     0, },
     {
-        61,
-        1,
-        848,
-        13,
-        1,
-        2,
-        0,
-    },
+     61, 1,
+     848,13,
+     1,  2,
+     0, },
     {
-        62,
-        1,
-        680,
-        6,
-        1,
-        2,
-        0,
-    },
+     62,    1,
+     680,  6,
+     1,    2,
+     0, },
     {
-        117,
-        2,
-        547,
-        5,
-        1,
-        3,
-        0,
-    },
+     117,  2,
+     547, 5,
+     1, 3,
+     0, },
     {
-        104,
-        2,
-        590,
-        6,
-        1,
-        3,
-        0,
-    },
+     104,   2,
+     590,     6,
+     1,   3,
+     0, },
     {
-        22,
-        2,
-        632,
-        7,
-        1,
-        1,
-        0,
-    },
+     22, 2,
+     632,      7,
+     1,       1,
+     0, },
     {
-        61,
-        2,
-        632,
-        13,
-        1,
-        2,
-        0,
-    },
+     61, 2,
+     632,    13,
+     1,        2,
+     0, },
     {
-        63,
-        2,
-        661,
-        7,
-        1,
-        2,
-        0,
-    },
+     63,  2,
+     661,     7,
+     1,      2,
+     0, },
     {
-        221,
-        127,
-        680,
-        6,
-        2,
-        3,
-        0,
-    },
+     221,  127,
+     680,  6,
+     2,       3,
+     0, },
     {
-        255,
-        255,
-        4095,
-        15,
-        1,
-        3,
-        1,
-    },
+     255, 255,
+     4095,   15,
+     1,    3,
+     1, },
 };
 
 // clang-format off
-const struct SpawnPoint gAreaX2EntityCoord[88] = {
+const SpawnPoint gAreaX2EntityCoord[88] = {
   [0] = { -0x80000000, -0x8000, 0 },
   [1] = { 0x0000002C, 0x009E, 12 },
   [2] = { 0x00000034, 0x0097, 13 },

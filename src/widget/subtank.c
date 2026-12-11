@@ -1,245 +1,126 @@
+#include "bg.h"
 #include "game.h"
 #include "global.h"
+#include "player.h"
 #include "widget.h"
+#include "widget_id.h"
 
 static const u8 sSubtankCoords[4];
 
-static void SubtankIcon_Init(struct Widget* w);
-static void SubtankIcon_Update(struct Widget* w);
-static void SubtankIcon_Die(struct Widget* w);
-
-// clang-format off
-const WidgetRoutine gSubtankIconRoutine = {
-    [ENTITY_INIT] =      (void*)SubtankIcon_Init,
-    [ENTITY_UPDATE] =    (void*)SubtankIcon_Update,
-    [ENTITY_DIE] =       (void*)SubtankIcon_Die,
-    [ENTITY_DISAPPEAR] = (void*)DeleteWidget,
-    [ENTITY_EXIT] =      (void*)DeleteEntity,
+// サブタンクのアイコンの状態 (mode[1])
+enum SubtankIconMode {
+  SUBTANK_ICON_CLOSED,   // 並び順の位置に詰めて置く
+  SUBTANK_ICON_OPENING,  // サブタンクの欄を選んだので右へ広げていく
+  SUBTANK_ICON_OPEN,     // 広げ終えた
+  SUBTANK_ICON_CLOSING,  // 欄を離れたので詰めていく
 };
-// clang-format on
 
-struct Widget* CreateSubtankIcon(struct GameState* g, u8 r1, u8 r2) {
-  struct Widget* w = (struct Widget*)AllocEntityFirst(gWidgetHeaderPtr);
-  if (w != NULL) {
-    INIT_WIDGET_ROUTINE(w, 3);
-    (w->s).unk_28 = (struct Entity*)g;
-    (w->s).work[0] = r1;
-    (w->s).work[1] = r2;
+static void SubtankIcon_Init(Widget*);
+static void SubtankIcon_Update(Widget*);
+static void SubtankIcon_Die(Widget*);
+
+const WidgetRoutine gSubtankIconRoutine = {
+    [ENTITY_INIT] = (void*)SubtankIcon_Init,
+    [ENTITY_UPDATE] = (void*)SubtankIcon_Update,
+    [ENTITY_DIE] = (void*)SubtankIcon_Die,
+    [ENTITY_DISAPPEAR] = (void*)DeleteWidget,
+    [ENTITY_EXIT] = (void*)DeleteEntity,
+};
+
+// slot は subtankHP の添字, order は持っているサブタンクの中で何番目か
+Widget* CreateSubtankIcon(GameState* g, u8 slot, u8 order) {
+  Widget* p = AllocEntityFirst(gWidgetHeaderPtr);
+  if (p != NULL) {
+    INIT_WIDGET_ROUTINE(p, WIDGET_SUBTANK_ICON);
+    p->owner = (Entity*)g;
+    p->work[0] = slot, p->work[1] = order;
   }
-  return w;
+  return p;
 }
 
-static void SubtankIcon_Init(struct Widget* w) {
-  SET_WIDGET_ROUTINE(w, ENTITY_UPDATE);
-  InitNonAffineMotion(&w->s);
-  (w->s).flags |= DISPLAY;
-  (w->s).flags |= FLIPABLE;
-  (w->s).spr.xflip = FALSE;
-  (w->s).spr.oam.xflip = FALSE;
-  (w->s).flags &= ~X_FLIP;
-  (w->s).spr.oam.priority = 1;
-  (w->s).coord.y = 0x6800;
-  SubtankIcon_Update(w);
+static void SubtankIcon_Init(Widget* p) {
+  SET_WIDGET_ROUTINE(p, ENTITY_UPDATE);
+  EnableSpriteAnimation_Normal(p);
+  p->flags |= DISPLAY;
+  p->flags |= FLIPABLE;
+  SET_FACING_2(p, FALSE);
+  p->spr.oam.priority = 1;
+  p->pos.y = PIXEL(104);
+  SubtankIcon_Update(p);
 }
 
-NAKED static void SubtankIcon_Update(struct Widget* w) {
-  asm(".syntax unified\n\
-	push {r4, r5, r6, lr}\n\
-	adds r4, r0, #0\n\
-	ldr r6, [r4, #0x28]\n\
-	ldr r1, _080E6660 @ =0x000064AC\n\
-	adds r0, r6, r1\n\
-	ldr r1, [r0]\n\
-	ldrb r0, [r4, #0x10]\n\
-	movs r5, #0x81\n\
-	lsls r5, r5, #8\n\
-	cmp r0, #1\n\
-	bhi _080E6648\n\
-	adds r5, #0xe\n\
-_080E6648:\n\
-	adds r0, r1, #0\n\
-	adds r0, #0xbc\n\
-	ldrb r1, [r4, #0x10]\n\
-	adds r0, r0, r1\n\
-	ldrb r1, [r0]\n\
-	cmp r1, #0\n\
-	beq _080E6688\n\
-	cmp r1, #0x20\n\
-	bne _080E6664\n\
-	adds r0, r5, #0\n\
-	adds r0, #0xb\n\
-	b _080E666C\n\
-	.align 2, 0\n\
-_080E6660: .4byte 0x000064AC\n\
-_080E6664:\n\
-	cmp r1, #0x1f\n\
-	bne _080E6672\n\
-	adds r0, r5, #0\n\
-	adds r0, #0xa\n\
-_080E666C:\n\
-	lsls r0, r0, #0x10\n\
-	lsrs r5, r0, #0x10\n\
-	b _080E6688\n\
-_080E6672:\n\
-	ldrb r0, [r0]\n\
-	subs r0, #1\n\
-	movs r1, #3\n\
-	bl __divsi3\n\
-	adds r0, #1\n\
-	lsls r1, r5, #0x10\n\
-	asrs r1, r1, #0x10\n\
-	adds r1, r1, r0\n\
-	lsls r1, r1, #0x10\n\
-	lsrs r5, r1, #0x10\n\
-_080E6688:\n\
-	adds r0, r4, #0\n\
-	adds r1, r5, #0\n\
-	bl SetMotion\n\
-	adds r0, r4, #0\n\
-	bl UpdateEntityAnim\n\
-	ldrb r2, [r4, #0xd]\n\
-	cmp r2, #1\n\
-	beq _080E66D4\n\
-	cmp r2, #1\n\
-	bgt _080E66A6\n\
-	cmp r2, #0\n\
-	beq _080E66B0\n\
-	b _080E673E\n\
-_080E66A6:\n\
-	cmp r2, #2\n\
-	beq _080E66FE\n\
-	cmp r2, #3\n\
-	beq _080E6718\n\
-	b _080E673E\n\
-_080E66B0:\n\
-	ldr r1, _080E6710 @ =sSubtankCoords\n\
-	ldrb r0, [r4, #0x11]\n\
-	adds r0, r0, r1\n\
-	ldrb r0, [r0]\n\
-	lsls r0, r0, #8\n\
-	str r0, [r4, #0x54]\n\
-	ldrb r0, [r6, #3]\n\
-	cmp r0, #3\n\
-	bne _080E673E\n\
-	ldr r1, _080E6714 @ =0x00000E17\n\
-	adds r0, r6, r1\n\
-	ldrb r0, [r0]\n\
-	cmp r0, #1\n\
-	bne _080E673E\n\
-	ldrb r0, [r4, #0xd]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #0xd]\n\
-	strb r2, [r4, #0x12]\n\
-_080E66D4:\n\
-	ldrb r3, [r4, #0x12]\n\
-	adds r3, #1\n\
-	strb r3, [r4, #0x12]\n\
-	ldr r1, _080E6710 @ =sSubtankCoords\n\
-	ldrb r0, [r4, #0x11]\n\
-	adds r0, r0, r1\n\
-	ldrb r2, [r0]\n\
-	lsls r2, r2, #8\n\
-	ldrb r0, [r4, #0x12]\n\
-	lsls r0, r0, #8\n\
-	ldrb r1, [r4, #0x11]\n\
-	muls r0, r1, r0\n\
-	adds r2, r2, r0\n\
-	str r2, [r4, #0x54]\n\
-	lsls r3, r3, #0x18\n\
-	lsrs r3, r3, #0x18\n\
-	cmp r3, #7\n\
-	bls _080E673E\n\
-	ldrb r0, [r4, #0xd]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #0xd]\n\
-_080E66FE:\n\
-	ldr r1, _080E6714 @ =0x00000E17\n\
-	adds r0, r6, r1\n\
-	ldrb r0, [r0]\n\
-	cmp r0, #4\n\
-	bne _080E673E\n\
-	ldrb r0, [r4, #0xd]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #0xd]\n\
-	b _080E673E\n\
-	.align 2, 0\n\
-_080E6710: .4byte sSubtankCoords\n\
-_080E6714: .4byte 0x00000E17\n\
-_080E6718:\n\
-	ldrb r3, [r4, #0x12]\n\
-	subs r3, #1\n\
-	strb r3, [r4, #0x12]\n\
-	ldr r1, _080E6768 @ =sSubtankCoords\n\
-	ldrb r0, [r4, #0x11]\n\
-	adds r0, r0, r1\n\
-	ldrb r2, [r0]\n\
-	lsls r2, r2, #8\n\
-	ldrb r0, [r4, #0x12]\n\
-	lsls r0, r0, #8\n\
-	ldrb r1, [r4, #0x11]\n\
-	muls r0, r1, r0\n\
-	adds r2, r2, r0\n\
-	str r2, [r4, #0x54]\n\
-	lsls r3, r3, #0x18\n\
-	lsrs r3, r3, #0x18\n\
-	cmp r3, #0\n\
-	bne _080E673E\n\
-	strb r3, [r4, #0xd]\n\
-_080E673E:\n\
-	ldr r1, _080E676C @ =0x00000DCC\n\
-	adds r0, r6, r1\n\
-	ldrb r0, [r0, #4]\n\
-	cmp r0, #0\n\
-	beq _080E6774\n\
-	ldrb r1, [r4, #0xa]\n\
-	movs r0, #0xfe\n\
-	ands r0, r1\n\
-	movs r1, #0xfd\n\
-	ands r0, r1\n\
-	strb r0, [r4, #0xa]\n\
-	ldr r1, _080E6770 @ =gWidgetFnTable\n\
-	ldrb r0, [r4, #9]\n\
-	lsls r0, r0, #2\n\
-	adds r0, r0, r1\n\
-	movs r1, #3\n\
-	str r1, [r4, #0xc]\n\
-	ldr r0, [r0]\n\
-	ldr r0, [r0, #0xc]\n\
-	str r0, [r4, #0x14]\n\
-	b _080E678A\n\
-	.align 2, 0\n\
-_080E6768: .4byte sSubtankCoords\n\
-_080E676C: .4byte 0x00000DCC\n\
-_080E6770: .4byte gWidgetFnTable\n\
-_080E6774:\n\
-	ldr r0, _080E6790 @ =gVideoRegBuffer+16\n\
-	ldrh r1, [r0]\n\
-	movs r0, #0x80\n\
-	lsls r0, r0, #1\n\
-	cmp r1, r0\n\
-	bls _080E678A\n\
-	ldr r0, [r4, #0x54]\n\
-	movs r1, #0x80\n\
-	lsls r1, r1, #0xa\n\
-	adds r0, r0, r1\n\
-	str r0, [r4, #0x54]\n\
-_080E678A:\n\
-	pop {r4, r5, r6}\n\
-	pop {r0}\n\
-	bx r0\n\
-	.align 2, 0\n\
-_080E6790: .4byte gVideoRegBuffer+16\n\
- .syntax divided\n");
+// 中身の残りに合わせて絵を変え, サブタンクの欄を選んでいる間は並び順に応じて右へ広げる
+static void SubtankIcon_Update(Widget* p) {
+  GameState* g = (GameState*)p->owner;
+  Player* z = g->z2;
+  MotionID m;
+  // 0 と 1 はアイテムのサブタンク, 2 と 3 はエルフが変わったサブタンクで, 絵が違う
+  if (p->work[0] < 2) {
+    m = MOTION(OM129_SUBTANK, 14);
+  } else {
+    m = MOTION(OM129_SUBTANK, 0);
+  }
+  if (ZERO_B4(z)->status.subtankHP[p->work[0]] != 0) {
+    if (ZERO_B4(z)->status.subtankHP[p->work[0]] == 32) {
+      m += 11;
+    } else if (ZERO_B4(z)->status.subtankHP[p->work[0]] == 31) {
+      m += 10;
+    } else {
+      m += (ZERO_B4(z)->status.subtankHP[p->work[0]] - 1) / 3 + 1;
+    }
+  }
+  SetSpriteAnimation(p, m);
+  UpdateSpriteAnimation(p);
+
+  switch (p->mode[1]) {
+    case SUBTANK_ICON_CLOSED:
+      p->pos.x = PIXEL(sSubtankCoords[p->work[1]]);
+      if (g->mode[3] != 3 || MENU->step != 1) {
+        break;
+      }
+      p->mode[1]++;
+      p->work[2] = 0;
+      FALLTHROUGH;
+
+    case SUBTANK_ICON_OPENING:
+      p->work[2]++;
+      p->pos.x = PIXEL(sSubtankCoords[p->work[1]]);
+      p->pos.x += p->work[2] * PIXEL(p->work[1]);
+      if (p->work[2] < 8) {
+        break;
+      }
+      p->mode[1]++;
+      FALLTHROUGH;
+
+    case SUBTANK_ICON_OPEN:
+      if (MENU->step == 4) {
+        p->mode[1]++;
+      }
+      break;
+
+    case SUBTANK_ICON_CLOSING:
+      p->work[2]--;
+      p->pos.x = PIXEL(sSubtankCoords[p->work[1]]);
+      p->pos.x += p->work[2] * PIXEL(p->work[1]);
+      if (p->work[2] == 0) {
+        p->mode[1] = SUBTANK_ICON_CLOSED;
+      }
+      break;
+  }
+
+  if (MENU->exiting) {
+    p->flags &= ~DISPLAY;
+    p->flags &= ~FLIPABLE;
+    SET_WIDGET_ROUTINE(p, ENTITY_DISAPPEAR);
+    return;
+  }
+  if (SHADOW_BGHOFS(1) > 256) p->pos.x += PIXEL(512);
 }
 
-static void SubtankIcon_Die(struct Widget* w) {
-  SET_WIDGET_ROUTINE(w, ENTITY_EXIT);
+static void SubtankIcon_Die(Widget* p) {
+  SET_WIDGET_ROUTINE(p, ENTITY_EXIT);
   return;
 }
 
-// --------------------------------------------
-
-// n個目のサブタンクをどこに表示するか
+// order 番目のサブタンクを詰めて置くときの X (ピクセル)
 static const u8 sSubtankCoords[4] = {0x44, 0x4C, 0x54, 0x5C};
-
-// --------------------------------------------

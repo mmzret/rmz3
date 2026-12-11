@@ -1,22 +1,26 @@
 #include "vfx.h"
 
 #include "entity.h"
+#include "entity_pool.h"
 #include "global.h"
 
-void InitVFXHeader(struct EntityHeader* h, struct VFX* p, s16 len) {
+EntityHeader* gVFXHeaderPtr = NULL;  // 0x020302EC
+VFX gVFXs[64];                       // 0x03005950
+
+void InitVFXHeader(EntityHeader* h, VFX* p, s16 len) {
   s16 i;
 
-  InitEntityHeader(h, ENTITY_VFX, &p->s, sizeof(struct VFX), len);
+  InitEntityHeader(h, ENTITY_VFX, (Entity*)p, sizeof(VFX), len);
   for (i = 0; i < len; i++) {
-    p[i].s.uniqueID = gEntityIDGenerator + i;
+    p[i].uniqueID = gEntityIDGenerator + i;
   }
   gEntityIDGenerator += len;
   gVFXHeaderPtr = h;
 }
 
 void UpdateVFXs(void) {
-  struct EntityHeader* h = gVFXHeaderPtr;
-  struct Entity* p = StartEntityListIteration(h);
+  EntityHeader* h = gVFXHeaderPtr;
+  Entity* p = StartEntityListIteration(h);
 
   while (p != ((void*)&h->tail)) {
     if (gPause) {
@@ -28,183 +32,181 @@ void UpdateVFXs(void) {
   }
 }
 
-void DeleteVFX(struct Entity* p) {
+void DeleteVFX(Entity* p) {
   p->flags &= ~DISPLAY;
   SET_VFX_ROUTINE(p, ENTITY_EXIT);
 }
 
-// --------------------------------------------
-
-extern const VFXRoutine gSmokeRoutine;
+extern const VFXRoutine gBattleVFXRoutine;
 extern const VFXRoutine gBubbleRoutine;
 extern const VFXRoutine gChargeEffectRoutine;
-extern const VFXRoutine gZeroDeathEffectRoutine;
-extern const VFXRoutine gParticleRoutine;
+extern const VFXRoutine gTiunTiunRoutine;
+extern const VFXRoutine gPlayerVFXRoutine;
 extern const VFXRoutine gDashAfterImageRoutine;
-extern const VFXRoutine gGhost7Routine;
-extern const VFXRoutine gGhost8Routine;
+extern const VFXRoutine gCrescentVFXRoutine;
+extern const VFXRoutine gScaledDashDustRoutine;
 extern const VFXRoutine gThunderEffectRoutine;
 extern const VFXRoutine gFlameEffectRoutine;
 extern const VFXRoutine gIceEffectRoutine;
 extern const VFXRoutine gRippleRoutine;
-extern const VFXRoutine gMissionAlertRoutine;
+extern const VFXRoutine gTelopRoutine;
 extern const VFXRoutine gEmotionBubbleRoutine;
-extern const VFXRoutine gSlashedEnemyRoutine;
-extern const VFXRoutine gGhost17Routine;
-extern const VFXRoutine gGhost18Routine;
-extern const VFXRoutine gMegamilpaDeadRoutine;
-extern const VFXRoutine gGhost20Routine;
-extern const VFXRoutine gBatringNecroRoutine;
-extern const VFXRoutine gGhost22Routine;
-extern const VFXRoutine gNecroRoutine;
+extern const VFXRoutine gBrokenPartRoutine;
+extern const VFXRoutine gPGuardianDebrisRoutine;
+extern const VFXRoutine gPHunterDebrisRoutine;
+extern const VFXRoutine gMegamilpaVFXRoutine;
+extern const VFXRoutine gShotcounterDebrisRoutine;
+extern const VFXRoutine gBatringDebrisRoutine;
+extern const VFXRoutine gSharksealXDebrisRoutine;
+extern const VFXRoutine gDebrisRoutine;
 extern const VFXRoutine gShrimporinVFXRoutine;
-extern const VFXRoutine gVFX25Routine;
-extern const VFXRoutine gIcebonIcedustRoutine;
-extern const VFXRoutine gGhost27Routine;
-extern const VFXRoutine gGhost28Routine;
+extern const VFXRoutine gOmega1wVFXRoutine;
+extern const VFXRoutine gIcebonMistRoutine;
+extern const VFXRoutine gGyroCannonDebrisRoutine;
+extern const VFXRoutine gLamplortDebrisRoutine;
 extern const VFXRoutine gBurningFlameFXRoutine;
-extern const VFXRoutine gGhost30Routine;
-extern const VFXRoutine gGhost31Routine;
-extern const VFXRoutine gGhost32Routine;
-extern const VFXRoutine gGhost33Routine;
+extern const VFXRoutine gBlazinSlashedHalfRoutine;
+extern const VFXRoutine gChildreVFXRoutine;
+extern const VFXRoutine gPAquaVFXRoutine;
+extern const VFXRoutine gSnakecordVFXRoutine;
 extern const VFXRoutine gBallChainRoutine;
 extern const VFXRoutine gOrWormerDustCloudRoutine;
-extern const VFXRoutine gVFX36Routine;
-extern const VFXRoutine gVFX37Routine;
-extern const VFXRoutine gVFX38Routine;
-extern const VFXRoutine gVFX39Routine;
-extern const VFXRoutine gVFX40Routine;
-extern const VFXRoutine gVFX41Routine;
+extern const VFXRoutine gVolteelVFXRoutine;
+extern const VFXRoutine gBabyElfVFXRoutine;
+extern const VFXRoutine gShellunoDebrisRoutine;
+extern const VFXRoutine gCircleWindowRoutine;
+extern const VFXRoutine gDeathtanzVFXRoutine;
+extern const VFXRoutine gHellbatVFXRoutine;
 extern const VFXRoutine gExlifeIndicatorRoutine;
-extern const VFXRoutine gVFX43Routine;
-extern const VFXRoutine gVFX44Routine;
+extern const VFXRoutine gFrozenGeyserShardRoutine;
+extern const VFXRoutine gVirusDeletionRoutine;
 extern const VFXRoutine gIceballParticleRoutine;
-extern const VFXRoutine gVFX46Routine;
-extern const VFXRoutine gVFX47Routine;
+extern const VFXRoutine gTretistaVFXRoutine;
+extern const VFXRoutine gAnubisVFXRoutine;
 extern const VFXRoutine gElfParticleRoutine;
-extern const VFXRoutine gVFX49Routine;
-extern const VFXRoutine gVFX50Routine;
-extern const VFXRoutine gVFX51Routine;
-extern const VFXRoutine gVFX52Routine;
-extern const VFXRoutine gVFX53Routine;
+extern const VFXRoutine gPAquaModVFXRoutine;
+extern const VFXRoutine gCubitVFXRoutine;
+extern const VFXRoutine gLocomoIFDebrisRoutine;
+extern const VFXRoutine gCopyXAuraRoutine;
+extern const VFXRoutine gCopyXIcePtclRoutine;
 extern const VFXRoutine gIcicleParticleRoutine;
-extern const VFXRoutine gVFX55Routine;
-extern const VFXRoutine gVFX56Routine;
-extern const VFXRoutine gVFX57Routine;
-extern const VFXRoutine gVFX58Routine;
-extern const VFXRoutine gVFX59Routine;
-extern const VFXRoutine gVFX60Routine;
-extern const VFXRoutine gVFX61Routine;
-extern const VFXRoutine gVFX62Routine;
-extern const VFXRoutine gVFX63Routine;
-extern const VFXRoutine gGhost64Routine;
-extern const VFXRoutine gGhost65Routine;
-extern const VFXRoutine gGhost66Routine;
-extern const VFXRoutine gGhost67Routine;
-extern const VFXRoutine gGhost68Routine;
-extern const VFXRoutine gGhost69Routine;
-extern const VFXRoutine gGhost70Routine;
-extern const VFXRoutine gGhost71Routine;
-extern const VFXRoutine gGhost72Routine;
-extern const VFXRoutine gGhost73Routine;
+extern const VFXRoutine gCopyXGlowRoutine;
+extern const VFXRoutine gCopyXLaserPtclRoutine;
+extern const VFXRoutine gBlizzackVFXRoutine;
+extern const VFXRoutine gOmega1gVFXRoutine;
+extern const VFXRoutine gPBomberDebrisRoutine;
+extern const VFXRoutine gCapsuleCannonDebrisRoutine;
+extern const VFXRoutine gMothjiroVFXRoutine;
+extern const VFXRoutine gMettaurPropellerDebrisRoutine;
+extern const VFXRoutine gCarrybeeGDebrisRoutine;
+extern const VFXRoutine gOmegaZeroVFXRoutine;
+extern const VFXRoutine gDeathlockDebrisRoutine;
+extern const VFXRoutine gClavekerDebrisRoutine;
+extern const VFXRoutine gPetatriaDebrisRoutine;
+extern const VFXRoutine gPhantomBurstRoutine;
+extern const VFXRoutine gOmegaZXVFXRoutine;
+extern const VFXRoutine gActorVFXRoutine;
+extern const VFXRoutine gMissionSelectRoutine;
+extern const VFXRoutine gShellcrawlerDebrisRoutine;
+extern const VFXRoutine gCannonHopperDebrisRoutine;
 extern const VFXRoutine gCyberSpaceElfRoutine;
-extern const VFXRoutine gGhost75Routine;
+extern const VFXRoutine gCattatankDebrisRoutine;
 extern const VFXRoutine gBossExplosionRoutine;
-extern const VFXRoutine gMinigameIconRoutine;
-extern const VFXRoutine gGhost78Routine;
-extern const VFXRoutine gGhost79Routine;
+extern const VFXRoutine gMinigameVFXRoutine;
+extern const VFXRoutine gCielBonusRoutine;
+extern const VFXRoutine gCielScoreRoutine;
 extern const VFXRoutine gSnowRoutine;
 extern const VFXRoutine gSmallNumberRoutine;
-extern const VFXRoutine gGhost82Routine;
-extern const VFXRoutine gGhost83Routine;
-extern const VFXRoutine gGhost84Routine;
+extern const VFXRoutine gMinigameMellnetDebrisRoutine;
+extern const VFXRoutine gExceedBusterNeoWindowRoutine;
+extern const VFXRoutine gTripleLaserWindowRoutine;
 
 // clang-format off
 const VFXRoutine* const gVFXFnTable[VFX_COUNT] = {
-    [VFX_SMOKE] =  &gSmokeRoutine,
+    [VFX_BATTLE] =  &gBattleVFXRoutine,
     [VFX_BUBBLE] = &gBubbleRoutine,
-    [VFX_CHARGE_EFFECT] =  &gChargeEffectRoutine,
-    [VFX_UNK_003] =  &gSmokeRoutine,
-    [VFX_DEATH_EFFECT] =  &gZeroDeathEffectRoutine,
-    [VFX_PARTICLE] =  &gParticleRoutine,
+    [VFX_Z_CHARGE] =  &gChargeEffectRoutine,
+    [VFX_UNUSED_3] =  &gBattleVFXRoutine,
+    [VFX_TIUN_TIUN] =  &gTiunTiunRoutine,
+    [VFX_PLAYER] =  &gPlayerVFXRoutine,
     [VFX_AFTER_IMAGE] =  &gDashAfterImageRoutine,
-    [VFX_UNK_007] =  &gGhost7Routine,
-    [VFX_UNK_008] =  &gGhost8Routine,
+    [VFX_CRESCENT] =  &gCrescentVFXRoutine,
+    [VFX_SCALED_DASH_DUST] =  &gScaledDashDustRoutine,
     [VFX_THUNDER_EFFECT] =  &gThunderEffectRoutine,
     [VFX_FLAME_EFFECT] = &gFlameEffectRoutine,
     [VFX_ICE_EFFECT] = &gIceEffectRoutine,
     [VFX_RIPPLE] = &gRippleRoutine,
-    [VFX_UNK_013] = &gSmokeRoutine,
-    [VFX_MISSION_ALERT] = &gMissionAlertRoutine,
+    [VFX_UNUSED_13] = &gBattleVFXRoutine,
+    [VFX_TELOP] = &gTelopRoutine,
     [VFX_EMOTION_BUBBLE] = &gEmotionBubbleRoutine,
-    [VFX_SLASHED_ENEMY] = &gSlashedEnemyRoutine,
-    [VFX_UNK_017] = &gGhost17Routine,
-    [VFX_UNK_018] = &gGhost18Routine,
-    [VFX_MEGAMILPA_DEAD] = &gMegamilpaDeadRoutine,
-    [VFX_UNK_020] = &gGhost20Routine,
-    [VFX_BATRING_NECRO] = &gBatringNecroRoutine,
-    [VFX_UNK_022] = &gGhost22Routine,
-    [VFX_NECRO] = &gNecroRoutine,
+    [VFX_BROKEN_PART] = &gBrokenPartRoutine,
+    [VFX_PGUARDIAN_DEBRIS] = &gPGuardianDebrisRoutine,
+    [VFX_PHUNTER_DEBRIS] = &gPHunterDebrisRoutine,
+    [VFX_MEGAMILPA] = &gMegamilpaVFXRoutine,
+    [VFX_SHOTCOUNTER_DEBRIS] = &gShotcounterDebrisRoutine,
+    [VFX_BATRING_DEBRIS] = &gBatringDebrisRoutine,
+    [VFX_SHARKSEAL_X_DEBRIS] = &gSharksealXDebrisRoutine,
+    [VFX_DEBRIS] = &gDebrisRoutine,
     [VFX_SHRIMPORIN] = &gShrimporinVFXRoutine,
-    [VFX_UNK_025] = &gVFX25Routine,
-    [VFX_UNK_026] = &gIcebonIcedustRoutine,
-    [VFX_UNK_027] = &gGhost27Routine,
-    [VFX_UNK_028] = &gGhost28Routine,
+    [VFX_OMEGA1W] = &gOmega1wVFXRoutine,
+    [VFX_ICEBON_MIST] = &gIcebonMistRoutine,
+    [VFX_GYRO_CANNON_DEBRIS] = &gGyroCannonDebrisRoutine,
+    [VFX_LAMPLORT_DEBRIS] = &gLamplortDebrisRoutine,
     [VFX_BURNING_FLAME_FX] = &gBurningFlameFXRoutine,
-    [VFX_UNK_030] = &gGhost30Routine,
-    [VFX_UNK_031] = &gGhost31Routine,
-    [VFX_P_AQUA] = &gGhost32Routine,
-    [VFX_UNK_033] = &gGhost33Routine,
+    [VFX_BLAZIN_SLASHED_HALF] = &gBlazinSlashedHalfRoutine,
+    [VFX_CHILDRE] = &gChildreVFXRoutine,
+    [VFX_P_AQUA] = &gPAquaVFXRoutine,
+    [VFX_SNAKECORD] = &gSnakecordVFXRoutine,
     [VFX_BALLCHAIN] = &gBallChainRoutine,
     [VFX_ORWORMER_DUST_CLOUD] = &gOrWormerDustCloudRoutine,
-    [VFX_UNK_036] = &gVFX36Routine,
-    [VFX_UNK_037] = &gVFX37Routine,
-    [VFX_UNK_038] = &gVFX38Routine,
-    [VFX_UNK_039] = &gVFX39Routine,
-    [VFX_UNK_040] = &gVFX40Routine,
-    [VFX_UNK_041] = &gVFX41Routine,
+    [VFX_VOLTEEL] = &gVolteelVFXRoutine,
+    [VFX_BABY_ELF] = &gBabyElfVFXRoutine,
+    [VFX_SHELLUNO_DEBRIS] = &gShellunoDebrisRoutine,
+    [VFX_CIRCLE_WINDOW] = &gCircleWindowRoutine,
+    [VFX_DEATHTANZ] = &gDeathtanzVFXRoutine,
+    [VFX_HELLBAT] = &gHellbatVFXRoutine,
     [VFX_EXLIFE_INDICATOR] = &gExlifeIndicatorRoutine,
-    [VFX_UNK_043] = &gVFX43Routine,
-    [VFX_UNK_MMBN4_044] = &gVFX44Routine,
+    [VFX_FROZEN_GEYSER_SHARD] = &gFrozenGeyserShardRoutine,
+    [VFX_VIRUS_DELETION] = &gVirusDeletionRoutine,
     [VFX_ICEBALL_PARTICLE] = &gIceballParticleRoutine,
-    [VFX_UNK_046] = &gVFX46Routine,
-    [VFX_UNK_047] = &gVFX47Routine,
+    [VFX_TRETISTA] = &gTretistaVFXRoutine,
+    [VFX_ANUBIS] = &gAnubisVFXRoutine,
     [VFX_ELF_PARTICLE] = &gElfParticleRoutine,
-    [VFX_UNK_049] = &gVFX49Routine,
-    [VFX_UNK_050] = &gVFX50Routine,
-    [VFX_UNK_051] = &gVFX51Routine,
-    [VFX_UNK_052] = &gVFX52Routine,
-    [VFX_UNK_053] = &gVFX53Routine,
+    [VFX_PAQUA_MOD] = &gPAquaModVFXRoutine,
+    [VFX_CUBIT] = &gCubitVFXRoutine,
+    [VFX_LOCOMO_IF_DEBRIS] = &gLocomoIFDebrisRoutine,
+    [VFX_COPYX_AURA] = &gCopyXAuraRoutine,
+    [VFX_COPYX_ICE_PTCL] = &gCopyXIcePtclRoutine,
     [VFX_ICICLE_PARTICLE] = &gIcicleParticleRoutine,
-    [VFX_UNK_055] = &gVFX55Routine,
-    [VFX_COPYX_REFLECTLASER] = &gVFX56Routine,
-    [VFX_UNK_057] = &gVFX57Routine,
-    [VFX_UNK_058] = &gVFX58Routine,
-    [VFX_UNK_059] = &gVFX59Routine,
-    [VFX_UNK_060] = &gVFX60Routine,
-    [VFX_UNK_061] = &gVFX61Routine,
-    [VFX_UNK_062] = &gVFX62Routine,
-    [VFX_UNK_063] = &gVFX63Routine,
-    [VFX_UNK_064] = &gGhost64Routine,
-    [VFX_UNK_065] = &gGhost65Routine,
-    [VFX_UNK_066] = &gGhost66Routine,
-    [VFX_UNK_067] = &gGhost67Routine,
-    [VFX_UNK_068] = &gGhost68Routine,
-    [VFX_UNK_069] = &gGhost69Routine,
-    [VFX_UNK_070] = &gGhost70Routine,
-    [VFX_MISSION_INFO] = &gGhost71Routine,
-    [VFX_UNK_072] = &gGhost72Routine,
-    [VFX_UNK_073] = &gGhost73Routine,
+    [VFX_COPYX_GLOW] = &gCopyXGlowRoutine,
+    [VFX_COPYX_LASER_PTCL] = &gCopyXLaserPtclRoutine,
+    [VFX_BLIZZACK] = &gBlizzackVFXRoutine,
+    [VFX_OMEGA1G] = &gOmega1gVFXRoutine,
+    [VFX_PBOMBER_DEBRIS] = &gPBomberDebrisRoutine,
+    [VFX_CAPSULE_CANNON_DEBRIS] = &gCapsuleCannonDebrisRoutine,
+    [VFX_MOTHJIRO] = &gMothjiroVFXRoutine,
+    [VFX_METTAUR_PROPELLER_DEBRIS] = &gMettaurPropellerDebrisRoutine,
+    [VFX_CARRYBEE_G_DEBRIS] = &gCarrybeeGDebrisRoutine,
+    [VFX_OMEGA_ZERO] = &gOmegaZeroVFXRoutine,
+    [VFX_DEATHLOCK_DEBRIS] = &gDeathlockDebrisRoutine,
+    [VFX_CLAVEKER_DEBRIS] = &gClavekerDebrisRoutine,
+    [VFX_PETATRIA_DEBRIS] = &gPetatriaDebrisRoutine,
+    [VFX_PHANTOM_BURST] = &gPhantomBurstRoutine,
+    [VFX_OMEGA_ZX] = &gOmegaZXVFXRoutine,
+    [VFX_ACTOR] = &gActorVFXRoutine,
+    [VFX_MISSION_SELECT] = &gMissionSelectRoutine,
+    [VFX_SHELLCRAWLER_DEBRIS] = &gShellcrawlerDebrisRoutine,
+    [VFX_CANNON_HOPPER_DEBRIS] = &gCannonHopperDebrisRoutine,
     [VFX_CS_ELF] = &gCyberSpaceElfRoutine,
-    [VFX_UNK_075] = &gGhost75Routine,
+    [VFX_CATTATANK_DEBRIS] = &gCattatankDebrisRoutine,
     [VFX_BOSS_EXPLOSION] = &gBossExplosionRoutine,
-    [VFX_MINIGAME_ICON] = &gMinigameIconRoutine,
-    [VFX_UNK_078] = &gGhost78Routine,
-    [VFX_UNK_079] = &gGhost79Routine,
-    [VFX_UNK_080] = &gSnowRoutine,
+    [VFX_MINIGAME] = &gMinigameVFXRoutine,
+    [VFX_CIEL_BONUS] = &gCielBonusRoutine,
+    [VFX_CIEL_SCORE] = &gCielScoreRoutine,
+    [VFX_SNOW] = &gSnowRoutine,
     [VFX_SMALL_NUMBER] = &gSmallNumberRoutine,
-    [VFX_UNK_082] = &gGhost82Routine,
-    [VFX_UNK_083] = &gGhost83Routine,
-    [VFX_UNK_084] = &gGhost84Routine,
+    [VFX_MINIGAME_MELLNET_DEBRIS] = &gMinigameMellnetDebrisRoutine,
+    [VFX_EXCEED_BUSTER_NEO_WINDOW] = &gExceedBusterNeoWindowRoutine,
+    [VFX_TRIPLE_LASER_WINDOW] = &gTripleLaserWindowRoutine,
 };
 // clang-format on

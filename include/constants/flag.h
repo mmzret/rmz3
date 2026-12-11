@@ -1,17 +1,17 @@
-#ifndef GUARD_RMZ3_CONST_FLAG_H
-#define GUARD_RMZ3_CONST_FLAG_H
+#ifndef __INCLUDE_CONSTANTS_FLAG_H__
+#define __INCLUDE_CONSTANTS_FLAG_H__
 
-// gCurStory.s.gameflags
+// gRunProgress.progress.flags
 #define FLAG_HARD 0
 #define FLAG_ULTIMATE 1
 #define FLAG_2 2
-#define FLAG_3 3
+#define FLAG_RESUME_SAVED_STAGE 3  // Play_SystemSaveScreen でセーブしたときに立つ, そのデータをロードするとベースではなく stageID のステージから始める
 #define IN_CYBERSPACE 4
 #define IS_FREERUN 5
 #define DEMO_PLAY 6
-#define FLAG_SPACE_CRAFT_DONE 7
+#define FLAG_SPACECRAFT_DONE 7
 #define FLAG_8 8
-#define FLAG_9 9  // シミュレーションの結果が出るまで...
+#define FLAG_GOT_ROD_AND_SHIELD 9  // セルヴォからリコイルロッドとシールドブーメランを受け取った (シミュレーションの結果が出るまでは立っていない)
 #define FLAG_10 10
 #define FLAG_FIRST4_DONE 11   // Clear first 4 missions (Volcano, Ocean, RepairFactory, OldResidential)
 #define FLAG_MISSILE_DONE 12  // Clear Missile Factory
@@ -25,7 +25,7 @@
 #define FLAG_BRAIN_CONTROL 20    // オメガによる洗脳
 #define FLAG_SUBARCADIA_DONE 21  // Clear Sub Arcadia missions
 #define FLAG_22 22
-#define FLAG_23 23
+#define FLAG_PHANTOM_DEFEATED 23  // アンダー・アルカディアのサイバー空間でファントムを倒した
 #define FLAG_BOSS_RUSH_0 24
 #define FLAG_BOSS_RUSH_1 25
 #define FLAG_BOSS_RUSH_2 26
@@ -47,13 +47,13 @@
 #define FLAG_OCEAN_BTN_2 42
 #define FLAG_OCEAN_BTN_3 43
 #define FLAG_OCEAN_BTN_4 44
-#define FLAG_45 45
-#define FLAG_46 46
-#define FLAG_47 47
-#define FLAG_48 48
-#define FLAG_49 49
-#define FLAG_BUSTER_ONLY 50  // 今のところバスターのみ使用している
-#define FLAG_SABER_ONLY 51   // 今のところセイバーのみ使用している
+#define FLAG_EYE_CANNON_0_DESTROYED 45  // ヘルバットのステージの Eye Cannon (4 体) をそれぞれ壊した, 壊した数だけ Bee Server が出す Mellnet が減る
+#define FLAG_EYE_CANNON_1_DESTROYED 46
+#define FLAG_EYE_CANNON_2_DESTROYED 47
+#define FLAG_EYE_CANNON_3_DESTROYED 48
+#define FLAG_GIANT_ELEVATOR_WALL_BROKEN 49  // 巨大エレベーターの壊せる壁を壊した (Progress_Load で下ろす)
+#define FLAG_BUSTER_ONLY 50                 // 今のところバスターのみ使用している
+#define FLAG_SABER_ONLY 51                  // 今のところセイバーのみ使用している
 #define FLAG_52 52
 #define FLAG_53 53
 #define FLAG_54 54
@@ -67,4 +67,4 @@
 #define FLAG_62 62
 #define FLAG_63 63
 
-#endif  // GUARD_RMZ3_CONST_FLAG_H
+#endif  // __INCLUDE_CONSTANTS_FLAG_H__

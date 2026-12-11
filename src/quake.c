@@ -2,6 +2,8 @@
 
 #include "global.h"
 
+QuakeManager gQuakeManager;  // 0x020300F0
+
 static void clearQuakeManager(void);
 
 void ClearQuakeManager(void) {

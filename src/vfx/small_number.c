@@ -1,227 +1,131 @@
+#include "entity_pool.h"
 #include "global.h"
 #include "vfx.h"
 
-// SecretDisk Number when Zero gain on field
+// ゼロがシークレットディスクを拾ったときに出る 3 桁のディスク番号, 1 桁ごとに 1 体の VFX
+// Entity.work[2] は表示する数字 (0..9), work[3] は桁 (0 が一の位)
 
-static void Ghost81_Init(struct VFX* vfx);
-static void Ghost81_Update(struct VFX* vfx);
-static void Ghost81_Die(struct VFX* vfx);
-
-// clang-format off
-const VFXRoutine gSmallNumberRoutine = {
-    [ENTITY_INIT] =      (void*)Ghost81_Init,
-    [ENTITY_UPDATE] =    (void*)Ghost81_Update,
-    [ENTITY_DIE] =       (void*)Ghost81_Die,
-    [ENTITY_DISAPPEAR] = (void*)DeleteVFX,
-    [ENTITY_EXIT] =      (void*)DeleteEntity,
+// Entity.mode[1]
+enum {
+  SMALL_NUMBER_WAIT = 0,  // 桁ごとにずらして待つ
+  SMALL_NUMBER_HOP,       // 跳ねて元の高さへ戻る
+  SMALL_NUMBER_HOLD,      // 止まって見せる
+  SMALL_NUMBER_BLINK,     // 点滅して消える
 };
-// clang-format on
 
-NAKED bool8 CreateSmallNumber(s32 x, s32 y, u8 value) {
-  asm(".syntax unified\n\
-	push {r4, r5, r6, r7, lr}\n\
-	mov r7, sl\n\
-	mov r6, sb\n\
-	mov r5, r8\n\
-	push {r5, r6, r7}\n\
-	sub sp, #0x10\n\
-	adds r7, r0, #0\n\
-	str r1, [sp, #0xc]\n\
-	lsls r2, r2, #0x18\n\
-	lsrs r2, r2, #0x18\n\
-	mov r8, r2\n\
-	movs r0, #0\n\
-	mov sb, r0\n\
-	movs r6, #0\n\
-	ldr r2, _080C9370 @ =0x0836DA44\n\
-	mov sl, r2\n\
-	mov r4, sp\n\
-	movs r5, #2\n\
-_080C9358:\n\
-	ldr r0, _080C9374 @ =gVFXHeaderPtr\n\
-	ldr r0, [r0]\n\
-	bl AllocEntityLast\n\
-	adds r1, r0, #0\n\
-	str r1, [r4]\n\
-	cmp r1, #0\n\
-	bne _080C9378\n\
-	movs r0, #1\n\
-	mov sb, r0\n\
-	b _080C9394\n\
-	.align 2, 0\n\
-_080C9370: .4byte gVFXFnTable+(81*4)\n\
-_080C9374: .4byte gVFXHeaderPtr\n\
-_080C9378:\n\
-	adds r2, r1, #0\n\
-	adds r2, #0x25\n\
-	movs r0, #1\n\
-	strb r0, [r2]\n\
-	movs r0, #0x51\n\
-	strb r0, [r1, #9]\n\
-	mov r2, sl\n\
-	ldr r0, [r2]\n\
-	ldr r0, [r0]\n\
-	str r0, [r1, #0x14]\n\
-	strh r6, [r1, #0x20]\n\
-	adds r0, r1, #0\n\
-	adds r0, #0x22\n\
-	strb r6, [r0]\n\
-_080C9394:\n\
-	adds r4, #4\n\
-	subs r5, #1\n\
-	cmp r5, #0\n\
-	bge _080C9358\n\
-	mov r0, sb\n\
-	cmp r0, #0\n\
-	beq _080C93E0\n\
-	movs r2, #0xfe\n\
-	mov r8, r2\n\
-	ldr r7, _080C93DC @ =gVFXFnTable\n\
-	mov r3, sp\n\
-	movs r6, #0xfd\n\
-	movs r4, #3\n\
-	movs r5, #2\n\
-_080C93B0:\n\
-	ldr r2, [r3]\n\
-	cmp r2, #0\n\
-	beq _080C93CE\n\
-	ldrb r1, [r2, #0xa]\n\
-	mov r0, r8\n\
-	ands r0, r1\n\
-	ands r0, r6\n\
-	strb r0, [r2, #0xa]\n\
-	ldrb r0, [r2, #9]\n\
-	lsls r0, r0, #2\n\
-	adds r0, r0, r7\n\
-	str r4, [r2, #0xc]\n\
-	ldr r0, [r0]\n\
-	ldr r0, [r0, #0xc]\n\
-	str r0, [r2, #0x14]\n\
-_080C93CE:\n\
-	adds r3, #4\n\
-	subs r5, #1\n\
-	cmp r5, #0\n\
-	bge _080C93B0\n\
-	movs r0, #0\n\
-	b _080C941A\n\
-	.align 2, 0\n\
-_080C93DC: .4byte gVFXFnTable\n\
-_080C93E0:\n\
-	movs r0, #0x80\n\
-	lsls r0, r0, #4\n\
-	adds r7, r7, r0\n\
-	movs r5, #0\n\
-	mov r6, sp\n\
-_080C93EA:\n\
-	ldr r4, [r6]\n\
-	str r7, [r4, #0x54]\n\
-	ldr r2, _080C942C @ =0xFFFFF800\n\
-	adds r7, r7, r2\n\
-	ldr r0, [sp, #0xc]\n\
-	str r0, [r4, #0x58]\n\
-	mov r0, r8\n\
-	movs r1, #0xa\n\
-	bl __umodsi3\n\
-	strb r0, [r4, #0x12]\n\
-	ldm r6!, {r0}\n\
-	strb r5, [r0, #0x13]\n\
-	mov r0, r8\n\
-	movs r1, #0xa\n\
-	bl __udivsi3\n\
-	lsls r0, r0, #0x18\n\
-	lsrs r0, r0, #0x18\n\
-	mov r8, r0\n\
-	adds r5, #1\n\
-	cmp r5, #2\n\
-	ble _080C93EA\n\
-	movs r0, #1\n\
-_080C941A:\n\
-	add sp, #0x10\n\
-	pop {r3, r4, r5}\n\
-	mov r8, r3\n\
-	mov sb, r4\n\
-	mov sl, r5\n\
-	pop {r4, r5, r6, r7}\n\
-	pop {r1}\n\
-	bx r1\n\
-	.align 2, 0\n\
-_080C942C: .4byte 0xFFFFF800\n\
- .syntax divided\n");
+static void SmallNumber_Init(VFX*);
+static void SmallNumber_Update(VFX*);
+static void SmallNumber_Die(VFX*);
+
+const VFXRoutine gSmallNumberRoutine = {
+    [ENTITY_INIT] = (void*)SmallNumber_Init,
+    [ENTITY_UPDATE] = (void*)SmallNumber_Update,
+    [ENTITY_DIE] = (void*)SmallNumber_Die,
+    [ENTITY_DISAPPEAR] = (void*)DeleteVFX,
+    [ENTITY_EXIT] = (void*)DeleteEntity,
+};
+
+// 1 体でも作れなければ作った分を消して FALSE を返す
+bool8 CreateSmallNumber(s32 x, s32 y, u8 value) {
+  VFX* digits[3];
+  bool8 failed = FALSE;
+  s32 i;
+  for (i = 0; i < 3; i++) {
+    VFX* p = digits[i] = AllocEntityLast(gVFXHeaderPtr);
+    if (p == NULL) {
+      failed = TRUE;
+    } else {
+      INIT_VFX_ROUTINE(p, VFX_SMALL_NUMBER);
+    }
+  }
+  if (failed) {
+    for (i = 0; i < 3; i++) {
+      VFX* p = digits[i];
+      if (p != NULL) {
+        p->flags &= ~DISPLAY;
+        p->flags &= ~FLIPABLE;
+        SET_VFX_ROUTINE(p, ENTITY_DISAPPEAR);
+      }
+    }
+    return FALSE;
+  }
+  x += PIXEL(8);
+  for (i = 0; i < 3; i++) {
+    digits[i]->pos.x = x;
+    x -= PIXEL(8);
+    digits[i]->pos.y = y;
+    digits[i]->work[2] = value % 10;
+    digits[i]->work[3] = i;
+    value /= 10;
+  }
+  return TRUE;
 }
 
-// --------------------------------------------
+static const u8 sSmallNumberInitModes[4];
 
-static const u8 u8_ARRAY_0836fa3c[4];
-
-static void Ghost81_Init(struct VFX* p) {
+static void SmallNumber_Init(VFX* p) {
   SET_VFX_ROUTINE(p, ENTITY_UPDATE);
-  (p->s).mode[1] = u8_ARRAY_0836fa3c[(p->s).work[0]];
-  (p->s).flags |= FLIPABLE;
-  (p->s).flags |= DISPLAY;
-  InitNonAffineMotion(&p->s);
-  Ghost81_Update(p);
+  p->mode[1] = sSmallNumberInitModes[p->work[0]];
+  p->flags |= FLIPABLE;
+  p->flags |= DISPLAY;
+  EnableSpriteAnimation_Normal(p);
+  SmallNumber_Update(p);
 }
 
-// --------------------------------------------
+static void SmallNumber_Wait(VFX*);
+static void SmallNumber_Hop(VFX*);
+static void SmallNumber_Hold(VFX*);
+static void SmallNumber_Blink(VFX*);
 
-static void FUN_080c94a8(struct VFX* p);
-static void FUN_080c94e4(struct VFX* p);
-static void FUN_080c955c(struct VFX* p);
-static void FUN_080c9594(struct VFX* p);
-
-static void Ghost81_Update(struct VFX* p) {
-  static VFXFunc const sUpdates[] = {
-      FUN_080c94a8,
-      FUN_080c94e4,
-      FUN_080c955c,
-      FUN_080c9594,
+static void SmallNumber_Update(VFX* p) {
+  static const VFXFunc sSmallNumberUpdates[] = {
+      SmallNumber_Wait,
+      SmallNumber_Hop,
+      SmallNumber_Hold,
+      SmallNumber_Blink,
   };
-  (sUpdates[(p->s).mode[1]])(p);
+  (sSmallNumberUpdates[p->mode[1]])(p);
 }
 
-// --------------------------------------------
+static void SmallNumber_Die(VFX* p) { SET_VFX_ROUTINE(p, ENTITY_EXIT); }
 
-static void Ghost81_Die(struct VFX* p) { SET_VFX_ROUTINE(p, ENTITY_EXIT); }
-
-// --------------------------------------------
-
-static void FUN_080c94a8(struct VFX* p) {
-  switch ((p->s).mode[2]) {
+static void SmallNumber_Wait(VFX* p) {
+  switch (p->mode[2]) {
     case 0: {
-      (p->s).flags &= ~DISPLAY;
-      (p->s).unk_coord.x = (p->s).work[3] * 4;
-      (p->s).mode[2]++;
-      FALLTHROUGH
+      p->flags &= ~DISPLAY;
+      UNK_COORD(p)->x = p->work[3] * 4;
+      p->mode[2]++;
+      FALLTHROUGH;
     }
     case 1: {
-      if ((p->s).unk_coord.x == 0) {
-        (p->s).mode[1] = ENTITY_UPDATE;
-        (p->s).mode[2] = 0;
+      if (UNK_COORD(p)->x == 0) {
+        p->mode[1] = SMALL_NUMBER_HOP;
+        p->mode[2] = 0;
       }
-      (p->s).unk_coord.x--;
+      UNK_COORD(p)->x--;
       break;
     }
   }
 }
 
-static void FUN_080c94e4(struct VFX* p) {
-  switch ((p->s).mode[2]) {
+static void SmallNumber_Hop(VFX* p) {
+  switch (p->mode[2]) {
     case 0: {
-      (p->s).spr.oam.priority = 0;
-      (p->s).renderPrio = 0;
-      (p->s).flags |= DISPLAY;
-      (p->s).unk_coord.y = (p->s).coord.y;
-      (p->s).d.y = -0x300;
-      SetSpriteAnimation(p, MOTION(SM209_NUMBER, (p->s).work[2]));
-      (p->s).mode[2]++;
-      FALLTHROUGH
+      p->spr.oam.priority = 0;
+      p->renderPrio = 0;
+      p->flags |= DISPLAY;
+      UNK_COORD(p)->y = p->pos.y;
+      VELOCITY(p)->y = -PIXEL(3);
+      SetSpriteAnimation(p, MOTION(OM209_NUMBER, p->work[2]));
+      p->mode[2]++;
+      FALLTHROUGH;
     }
     case 1: {
-      (p->s).d.y += 0x40;
-      (p->s).coord.y += (p->s).d.y;
-      if ((p->s).coord.y > (p->s).unk_coord.y) {
-        (p->s).coord.y = (p->s).unk_coord.y;
-        (p->s).mode[1] = 2, (p->s).mode[2] = 0;
+      VELOCITY(p)->y += PIXEL(0.25);
+      p->pos.y += VELOCITY(p)->y;
+      if (p->pos.y > UNK_COORD(p)->y) {
+        p->pos.y = UNK_COORD(p)->y;
+        p->mode[1] = SMALL_NUMBER_HOLD, p->mode[2] = 0;
       }
       UpdateSpriteAnimation(p);
       break;
@@ -229,40 +133,40 @@ static void FUN_080c94e4(struct VFX* p) {
   }
 }
 
-static void FUN_080c955c(struct VFX* p) {
-  switch ((p->s).mode[2]) {
+static void SmallNumber_Hold(VFX* p) {
+  switch (p->mode[2]) {
     case 0: {
-      (p->s).unk_coord.x = (2 - (p->s).work[3]) * 4 + 60;
-      (p->s).mode[2]++;
-      FALLTHROUGH
+      UNK_COORD(p)->x = (2 - p->work[3]) * 4 + 60;
+      p->mode[2]++;
+      FALLTHROUGH;
     }
     case 1: {
-      (p->s).unk_coord.x--;
-      if ((p->s).unk_coord.x == 0) {
-        (p->s).mode[1] = 3, (p->s).mode[2] = 0;
+      UNK_COORD(p)->x--;
+      if (UNK_COORD(p)->x == 0) {
+        p->mode[1] = SMALL_NUMBER_BLINK, p->mode[2] = 0;
       }
       break;
     }
   }
 }
 
-static void FUN_080c9594(struct VFX* p) {
-  switch ((p->s).mode[2]) {
+static void SmallNumber_Blink(VFX* p) {
+  switch (p->mode[2]) {
     case 0: {
-      (p->s).unk_coord.x = 0x10;
-      (p->s).mode[2]++;
+      UNK_COORD(p)->x = 0x10;
+      p->mode[2]++;
       break;
     }
     case 1: {
-      if ((p->s).unk_coord.x & 2) {
-        (p->s).flags |= DISPLAY;
+      if (UNK_COORD(p)->x & 2) {
+        p->flags |= DISPLAY;
       } else {
-        (p->s).flags &= ~DISPLAY;
+        p->flags &= ~DISPLAY;
       }
-      (p->s).unk_coord.x--;
-      if ((p->s).unk_coord.x == 0) {
-        (p->s).flags &= ~DISPLAY;
-        (p->s).flags &= ~FLIPABLE;
+      UNK_COORD(p)->x--;
+      if (UNK_COORD(p)->x == 0) {
+        p->flags &= ~DISPLAY;
+        p->flags &= ~FLIPABLE;
         SET_VFX_ROUTINE(p, ENTITY_DISAPPEAR);
       }
       break;
@@ -270,4 +174,4 @@ static void FUN_080c9594(struct VFX* p) {
   }
 }
 
-static const u8 u8_ARRAY_0836fa3c[4] = {0, 0, 0, 0};
+static const u8 sSmallNumberInitModes[4] = {0, 0, 0, 0};

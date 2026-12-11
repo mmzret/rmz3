@@ -1,24 +1,52 @@
-#ifndef GUARD_RMZ3_STAGE_RUN_H
-#define GUARD_RMZ3_STAGE_RUN_H
+#ifndef __INCLUDE_STAGERUN_H__
+#define __INCLUDE_STAGERUN_H__
 
 #include "camera.h"
-#include "common.h"
 #include "entity.h"
-#include "game.h"
-#include "gba/types.h"
-#include "script.h"
+#include "gba/gba.h"
+#include "input_bits.h"
+#include "stage/sunken_library.h"
+#include "stage/volcano.h"
+#include "types.h"
+#include "vm.h"
 
+struct Crossbyne;
 struct Renderer;
 
-#define IS_DISK_UNLOCKED(flagbits, disk_id) ((flagbits[disk_id >> 2] & 0x0F) >> (disk_id & 3))
+// disk_id 番 (0 始まり) のシークレットディスクを入手済みなら 1
+#define IS_DISK_UNLOCKED(flagbits, disk_id)                        \
+  ({                                                               \
+    const u8* _flagbits = (flagbits);                              \
+    (((_flagbits[(disk_id) >> 2] & 0x0F) >> ((disk_id) & 3)) & 1); \
+  })
 
-#define UNLOCK_DISK(flagbits, disk_id)                    \
-  {                                                       \
-    (flagbits)[(disk_id) >> 2] |= (1 << ((disk_id) & 3)); \
+// disk_id 番 (0 始まり) のシークレットディスクを解析済みなら 1
+#define IS_DISK_ANALYZED(flagbits, disk_id)                     \
+  ({                                                            \
+    const u8* _flagbits = (flagbits);                           \
+    ((_flagbits[(disk_id) >> 2] >> (4 + ((disk_id) & 3))) & 1); \
+  })
+
+#define UNLOCK_DISK(flagbits, disk_id)                      \
+  {                                                         \
+    u8* __flagbits = (flagbits);                            \
+    (__flagbits)[(disk_id) >> 2] |= (1 << ((disk_id) & 3)); \
+  }
+
+#define LOCK_DISK(flagbits, disk_id)                         \
+  {                                                          \
+    u8* __flagbits = (flagbits);                             \
+    (__flagbits)[(disk_id) >> 2] &= ~(1 << ((disk_id) & 3)); \
+  }
+
+#define SET_DISK_ANALYZED(flagbits, disk_id)                      \
+  {                                                               \
+    u8* __flagbits = (flagbits);                                  \
+    (__flagbits)[(disk_id) >> 2] |= (1 << (((disk_id) & 3) + 4)); \
   }
 
 // StageRun.missionStatus
-#define MISSION_STAY (1 << 0)         // ランが有効な間にセットされるフラグ (このbitをクリアすると GameLoop_EndRun が実行され、ランが終了する)
+#define MISSION_STAY (1 << 0)         // ランが有効な間にセットされるフラグ (このbitをクリアすると Play_EndRun が実行され、ランが終了する)
 #define MISSION_B1 (1 << 1)           // ???
 #define STOP_TIME_COUNT (1 << 2)      // クリアタイムとプレイ時間のカウントが止まる 参照: 080ee868
 #define MISSION_PLAYER_DEAD (1 << 3)  // プレイヤー(ゼロ)が死ぬと MISSION_STAY のクリアと共に　セットされるフラグ
@@ -28,91 +56,63 @@ struct Renderer;
 #define SKIPPABLE_CUTSCENE (1 << 7)   // すでに見たことのある(STARTボタンでスキップ可能な)イベントシーンの間にセットされる
 
 // ステージの地形情報とは関係ない、ミッションで立つフラグやチェックポイントなど、プレイヤーロジック的なデータを管理する構造体　なんだけど　良い名前が思いつかない
-struct StageRun {
-  u16 id;                     // 0x00, Stage ID, initResistanceBase (0x080160BC) のように　レジスタンスベースにいるけど、 .id は STAGE_WEILS_LABO ということもある
+typedef struct StageRun {
+  u16 id;                     // 0x00, Stage ID, ResistanceBase_Init (0x080160BC) のように　レジスタンスベースにいるけど、 .id は ST_WEILS_LABO ということもある
   u8 checkpoint;              // 0x02, リトライ時の再開地点
   u8 checkpointResultScreen;  // 0x03
-  KEY_INPUT input;            // 0x04, 現在の入力 gJoypad->inputをコピー
-  KEY_INPUT unk_06;           // 0x06
+  InputBits input;            // 0x04, ゲームに渡すキー入力, VM_UpdateInput が gInput[0].held か vm->forcedKey から決める
+  InputBits input2;           // 0x06, input の gInput[1] 版, gInput[1] はキーを読まないので forcedKey のとき以外は 0, 読む所は無い
   u16 missionStatus;          // 0x08, 上のマクロ参照
   u16 unk_0a;                 // 0x0A
   u32 frame;                  // 0x0C, チェックポイントに降り立ってからステージ内で経過したフレーム、リトライするとリセット
-  struct VM vm;               // 0x10
+  VM vm;                      // 0x10
   struct Renderer* renderer;  // 0x178, 常に &gGameState.rendererMain
   u8 stageEventPhase;         // 0x17C
-  u8 unk_17d;                 // 0x17D
-  // ここからはステージによる？
-  u16 searchDataFlags;     // 0x17E, 水没した図書館でゲットしたデータを表すフラグ, bit0: Weil, bit1: Omega, bit2: Dark elf, bit3: Elf war
-  u32 searchDataIdx;       // 0x180, 水没した図書館: 直近にゲットしたデータのidx(0,1,2,3), 巨大エレベーター: エレベーターで倒した雑魚敵の数?
-  u32 remainingTimeFrame;  // 0x184, 30秒間耐え切るイベントとかの残り時間
-  u32 unk_188;             // 0x188
-  u32 unk_18c;             // 0x18C
-  u32 volteelRNG;          // 0x190, 0x0801f7ea で gStageRun からのオフセットでアクセスしているので StageRun 構造体のメンバっぽい
-};
-static_assert(sizeof(struct StageRun) == 404);
+  u8 stageEventSubPhase;      // 0x17D, フェーズの中の段階
+  u16 data;                   // 0x17E, ステージごとの作業用 (水没した図書館: 取ったデータのビット, 巨大エレベーター: 雑魚を出すタイマー, 火山: 出したクロスバインの数)
+  u32 work32;                 // 0x180, ステージごとの作業用 (デモプレイ中の残りフレーム, 水没した図書館: 直近に取ったデータの番号 など)
+  s32 remainingTimeFrame;     // 0x184, HUD に出す残り時間
+  union {
+    // この部分を使うのは今の所, 火山 と 水没した図書館 のステージのみ
+    VolcanoRunSlot volcano[66];       // ST_VOLCANO
+    SunkenLibraryRunState sunkenLib;  // ST_SUNKEN_LIBRARY
+    u8 raw[264];
+  } stage;  // 0x188, ステージ固有の状態
+} StageRun;
+static_assert(sizeof(StageRun) == 656);
 
-// 0x0203dc50
-struct StageDiskManager {
-  u8* disk;             // = GameSavedata.disk (addr: 0x02036e78)
-  u8 stageDiskIDs[10];  // ステージ中で取得したシークレットディスクのIDの配列, フリーランしたときに今まで取ったディスクのIDがなかったのでステージランごとの記録
-  u8 stageDiskCount;    // ステージ中で取得したシークレットディスクの枚数
-  u8 _;
-};  // 16 bytes
-static_assert(sizeof(struct StageDiskManager) == 16);
+typedef struct {
+  u8* disk;                   // 0x0, GameSaveData.disk
+  DiskIDu8 stageDiskIDs[10];  // 0x4, ステージ中で取得したシークレットディスクのIDの配列, フリーランしたときに今まで取ったディスクのIDがなかったのでステージランごとの記録
+  u8 stageDiskCount;          // 0xE, ステージ中で取得したシークレットディスクの枚数
+  u8 _;                       // 0xF, padding
+} StageDiskManager;
+static_assert(sizeof(StageDiskManager) == 16);
 
-extern struct StageRun gStageRun;
-extern struct StageDiskManager gStageDiskManager;
-extern const GameCommand** gStageScriptList[STAGE_COUNT];
+extern StageRun gStageRun;
 
-typedef s16 (*StageRunFunc)(struct StageRun*);  // s16 を返す根拠は 0x0801bac8
+// 今のステージのカメラ (gStageRun.vm.camera) を指す
+#define CAM (&gStageRun.vm.camera)
 
-void InitStageRun(u8 stageID);
-void LoadStageRun(u8 stageID, u8 checkPoint);
-void ClearStageRun(struct Renderer* r);
+extern StageDiskManager gStageDiskManager;  // 0x0203DC50
+extern const ScriptCmd* const* const gStageScriptList[STAGE_COUNT];
+
+typedef s16 (*StageRunFunc)(StageRun*);  // s16 を返す根拠は 0x0801bac8
+
+void StageRun_Init(u8 stageID);
+void StageRun_Load(u8 stageID, u8 checkPoint);
+void StageRun_Clear(struct Renderer* r);
 bool32 StageRun_Update(bool8 paused);
 void StageRun_Render(bool8 paused);
-void UpdateStoryFlag(void);
-void setStageCheckpoint(u8 cp);
-void setStageCheckpoint2(u8 cp);
-void ApplyGiantElf(struct StageRun* p);
+void StageRun_End(void);
+void StageRun_SetCheckpoint(u8 cp);
+void StageRun_SetResultCheckpoint(u8 cp);
+void StageRun_ApplyGiantElf(StageRun* p);
 
 // --------------------------------------------
 
-s16 Stage0_MissionUpdate(struct StageRun* p);
-s16 SpaceCraft_MissionUpdate(struct StageRun* p);
-s16 Volcano_MissionUpdate(struct StageRun* p);
-s16 Ocean_MissionUpdate(struct StageRun* p);
-s16 RepairFactory_MissionUpdate(struct StageRun* p);
-s16 OldResidential_MissionUpdate(struct StageRun* p);
-s16 MissileFactory_MissionUpdate(struct StageRun* p);
-s16 TwilightDesert_MissionUpdate(struct StageRun* p);
-s16 AnatreForest_MissionUpdate(struct StageRun* p);
-s16 IceBase_MissionUpdate(struct StageRun* p);
-s16 AreaX2_MissionUpdate(struct StageRun* p);
-s16 EnergyFacility_MissionUpdate(struct StageRun* p);
-s16 SnowyPlains_MissionUpdate(struct StageRun* p);
-s16 SunkenLib_MissionUpdate(struct StageRun* p);
-s16 GiantElevator_MissionUpdate(struct StageRun* p);
-s16 SubArcadia_MissionUpdate(struct StageRun* p);
-s16 WeilLabo_MissionUpdate(struct StageRun* p);
-s16 ResistanceBase_Update(struct StageRun* p);
+s16 Stage0_MissionUpdate(StageRun* p);
 
 // --------------------------------------------
 
-s16 SpaceCraft_FreeUpdate(struct StageRun* p);
-s16 Volcano_FreeUpdate(struct StageRun* p);
-s16 Ocean_FreeUpdate(struct StageRun* p);
-s16 RepairFactory_FreeUpdate(struct StageRun* p);
-s16 OldResidential_FreeUpdate(struct StageRun* p);
-s16 MissileFactory_FreeUpdate(struct StageRun* p);
-s16 TwilightDesert_FreeUpdate(struct StageRun* p);
-s16 AnatreForest_FreeUpdate(struct StageRun* p);
-s16 IceBase_FreeUpdate(struct StageRun* p);
-s16 AreaX2_FreeUpdate(struct StageRun* p);
-s16 EnergyFacility_FreeUpdate(struct StageRun* p);
-s16 SnowyPlains_FreeUpdate(struct StageRun* p);
-s16 SunkenLib_FreeUpdate(struct StageRun* p);
-s16 GiantElevator_FreeUpdate(struct StageRun* p);
-s16 SubArcadia_FreeUpdate(struct StageRun* p);
-
-#endif  // GUARD_RMZ3_STAGE_RUN_H
+#endif  // __INCLUDE_STAGERUN_H__

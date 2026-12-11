@@ -1,0 +1,741 @@
+	.include "asm/macros.inc"
+  .balign 4
+  .section .rodata
+
+.global gCharaMetaspriteTable
+gCharaMetaspriteTable:
+  .word gCharaMetasprite_zero_idle
+  .word gCharaMetasprite_zero_dying
+  .word gCharaMetasprite_zero_run
+  .word gCharaMetasprite_zero_dash
+  .word gCharaMetasprite_zero_air
+  .word gCharaMetasprite_zero_wall
+  .word gCharaMetasprite_zero_wall_jump
+  .word gCharaMetasprite_zero_ladder
+  .word gCharaMetasprite_zero_buster_buster
+  .word gCharaMetasprite_zero_buster_run
+  .word gCharaMetasprite_zero_buster_dash
+  .word gCharaMetasprite_zero_buster_air
+  .word gCharaMetasprite_zero_buster_wall
+  .word gCharaMetasprite_zero_buster_ladder
+  .word gCharaMetasprite_zero_saber_triple_slash_1
+  .word gCharaMetasprite_zero_saber_triple_slash_2
+  .word gCharaMetasprite_zero_saber_triple_slash_3
+  .word gCharaMetasprite_zero_saber_slash_up
+  .word gCharaMetasprite_zero_saber_split_heaven
+  .word gCharaMetasprite_zero_saber_throw_blade
+  .word gCharaMetasprite_zero_saber_charge
+  .word gCharaMetasprite_zero_saber_run_1
+  .word gCharaMetasprite_zero_saber_run_2
+  .word gCharaMetasprite_zero_saber_dash
+  .word gCharaMetasprite_zero_saber_gale
+  .word gCharaMetasprite_zero_saber_air
+  .word gCharaMetasprite_zero_saber_air_rolling
+  .word gCharaMetasprite_zero_saber_smash
+  .word gCharaMetasprite_zero_saber_wall
+  .word gCharaMetasprite_zero_saber_ladder
+  .word gCharaMetasprite_zero_rod_rod
+  .word gCharaMetasprite_zero_rod_up
+  .word gCharaMetasprite_zero_rod_down
+  .word gCharaMetasprite_zero_rod_air
+  .word gCharaMetasprite_zero_rod_up_air
+  .word gCharaMetasprite_zero_rod_down_air
+  .word gCharaMetasprite_zero_rod_wall
+  .word gCharaMetasprite_zero_rod_ladder
+  .word gCharaMetasprite_zero_idle
+  .word gCharaMetasprite_zero_idle
+  .word gCharaMetasprite_zero_shield_shield
+  .word gCharaMetasprite_zero_shield_throw
+  .word gCharaMetasprite_zero_shield_walk
+  .word gCharaMetasprite_zero_shield_air
+  .word gCharaMetasprite_zero_shield_throw_air
+  .word gCharaMetasprite_zero_shield_wall
+  .word gCharaMetasprite_zero_shield_throw_wall
+  .word gCharaMetasprite_zero_shield_ladder
+  .word gCharaMetasprite_zero_shield_throw_ladder
+  .word gCharaMetasprite_zero_stun_49
+  .word gCharaMetasprite_zero_stun_50
+  .word gCharaMetasprite_zero_unk_51
+  .word gCharaMetasprite_zero_teleport_start
+  .word gCharaMetasprite_zero_teleport_end
+  .word gCharaMetasprite_zero_door
+  .word gCharaMetasprite_zero_rod_charge
+  .word gCharaMetasprite_zero_rod_charge_up
+  .word gCharaMetasprite_zero_rod_charge_down
+  .word gCharaMetasprite_zero_rod_charge_air
+  .word gCharaMetasprite_zero_rod_charge_up_air
+  .word gCharaMetasprite_zero_rod_charge_down_air
+  .word gCharaMetasprite_zero_rod_charge_wall
+  .word gCharaMetasprite_zero_rod_charge_ladder
+  .word gCharaMetasprite_omega_zero
+  .word gCharaMetasprite_weapon_charge_saber_64
+  .word gCharaMetasprite_zero_idle
+  .word gCharaMetasprite_zero_idle
+  .word gCharaMetasprite_zero_idle
+  .word gCharaMetasprite_zero_idle
+  .word gCharaMetasprite_zero_idle
+  .word gCharaMetasprite_zero_idle
+  .word gCharaMetasprite_zero_idle
+  .word gCharaMetasprite_zero_idle
+  .word gCharaMetasprite_zero_idle
+  .word gCharaMetasprite_zero_idle
+  .word gCharaMetasprite_zero_idle
+  .word gCharaMetasprite_zero_idle
+  .word gCharaMetasprite_zero_idle
+  .word gCharaMetasprite_zero_idle
+  .word gCharaMetasprite_zero_idle
+  .word gCharaMetasprite_weapon_semi_buster
+  .word gCharaMetasprite_weapon_burst_shot_bullet
+  .word gCharaMetasprite_weapon_blizz_arrow
+  .word gCharaMetasprite_weapon_burst_shot_firework
+  .word gCharaMetasprite_zero_idle
+  .word gCharaMetasprite_zero_idle
+  .word gCharaMetasprite_zero_idle
+  .word gCharaMetasprite_zero_idle
+  .word gCharaMetasprite_weapon_triple_slash_1
+  .word gCharaMetasprite_weapon_triple_slash_2
+  .word gCharaMetasprite_weapon_triple_slash_3
+  .word gCharaMetasprite_weapon_slash_up
+  .word gCharaMetasprite_weapon_split_heaven
+  .word gCharaMetasprite_weapon_throw_blade
+  .word gCharaMetasprite_weapon_charge_saber_94
+  .word gCharaMetasprite_weapon_saber_walk
+  .word gCharaMetasprite_weapon_saber_dash
+  .word gCharaMetasprite_weapon_gale_attack
+  .word gCharaMetasprite_weapon_saber_98
+  .word gCharaMetasprite_weapon_saber_99
+  .word gCharaMetasprite_weapon_saber_smash
+  .word gCharaMetasprite_weapon_charge_saber_air_101
+  .word gCharaMetasprite_weapon_saber_102
+  .word gCharaMetasprite_weapon_soul_launchar_flame
+  .word gCharaMetasprite_weapon_unk_104
+  .word gCharaMetasprite_zero_idle
+  .word gCharaMetasprite_zero_idle
+  .word gCharaMetasprite_zero_idle
+  .word gCharaMetasprite_weapon_unk_108
+  .word gCharaMetasprite_weapon_unk_109
+  .word gCharaMetasprite_weapon_unk_110
+  .word gCharaMetasprite_weapon_unk_111
+  .word gCharaMetasprite_weapon_unk_112
+  .word gCharaMetasprite_weapon_unk_113
+  .word gCharaMetasprite_weapon_unk_114
+  .word gCharaMetasprite_weapon_unk_115
+  .word gCharaMetasprite_weapon_unk_116
+  .word gCharaMetasprite_weapon_unk_117
+  .word gCharaMetasprite_weapon_unk_118
+  .word gCharaMetasprite_weapon_unk_119
+  .word gCharaMetasprite_weapon_unk_120
+  .word gCharaMetasprite_weapon_unk_121
+  .word gCharaMetasprite_weapon_unk_122
+  .word gCharaMetasprite_weapon_unk_123
+  .word gCharaMetasprite_weapon_unk_124
+  .word gCharaMetasprite_weapon_unk_125
+  .word gCharaMetasprite_weapon_unk_126
+  .word gCharaMetasprite_weapon_unk_127
+  .word gCharaMetasprite_weapon_unk_128
+  .word gCharaMetasprite_weapon_unk_129
+  .word gCharaMetasprite_weapon_unk_130
+  .word gCharaMetasprite_weapon_unk_131
+  .word gCharaMetasprite_weapon_unk_132
+  .word gCharaMetasprite_weapon_lemon
+  .word gCharaMetasprite_weapon_unk_86
+  .word gCharaMetasprite_weapon_unk_87
+  .word gCharaMetasprite_weapon_unk_88
+  .word gCharaMetasprite_weapon_unk_89
+  .word gCharaMetasprite_weapon_unk_8a
+  .word gCharaMetasprite_weapon_unk_8b
+  .word gCharaMetasprite_weapon_unk_8c
+  .word gCharaMetasprite_weapon_unk_8d
+  .word gCharaMetasprite_weapon_unk_8e
+  .word gCharaMetasprite_zero_idle
+  .word gCharaMetasprite_cyberelf_nurse
+  .word gCharaMetasprite_cyberelf_animal
+  .word gCharaMetasprite_cyberelf_hacker
+  .word gCharaMetasprite_cyberelf_particle
+  .word gCharaMetasprite_cyberelf_nurse
+  .word gCharaMetasprite_cyberelf_nurse
+  .word gCharaMetasprite_cyberelf_nurse
+  .word gCharaMetasprite_cyberelf_nurse
+  .word gCharaMetasprite_cyberelf_nurse
+  .word gCharaMetasprite_cyberelf_nurse
+  .word gCharaMetasprite_cyberelf_nurse
+  .word gCharaMetasprite_cyberelf_nurse
+  .word gCharaMetasprite_cyberelf_nurse
+  .word gCharaMetasprite_cyberelf_nurse
+  .word gCharaMetasprite_cyberelf_nurse
+  .word gCharaMetasprite_cyberelf_nurse
+  .word gCharaMetasprite_megamilpa
+  .word gCharaMetasprite_fefnir
+  .word gCharaMetasprite_blazin_blazin
+  .word gCharaMetasprite_blazin_projectile
+  .word gCharaMetasprite_childre
+  .word gCharaMetasprite_volteel_volteel
+  .word gCharaMetasprite_volteel_tail
+  .word gCharaMetasprite_deathtanz
+  .word gCharaMetasprite_hellbat_hellbat
+  .word gCharaMetasprite_hellbat_laser
+  .word gCharaMetasprite_hellbat_bat
+  .word gCharaMetasprite_tretista_tretista
+  .word gCharaMetasprite_tretista_hell_bouncer
+  .word gCharaMetasprite_tretista_projectile
+  .word gCharaMetasprite_tretista_laser_claw
+  .word gCharaMetasprite_anubis
+  .word gCharaMetasprite_cubit_cubit
+  .word gCharaMetasprite_cubit_flame
+  .word gCharaMetasprite_glacierle
+  .word gCharaMetasprite_copy_x
+  .word gCharaMetasprite_blizzack
+  .word gCharaMetasprite_hanumachine
+  .word gCharaMetasprite_omega_zx_omega_zx
+  .word gCharaMetasprite_omega_zx_eye_glow
+  .word gCharaMetasprite_omega_zx_exceed_buster
+  .word gCharaMetasprite_omega_zx_binding_ball
+  .word gCharaMetasprite_omega_zx_spark_chaser
+  .word gCharaMetasprite_omega_zx_triple_laser
+  .word gCharaMetasprite_phantom
+  .word gCharaMetasprite_leviathan
+  .word gCharaMetasprite_harpuia
+  .word gCharaMetasprite_aztec_falcon
+  .word gCharaMetasprite_old_residential_door
+  .word gCharaMetasprite_resistance_base_door
+  .word gCharaMetasprite_ciel
+  .word gCharaMetasprite_unk_195
+  .word gCharaMetasprite_zero_walk
+  .word gCharaMetasprite_weil
+  .word gCharaMetasprite_cyberspace_door
+  .word gCharaMetasprite_boss_explosion
+
+
+.include "sprites/chara/zero/idle/metasprite.inc"
+.include "sprites/chara/zero/dying/metasprite.inc"
+.include "sprites/chara/zero/run/metasprite.inc"
+.include "sprites/chara/zero/dash/metasprite.inc"
+.include "sprites/chara/zero/air/metasprite.inc"
+.include "sprites/chara/zero/wall/metasprite.inc"
+.include "sprites/chara/zero/wall_jump/metasprite.inc"
+.include "sprites/chara/zero/ladder/metasprite.inc"
+.include "sprites/chara/zero/buster/buster/metasprite.inc"
+.include "sprites/chara/zero/buster/run/metasprite.inc"
+.include "sprites/chara/zero/buster/dash/metasprite.inc"
+.include "sprites/chara/zero/buster/air/metasprite.inc"
+.include "sprites/chara/zero/buster/wall/metasprite.inc"
+.include "sprites/chara/zero/buster/ladder/metasprite.inc"
+.include "sprites/chara/zero/saber/triple_slash/1/metasprite.inc"
+.include "sprites/chara/zero/saber/triple_slash/2/metasprite.inc"
+.include "sprites/chara/zero/saber/triple_slash/3/metasprite.inc"
+.include "sprites/chara/zero/saber/slash_up/metasprite.inc"
+.include "sprites/chara/zero/saber/split_heaven/metasprite.inc"
+.include "sprites/chara/zero/saber/throw_blade/metasprite.inc"
+.include "sprites/chara/zero/saber/charge/metasprite.inc"
+.include "sprites/chara/zero/saber/run/1/metasprite.inc"
+.include "sprites/chara/zero/saber/run/2/metasprite.inc"
+.include "sprites/chara/zero/saber/dash/metasprite.inc"
+.include "sprites/chara/zero/saber/gale/metasprite.inc"
+.include "sprites/chara/zero/saber/air/metasprite.inc"
+.include "sprites/chara/zero/saber/air_rolling/metasprite.inc"
+.include "sprites/chara/zero/saber/smash/metasprite.inc"
+.include "sprites/chara/zero/saber/wall/metasprite.inc"
+.include "sprites/chara/zero/saber/ladder/metasprite.inc"
+.include "sprites/chara/zero/rod/rod/metasprite.inc"
+.include "sprites/chara/zero/rod/up/metasprite.inc"
+.include "sprites/chara/zero/rod/down/metasprite.inc"
+.include "sprites/chara/zero/rod/air/metasprite.inc"
+.include "sprites/chara/zero/rod/up_air/metasprite.inc"
+.include "sprites/chara/zero/rod/down_air/metasprite.inc"
+.include "sprites/chara/zero/rod/wall/metasprite.inc"
+.include "sprites/chara/zero/rod/ladder/metasprite.inc"
+.include "sprites/chara/zero/shield/shield/metasprite.inc"
+.include "sprites/chara/zero/shield/throw/metasprite.inc"
+.include "sprites/chara/zero/shield/walk/metasprite.inc"
+.include "sprites/chara/zero/shield/air/metasprite.inc"
+.include "sprites/chara/zero/shield/throw_air/metasprite.inc"
+.include "sprites/chara/zero/shield/wall/metasprite.inc"
+.include "sprites/chara/zero/shield/throw_wall/metasprite.inc"
+.include "sprites/chara/zero/shield/ladder/metasprite.inc"
+.include "sprites/chara/zero/shield/throw_ladder/metasprite.inc"
+.include "sprites/chara/zero/stun/49/metasprite.inc"
+.include "sprites/chara/zero/stun/50/metasprite.inc"
+.include "sprites/chara/zero/unk_51/metasprite.inc"
+.include "sprites/chara/zero/teleport/start/metasprite.inc"
+.include "sprites/chara/zero/teleport/end/metasprite.inc"
+.include "sprites/chara/zero/door/metasprite.inc"
+.include "sprites/chara/zero/rod/charge/metasprite.inc"
+.include "sprites/chara/zero/rod/charge_up/metasprite.inc"
+.include "sprites/chara/zero/rod/charge_down/metasprite.inc"
+.include "sprites/chara/zero/rod/charge_air/metasprite.inc"
+.include "sprites/chara/zero/rod/charge_up_air/metasprite.inc"
+.include "sprites/chara/zero/rod/charge_down_air/metasprite.inc"
+.include "sprites/chara/zero/rod/charge_wall/metasprite.inc"
+.include "sprites/chara/zero/rod/charge_ladder/metasprite.inc"
+.include "sprites/chara/omega_zero/metasprite.inc"
+.include "sprites/chara/weapon/charge_saber_64/metasprite.inc"
+.include "sprites/chara/weapon/semi_buster/metasprite.inc"
+.include "sprites/chara/weapon/burst_shot/bullet/metasprite.inc"
+.include "sprites/chara/weapon/blizz_arrow/metasprite.inc"
+.include "sprites/chara/weapon/burst_shot/firework/metasprite.inc"
+.include "sprites/chara/weapon/triple_slash_1/metasprite.inc"
+.include "sprites/chara/weapon/triple_slash_2/metasprite.inc"
+.include "sprites/chara/weapon/triple_slash_3/metasprite.inc"
+.include "sprites/chara/weapon/slash_up/metasprite.inc"
+.include "sprites/chara/weapon/split_heaven/metasprite.inc"
+.include "sprites/chara/weapon/throw_blade/metasprite.inc"
+.include "sprites/chara/weapon/charge_saber_94/metasprite.inc"
+.include "sprites/chara/weapon/saber_walk/metasprite.inc"
+.include "sprites/chara/weapon/saber_dash/metasprite.inc"
+.include "sprites/chara/weapon/gale_attack/metasprite.inc"
+.include "sprites/chara/weapon/saber_98/metasprite.inc"
+.include "sprites/chara/weapon/saber_99/metasprite.inc"
+.include "sprites/chara/weapon/saber_smash/metasprite.inc"
+.include "sprites/chara/weapon/charge_saber_air_101/metasprite.inc"
+.include "sprites/chara/weapon/saber_102/metasprite.inc"
+.include "sprites/chara/weapon/soul_launchar_flame/metasprite.inc"
+.include "sprites/chara/weapon/unk_104/metasprite.inc"
+.include "sprites/chara/weapon/unk_108/metasprite.inc"
+.include "sprites/chara/weapon/unk_109/metasprite.inc"
+.include "sprites/chara/weapon/unk_110/metasprite.inc"
+.include "sprites/chara/weapon/unk_111/metasprite.inc"
+.include "sprites/chara/weapon/unk_112/metasprite.inc"
+.include "sprites/chara/weapon/unk_113/metasprite.inc"
+.include "sprites/chara/weapon/unk_114/metasprite.inc"
+.include "sprites/chara/weapon/unk_115/metasprite.inc"
+.include "sprites/chara/weapon/unk_116/metasprite.inc"
+.include "sprites/chara/weapon/unk_117/metasprite.inc"
+.include "sprites/chara/weapon/unk_118/metasprite.inc"
+.include "sprites/chara/weapon/unk_119/metasprite.inc"
+.include "sprites/chara/weapon/unk_120/metasprite.inc"
+.include "sprites/chara/weapon/unk_121/metasprite.inc"
+.include "sprites/chara/weapon/unk_122/metasprite.inc"
+.include "sprites/chara/weapon/unk_123/metasprite.inc"
+.include "sprites/chara/weapon/unk_124/metasprite.inc"
+.include "sprites/chara/weapon/unk_125/metasprite.inc"
+.include "sprites/chara/weapon/unk_126/metasprite.inc"
+.include "sprites/chara/weapon/unk_127/metasprite.inc"
+.include "sprites/chara/weapon/unk_128/metasprite.inc"
+.include "sprites/chara/weapon/unk_129/metasprite.inc"
+.include "sprites/chara/weapon/unk_130/metasprite.inc"
+.include "sprites/chara/weapon/unk_131/metasprite.inc"
+.include "sprites/chara/weapon/unk_132/metasprite.inc"
+.include "sprites/chara/weapon/lemon/metasprite.inc"
+.include "sprites/chara/weapon/unk_86/metasprite.inc"
+.include "sprites/chara/weapon/unk_87/metasprite.inc"
+.include "sprites/chara/weapon/unk_88/metasprite.inc"
+.include "sprites/chara/weapon/unk_89/metasprite.inc"
+.include "sprites/chara/weapon/unk_8a/metasprite.inc"
+.include "sprites/chara/weapon/unk_8b/metasprite.inc"
+.include "sprites/chara/weapon/unk_8c/metasprite.inc"
+.include "sprites/chara/weapon/unk_8d/metasprite.inc"
+.include "sprites/chara/weapon/unk_8e/metasprite.inc"
+.include "sprites/chara/cyberelf/nurse/metasprite.inc"
+.include "sprites/chara/cyberelf/animal/metasprite.inc"
+.include "sprites/chara/cyberelf/hacker/metasprite.inc"
+.include "sprites/chara/cyberelf/particle/metasprite.inc"
+.include "sprites/chara/megamilpa/metasprite.inc"
+.include "sprites/chara/fefnir/metasprite.inc"
+.include "sprites/chara/blazin/blazin/metasprite.inc"
+.include "sprites/chara/blazin/projectile/metasprite.inc"
+.include "sprites/chara/childre/metasprite.inc"
+.include "sprites/chara/volteel/volteel/metasprite.inc"
+.include "sprites/chara/volteel/tail/metasprite.inc"
+.include "sprites/chara/deathtanz/metasprite.inc"
+.include "sprites/chara/hellbat/hellbat/metasprite.inc"
+.include "sprites/chara/hellbat/laser/metasprite.inc"
+.include "sprites/chara/hellbat/bat/metasprite.inc"
+.include "sprites/chara/tretista/tretista/metasprite.inc"
+.include "sprites/chara/tretista/hell_bouncer/metasprite.inc"
+.include "sprites/chara/tretista/projectile/metasprite.inc"
+.include "sprites/chara/tretista/laser_claw/metasprite.inc"
+.include "sprites/chara/anubis/metasprite.inc"
+.include "sprites/chara/cubit/cubit/metasprite.inc"
+.include "sprites/chara/cubit/flame/metasprite.inc"
+.include "sprites/chara/glacierle/metasprite.inc"
+.include "sprites/chara/copy_x/metasprite.inc"
+.include "sprites/chara/blizzack/metasprite.inc"
+.include "sprites/chara/hanumachine/metasprite.inc"
+.include "sprites/chara/omega_zx/omega_zx/metasprite.inc"
+.include "sprites/chara/omega_zx/eye_glow/metasprite.inc"
+.include "sprites/chara/omega_zx/exceed_buster/metasprite.inc"
+.include "sprites/chara/omega_zx/binding_ball/metasprite.inc"
+.include "sprites/chara/omega_zx/spark_chaser/metasprite.inc"
+.include "sprites/chara/omega_zx/triple_laser/metasprite.inc"
+.include "sprites/chara/phantom/metasprite.inc"
+.include "sprites/chara/leviathan/metasprite.inc"
+.include "sprites/chara/harpuia/metasprite.inc"
+.include "sprites/chara/aztec_falcon/metasprite.inc"
+.include "sprites/chara/old_residential_door/metasprite.inc"
+.include "sprites/chara/resistance_base_door/metasprite.inc"
+.include "sprites/chara/ciel/metasprite.inc"
+.include "sprites/chara/unk_195/metasprite.inc"
+.include "sprites/chara/zero/walk/metasprite.inc"
+.include "sprites/chara/weil/metasprite.inc"
+.include "sprites/chara/cyberspace_door/metasprite.inc"
+.include "sprites/chara/boss_explosion/metasprite.inc"
+
+  .balign 4
+.global gCharaAnimationsTable
+gCharaAnimationsTable:
+  .word gCharaAnimations_zero_idle
+  .word gCharaAnimations_zero_dying
+  .word gCharaAnimations_zero_run
+  .word gCharaAnimations_zero_dash
+  .word gCharaAnimations_zero_air
+  .word gCharaAnimations_zero_wall
+  .word gCharaAnimations_zero_wall_jump
+  .word gCharaAnimations_zero_ladder
+  .word gCharaAnimations_zero_buster_buster
+  .word gCharaAnimations_zero_buster_run
+  .word gCharaAnimations_zero_buster_dash
+  .word gCharaAnimations_zero_buster_air
+  .word gCharaAnimations_zero_buster_wall
+  .word gCharaAnimations_zero_buster_ladder
+  .word gCharaAnimations_zero_saber_triple_slash_1
+  .word gCharaAnimations_zero_saber_triple_slash_2
+  .word gCharaAnimations_zero_saber_triple_slash_3
+  .word gCharaAnimations_zero_saber_slash_up
+  .word gCharaAnimations_zero_saber_split_heaven
+  .word gCharaAnimations_zero_saber_throw_blade
+  .word gCharaAnimations_zero_saber_charge
+  .word gCharaAnimations_zero_saber_run_1
+  .word gCharaAnimations_zero_saber_run_2
+  .word gCharaAnimations_zero_saber_dash
+  .word gCharaAnimations_zero_saber_gale
+  .word gCharaAnimations_zero_saber_air
+  .word gCharaAnimations_zero_saber_air_rolling
+  .word gCharaAnimations_zero_saber_smash
+  .word gCharaAnimations_zero_saber_wall
+  .word gCharaAnimations_zero_saber_ladder
+  .word gCharaAnimations_zero_rod_rod
+  .word gCharaAnimations_zero_rod_up
+  .word gCharaAnimations_zero_rod_down
+  .word gCharaAnimations_zero_rod_air
+  .word gCharaAnimations_zero_rod_up_air
+  .word gCharaAnimations_zero_rod_down_air
+  .word gCharaAnimations_zero_rod_wall
+  .word gCharaAnimations_zero_rod_ladder
+  .word gCharaAnimations_zero_idle
+  .word gCharaAnimations_zero_idle
+  .word gCharaAnimations_zero_shield_shield
+  .word gCharaAnimations_zero_shield_throw
+  .word gCharaAnimations_zero_shield_walk
+  .word gCharaAnimations_zero_shield_air
+  .word gCharaAnimations_zero_shield_throw_air
+  .word gCharaAnimations_zero_shield_wall
+  .word gCharaAnimations_zero_shield_throw_wall
+  .word gCharaAnimations_zero_shield_ladder
+  .word gCharaAnimations_zero_shield_throw_ladder
+  .word gCharaAnimations_zero_stun_49
+  .word gCharaAnimations_zero_stun_50
+  .word gCharaAnimations_zero_unk_51
+  .word gCharaAnimations_zero_teleport_start
+  .word gCharaAnimations_zero_teleport_end
+  .word gCharaAnimations_zero_door
+  .word gCharaAnimations_zero_rod_charge
+  .word gCharaAnimations_zero_rod_charge_up
+  .word gCharaAnimations_zero_rod_charge_down
+  .word gCharaAnimations_zero_rod_charge_air
+  .word gCharaAnimations_zero_rod_charge_up_air
+  .word gCharaAnimations_zero_rod_charge_down_air
+  .word gCharaAnimations_zero_rod_charge_wall
+  .word gCharaAnimations_zero_rod_charge_ladder
+  .word gCharaAnimations_omega_zero
+  .word gCharaAnimations_weapon_charge_saber_64
+  .word gCharaAnimations_zero_idle
+  .word gCharaAnimations_zero_idle
+  .word gCharaAnimations_zero_idle
+  .word gCharaAnimations_zero_idle
+  .word gCharaAnimations_zero_idle
+  .word gCharaAnimations_zero_idle
+  .word gCharaAnimations_zero_idle
+  .word gCharaAnimations_zero_idle
+  .word gCharaAnimations_zero_idle
+  .word gCharaAnimations_zero_idle
+  .word gCharaAnimations_zero_idle
+  .word gCharaAnimations_zero_idle
+  .word gCharaAnimations_zero_idle
+  .word gCharaAnimations_zero_idle
+  .word gCharaAnimations_zero_idle
+  .word gCharaAnimations_weapon_semi_buster
+  .word gCharaAnimations_weapon_burst_shot_bullet
+  .word gCharaAnimations_weapon_blizz_arrow
+  .word gCharaAnimations_weapon_burst_shot_firework
+  .word gCharaAnimations_zero_idle
+  .word gCharaAnimations_zero_idle
+  .word gCharaAnimations_zero_idle
+  .word gCharaAnimations_zero_idle
+  .word gCharaAnimations_weapon_triple_slash_1
+  .word gCharaAnimations_weapon_triple_slash_2
+  .word gCharaAnimations_weapon_triple_slash_3
+  .word gCharaAnimations_weapon_slash_up
+  .word gCharaAnimations_weapon_split_heaven
+  .word gCharaAnimations_weapon_throw_blade
+  .word gCharaAnimations_weapon_charge_saber_94
+  .word gCharaAnimations_weapon_saber_walk
+  .word gCharaAnimations_weapon_saber_dash
+  .word gCharaAnimations_weapon_gale_attack
+  .word gCharaAnimations_weapon_saber_98
+  .word gCharaAnimations_weapon_saber_99
+  .word gCharaAnimations_weapon_saber_smash
+  .word gCharaAnimations_weapon_charge_saber_air_101
+  .word gCharaAnimations_weapon_saber_102
+  .word gCharaAnimations_weapon_soul_launchar_flame
+  .word gCharaAnimations_weapon_unk_104
+  .word gCharaAnimations_zero_idle
+  .word gCharaAnimations_zero_idle
+  .word gCharaAnimations_zero_idle
+  .word gCharaAnimations_weapon_unk_108
+  .word gCharaAnimations_weapon_unk_109
+  .word gCharaAnimations_weapon_unk_110
+  .word gCharaAnimations_weapon_unk_111
+  .word gCharaAnimations_weapon_unk_112
+  .word gCharaAnimations_weapon_unk_113
+  .word gCharaAnimations_weapon_unk_114
+  .word gCharaAnimations_weapon_unk_115
+  .word gCharaAnimations_weapon_unk_116
+  .word gCharaAnimations_weapon_unk_117
+  .word gCharaAnimations_weapon_unk_118
+  .word gCharaAnimations_weapon_unk_119
+  .word gCharaAnimations_weapon_unk_120
+  .word gCharaAnimations_weapon_unk_121
+  .word gCharaAnimations_weapon_unk_122
+  .word gCharaAnimations_weapon_unk_123
+  .word gCharaAnimations_weapon_unk_124
+  .word gCharaAnimations_weapon_unk_125
+  .word gCharaAnimations_weapon_unk_126
+  .word gCharaAnimations_weapon_unk_127
+  .word gCharaAnimations_weapon_unk_128
+  .word gCharaAnimations_weapon_unk_129
+  .word gCharaAnimations_weapon_unk_130
+  .word gCharaAnimations_weapon_unk_131
+  .word gCharaAnimations_weapon_unk_132
+  .word gCharaAnimations_weapon_lemon
+  .word gCharaAnimations_weapon_unk_86
+  .word gCharaAnimations_weapon_unk_87
+  .word gCharaAnimations_weapon_unk_88
+  .word gCharaAnimations_weapon_unk_89
+  .word gCharaAnimations_weapon_unk_8a
+  .word gCharaAnimations_weapon_unk_8b
+  .word gCharaAnimations_weapon_unk_8c
+  .word gCharaAnimations_weapon_unk_8d
+  .word gCharaAnimations_weapon_unk_8e
+  .word gCharaAnimations_zero_idle
+  .word gCharaAnimations_cyberelf_nurse
+  .word gCharaAnimations_cyberelf_animal
+  .word gCharaAnimations_cyberelf_hacker
+  .word gCharaAnimations_cyberelf_particle
+  .word gCharaAnimations_cyberelf_nurse
+  .word gCharaAnimations_cyberelf_nurse
+  .word gCharaAnimations_cyberelf_nurse
+  .word gCharaAnimations_cyberelf_nurse
+  .word gCharaAnimations_cyberelf_nurse
+  .word gCharaAnimations_cyberelf_nurse
+  .word gCharaAnimations_cyberelf_nurse
+  .word gCharaAnimations_cyberelf_nurse
+  .word gCharaAnimations_cyberelf_nurse
+  .word gCharaAnimations_cyberelf_nurse
+  .word gCharaAnimations_cyberelf_nurse
+  .word gCharaAnimations_cyberelf_nurse
+  .word gCharaAnimations_megamilpa
+  .word gCharaAnimations_fefnir
+  .word gCharaAnimations_blazin_blazin
+  .word gCharaAnimations_blazin_projectile
+  .word gCharaAnimations_childre
+  .word gCharaAnimations_volteel_volteel
+  .word gCharaAnimations_volteel_tail
+  .word gCharaAnimations_deathtanz
+  .word gCharaAnimations_hellbat_hellbat
+  .word gCharaAnimations_hellbat_laser
+  .word gCharaAnimations_hellbat_bat
+  .word gCharaAnimations_tretista_tretista
+  .word gCharaAnimations_tretista_hell_bouncer
+  .word gCharaAnimations_tretista_projectile
+  .word gCharaAnimations_tretista_laser_claw
+  .word gCharaAnimations_anubis
+  .word gCharaAnimations_cubit_cubit
+  .word gCharaAnimations_cubit_flame
+  .word gCharaAnimations_glacierle
+  .word gCharaAnimations_copy_x
+  .word gCharaAnimations_blizzack
+  .word gCharaAnimations_hanumachine
+  .word gCharaAnimations_omega_zx_omega_zx
+  .word gCharaAnimations_omega_zx_eye_glow
+  .word gCharaAnimations_omega_zx_exceed_buster
+  .word gCharaAnimations_omega_zx_binding_ball
+  .word gCharaAnimations_omega_zx_spark_chaser
+  .word gCharaAnimations_omega_zx_triple_laser
+  .word gCharaAnimations_phantom
+  .word gCharaAnimations_leviathan
+  .word gCharaAnimations_harpuia
+  .word gCharaAnimations_aztec_falcon
+  .word gCharaAnimations_old_residential_door
+  .word gCharaAnimations_resistance_base_door
+  .word gCharaAnimations_ciel
+  .word gCharaAnimations_unk_195
+  .word gCharaAnimations_zero_walk
+  .word gCharaAnimations_weil
+  .word gCharaAnimations_cyberspace_door
+  .word gCharaAnimations_boss_explosion
+
+
+.include "sprites/chara/zero/idle/animations.inc"
+.include "sprites/chara/zero/dying/animations.inc"
+.include "sprites/chara/zero/run/animations.inc"
+.include "sprites/chara/zero/dash/animations.inc"
+.include "sprites/chara/zero/air/animations.inc"
+.include "sprites/chara/zero/wall/animations.inc"
+.include "sprites/chara/zero/wall_jump/animations.inc"
+.include "sprites/chara/zero/ladder/animations.inc"
+.include "sprites/chara/zero/buster/buster/animations.inc"
+.include "sprites/chara/zero/buster/run/animations.inc"
+.include "sprites/chara/zero/buster/dash/animations.inc"
+.include "sprites/chara/zero/buster/air/animations.inc"
+.include "sprites/chara/zero/buster/wall/animations.inc"
+.include "sprites/chara/zero/buster/ladder/animations.inc"
+.include "sprites/chara/zero/saber/triple_slash/1/animations.inc"
+.include "sprites/chara/zero/saber/triple_slash/2/animations.inc"
+.include "sprites/chara/zero/saber/triple_slash/3/animations.inc"
+.include "sprites/chara/zero/saber/slash_up/animations.inc"
+.include "sprites/chara/zero/saber/split_heaven/animations.inc"
+.include "sprites/chara/zero/saber/throw_blade/animations.inc"
+.include "sprites/chara/zero/saber/charge/animations.inc"
+.include "sprites/chara/zero/saber/run/1/animations.inc"
+.include "sprites/chara/zero/saber/run/2/animations.inc"
+.include "sprites/chara/zero/saber/dash/animations.inc"
+.include "sprites/chara/zero/saber/gale/animations.inc"
+.include "sprites/chara/zero/saber/air/animations.inc"
+.include "sprites/chara/zero/saber/air_rolling/animations.inc"
+.include "sprites/chara/zero/saber/smash/animations.inc"
+.include "sprites/chara/zero/saber/wall/animations.inc"
+.include "sprites/chara/zero/saber/ladder/animations.inc"
+.include "sprites/chara/zero/rod/rod/animations.inc"
+.include "sprites/chara/zero/rod/up/animations.inc"
+.include "sprites/chara/zero/rod/down/animations.inc"
+.include "sprites/chara/zero/rod/air/animations.inc"
+.include "sprites/chara/zero/rod/up_air/animations.inc"
+.include "sprites/chara/zero/rod/down_air/animations.inc"
+.include "sprites/chara/zero/rod/wall/animations.inc"
+.include "sprites/chara/zero/rod/ladder/animations.inc"
+.include "sprites/chara/zero/shield/shield/animations.inc"
+.include "sprites/chara/zero/shield/throw/animations.inc"
+.include "sprites/chara/zero/shield/walk/animations.inc"
+.include "sprites/chara/zero/shield/air/animations.inc"
+.include "sprites/chara/zero/shield/throw_air/animations.inc"
+.include "sprites/chara/zero/shield/wall/animations.inc"
+.include "sprites/chara/zero/shield/throw_wall/animations.inc"
+.include "sprites/chara/zero/shield/ladder/animations.inc"
+.include "sprites/chara/zero/shield/throw_ladder/animations.inc"
+.include "sprites/chara/zero/stun/49/animations.inc"
+.include "sprites/chara/zero/stun/50/animations.inc"
+.include "sprites/chara/zero/unk_51/animations.inc"
+.include "sprites/chara/zero/teleport/start/animations.inc"
+.include "sprites/chara/zero/teleport/end/animations.inc"
+.include "sprites/chara/zero/door/animations.inc"
+.include "sprites/chara/zero/rod/charge/animations.inc"
+.include "sprites/chara/zero/rod/charge_up/animations.inc"
+.include "sprites/chara/zero/rod/charge_down/animations.inc"
+.include "sprites/chara/zero/rod/charge_air/animations.inc"
+.include "sprites/chara/zero/rod/charge_up_air/animations.inc"
+.include "sprites/chara/zero/rod/charge_down_air/animations.inc"
+.include "sprites/chara/zero/rod/charge_wall/animations.inc"
+.include "sprites/chara/zero/rod/charge_ladder/animations.inc"
+.include "sprites/chara/omega_zero/animations.inc"
+.include "sprites/chara/weapon/charge_saber_64/animations.inc"
+.include "sprites/chara/weapon/semi_buster/animations.inc"
+.include "sprites/chara/weapon/burst_shot/bullet/animations.inc"
+.include "sprites/chara/weapon/blizz_arrow/animations.inc"
+.include "sprites/chara/weapon/burst_shot/firework/animations.inc"
+.include "sprites/chara/weapon/triple_slash_1/animations.inc"
+.include "sprites/chara/weapon/triple_slash_2/animations.inc"
+.include "sprites/chara/weapon/triple_slash_3/animations.inc"
+.include "sprites/chara/weapon/slash_up/animations.inc"
+.include "sprites/chara/weapon/split_heaven/animations.inc"
+.include "sprites/chara/weapon/throw_blade/animations.inc"
+.include "sprites/chara/weapon/charge_saber_94/animations.inc"
+.include "sprites/chara/weapon/saber_walk/animations.inc"
+.include "sprites/chara/weapon/saber_dash/animations.inc"
+.include "sprites/chara/weapon/gale_attack/animations.inc"
+.include "sprites/chara/weapon/saber_98/animations.inc"
+.include "sprites/chara/weapon/saber_99/animations.inc"
+.include "sprites/chara/weapon/saber_smash/animations.inc"
+.include "sprites/chara/weapon/charge_saber_air_101/animations.inc"
+.include "sprites/chara/weapon/saber_102/animations.inc"
+.include "sprites/chara/weapon/soul_launchar_flame/animations.inc"
+.include "sprites/chara/weapon/unk_104/animations.inc"
+.include "sprites/chara/weapon/unk_108/animations.inc"
+.include "sprites/chara/weapon/unk_109/animations.inc"
+.include "sprites/chara/weapon/unk_110/animations.inc"
+.include "sprites/chara/weapon/unk_111/animations.inc"
+.include "sprites/chara/weapon/unk_112/animations.inc"
+.include "sprites/chara/weapon/unk_113/animations.inc"
+.include "sprites/chara/weapon/unk_114/animations.inc"
+.include "sprites/chara/weapon/unk_115/animations.inc"
+.include "sprites/chara/weapon/unk_116/animations.inc"
+.include "sprites/chara/weapon/unk_117/animations.inc"
+.include "sprites/chara/weapon/unk_118/animations.inc"
+.include "sprites/chara/weapon/unk_119/animations.inc"
+.include "sprites/chara/weapon/unk_120/animations.inc"
+.include "sprites/chara/weapon/unk_121/animations.inc"
+.include "sprites/chara/weapon/unk_122/animations.inc"
+.include "sprites/chara/weapon/unk_123/animations.inc"
+.include "sprites/chara/weapon/unk_124/animations.inc"
+.include "sprites/chara/weapon/unk_125/animations.inc"
+.include "sprites/chara/weapon/unk_126/animations.inc"
+.include "sprites/chara/weapon/unk_127/animations.inc"
+.include "sprites/chara/weapon/unk_128/animations.inc"
+.include "sprites/chara/weapon/unk_129/animations.inc"
+.include "sprites/chara/weapon/unk_130/animations.inc"
+.include "sprites/chara/weapon/unk_131/animations.inc"
+.include "sprites/chara/weapon/unk_132/animations.inc"
+.include "sprites/chara/weapon/lemon/animations.inc"
+.include "sprites/chara/weapon/unk_86/animations.inc"
+.include "sprites/chara/weapon/unk_87/animations.inc"
+.include "sprites/chara/weapon/unk_88/animations.inc"
+.include "sprites/chara/weapon/unk_89/animations.inc"
+.include "sprites/chara/weapon/unk_8a/animations.inc"
+.include "sprites/chara/weapon/unk_8b/animations.inc"
+.include "sprites/chara/weapon/unk_8c/animations.inc"
+.include "sprites/chara/weapon/unk_8d/animations.inc"
+.include "sprites/chara/weapon/unk_8e/animations.inc"
+.include "sprites/chara/cyberelf/nurse/animations.inc"
+.include "sprites/chara/cyberelf/animal/animations.inc"
+.include "sprites/chara/cyberelf/hacker/animations.inc"
+.include "sprites/chara/cyberelf/particle/animations.inc"
+.include "sprites/chara/megamilpa/animations.inc"
+.include "sprites/chara/fefnir/animations.inc"
+.include "sprites/chara/blazin/blazin/animations.inc"
+.include "sprites/chara/blazin/projectile/animations.inc"
+.include "sprites/chara/childre/animations.inc"
+.include "sprites/chara/volteel/volteel/animations.inc"
+.include "sprites/chara/volteel/tail/animations.inc"
+.include "sprites/chara/deathtanz/animations.inc"
+.include "sprites/chara/hellbat/hellbat/animations.inc"
+.include "sprites/chara/hellbat/laser/animations.inc"
+.include "sprites/chara/hellbat/bat/animations.inc"
+.include "sprites/chara/tretista/tretista/animations.inc"
+.include "sprites/chara/tretista/hell_bouncer/animations.inc"
+.include "sprites/chara/tretista/projectile/animations.inc"
+.include "sprites/chara/tretista/laser_claw/animations.inc"
+.include "sprites/chara/anubis/animations.inc"
+.include "sprites/chara/cubit/cubit/animations.inc"
+.include "sprites/chara/cubit/flame/animations.inc"
+.include "sprites/chara/glacierle/animations.inc"
+.include "sprites/chara/copy_x/animations.inc"
+.include "sprites/chara/blizzack/animations.inc"
+.include "sprites/chara/hanumachine/animations.inc"
+.include "sprites/chara/omega_zx/omega_zx/animations.inc"
+.include "sprites/chara/omega_zx/eye_glow/animations.inc"
+.include "sprites/chara/omega_zx/exceed_buster/animations.inc"
+.include "sprites/chara/omega_zx/binding_ball/animations.inc"
+.include "sprites/chara/omega_zx/spark_chaser/animations.inc"
+.include "sprites/chara/omega_zx/triple_laser/animations.inc"
+.include "sprites/chara/phantom/animations.inc"
+.include "sprites/chara/leviathan/animations.inc"
+.include "sprites/chara/harpuia/animations.inc"
+.include "sprites/chara/aztec_falcon/animations.inc"
+.include "sprites/chara/old_residential_door/animations.inc"
+.include "sprites/chara/resistance_base_door/animations.inc"
+.include "sprites/chara/ciel/animations.inc"
+.include "sprites/chara/unk_195/animations.inc"
+.include "sprites/chara/zero/walk/animations.inc"
+.include "sprites/chara/weil/animations.inc"
+.include "sprites/chara/cyberspace_door/animations.inc"
+.include "sprites/chara/boss_explosion/animations.inc"
+  .balign 4

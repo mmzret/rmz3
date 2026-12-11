@@ -5,59 +5,29 @@
 gForestTilesetGraphics:
 
 ForestTileset0: @ 0x08775454
-	.4byte ForestTileset0_Tiles-. @ data: 0x087754A4 = .+80
-	.4byte 10524 | (0 << 22) 	@ bit0..21: bytesize, bit22..31: dst (VRAM TileID)
-	.2byte 256, (LZ77 | BPP4) 	@ rowsize(unused), props
-	@ Palette 0x08775460
-		.4byte ForestTileset0_Pal-. @ data: 0x08777DC0 = .+10592
-		.2byte 224 @ bytesize
-		.byte 0, 2 @ lz77(bool8), dst = PaletteID
+	graphic LZ77|BPP4, src=ForestTileset0_Tiles, size=10524, tile=0, rowsize=256
+	palette src=ForestTileset0_Pal, size=224, dst=2
 
 ForestTileset1: @ 0x08775468
-	.4byte ForestTileset1_Tiles-. @ data: 0x08777EA0 = .+10808
-	.4byte 12880 | (512 << 22) 	@ bit0..21: bytesize, bit22..31: dst (VRAM TileID)
-	.2byte 256, (LZ77 | BPP4) 	@ rowsize(unused), props
-	@ Palette 0x08775474
-		.4byte ForestTileset1_Pal-. @ data: 0x0877B0F0 = .+23676
-		.2byte 192 @ bytesize
-		.byte 0, 9 @ lz77(bool8), dst = PaletteID
+	graphic LZ77|BPP4, src=ForestTileset1_Tiles, size=12880, tile=512, rowsize=256
+	palette src=ForestTileset1_Pal, size=192, dst=9
 
 ForestTileset2: @ 0x0877547C
-	.4byte ForestTileset2_Tiles-. @ data: 0x0877B1B0 = .+23860
-	.4byte 6672 | (0 << 22) 	@ bit0..21: bytesize, bit22..31: dst (VRAM TileID)
-	.2byte 256, (LZ77 | BPP4) 	@ rowsize(unused), props
-	@ Palette 0x08775488
-		.4byte ForestTileset2_Pal-. @ data: 0x0877CBC0 = .+30520
-		.2byte 224 @ bytesize
-		.byte 0, 2 @ lz77(bool8), dst = PaletteID
+	graphic LZ77|BPP4, src=ForestTileset2_Tiles, size=6672, tile=0, rowsize=256
+	palette src=ForestTileset2_Pal, size=224, dst=2
 
 ForestTileset3: @ 0x08775490
-	.4byte ForestTileset3_Tiles-. @ data: 0x0877CCA0 = .+30736
-	.4byte 7516 | (512 << 22) 	@ bit0..21: bytesize, bit22..31: dst (VRAM TileID)
-	.2byte 256, (LZ77 | BPP4) 	@ rowsize(unused), props
-	@ Palette 0x0877549C
-		.4byte ForestTileset3_Pal-. @ data: 0x0877E9FC = .+38240
-		.2byte 224 @ bytesize
-		.byte 0, 9 @ lz77(bool8), dst = PaletteID
+	graphic LZ77|BPP4, src=ForestTileset3_Tiles, size=7516, tile=512, rowsize=256
+	palette src=ForestTileset3_Pal, size=224, dst=9
 
-@;@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+ForestTileset0_Tiles: .incbin "data/tilesets/forest/forest0.4bpp.lz"
+ForestTileset0_Pal: .incbin "data/tilesets/forest/forest0.gbapal"
 
-ForestTileset0_Tiles:
-	.incbin "data/tilesets/forest/forest0.4bpp.lz"
-ForestTileset0_Pal:
-	.incbin "data/tilesets/forest/forest0.gbapal"
+ForestTileset1_Tiles: .incbin "data/tilesets/forest/forest1.4bpp.lz"
+ForestTileset1_Pal: .incbin "data/tilesets/forest/forest1.gbapal"
 
-ForestTileset1_Tiles:
-	.incbin "data/tilesets/forest/forest1.4bpp.lz"
-ForestTileset1_Pal:
-	.incbin "data/tilesets/forest/forest1.gbapal"
+ForestTileset2_Tiles: .incbin "data/tilesets/forest/forest2.4bpp.lz"
+ForestTileset2_Pal: .incbin "data/tilesets/forest/forest2.gbapal"
 
-ForestTileset2_Tiles:
-	.incbin "data/tilesets/forest/forest2.4bpp.lz"
-ForestTileset2_Pal:
-	.incbin "data/tilesets/forest/forest2.gbapal"
-
-ForestTileset3_Tiles:
-	.incbin "data/tilesets/forest/forest3.4bpp.lz"
-ForestTileset3_Pal:
-	.incbin "data/tilesets/forest/forest3.gbapal"
+ForestTileset3_Tiles: .incbin "data/tilesets/forest/forest3.4bpp.lz"
+ForestTileset3_Pal: .incbin "data/tilesets/forest/forest3.gbapal"

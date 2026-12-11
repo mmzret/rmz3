@@ -49,27 +49,3 @@ $(TILESET_DIR)/weil_labo/weil_labo2.4bpp: GFX_OPTS := -num_tiles 238
 $(TILESET_DIR)/weil_labo/weil_labo5.4bpp: GFX_OPTS := -num_tiles 358
 $(TILESET_DIR)/resistance_base/resistance_base5.4bpp: GFX_OPTS := -num_tiles 338
 
-TILESET_ANIM_DIR := $(TILESET_DIR)/misc
-
-.PHONY: clean-tileset clean-tileset-anim
-clean-tileset: clean-tileset-anim
-	rm -f $(wildcard $(TILESET_DIR)/snow/*.4bpp) $(wildcard $(TILESET_DIR)/snow/*.gbapal) $(wildcard $(TILESET_DIR)/snow/*.lz)
-	rm -f $(wildcard $(TILESET_DIR)/volcano/*.4bpp) $(wildcard $(TILESET_DIR)/volcano/*.gbapal) $(wildcard $(TILESET_DIR)/volcano/*.lz)
-	rm -f $(wildcard $(TILESET_DIR)/waterside/*.4bpp) $(wildcard $(TILESET_DIR)/waterside/*.gbapal) $(wildcard $(TILESET_DIR)/waterside/*.lz)
-	rm -f $(wildcard $(TILESET_DIR)/factory/*.4bpp) $(wildcard $(TILESET_DIR)/factory/*.gbapal) $(wildcard $(TILESET_DIR)/factory/*.lz)
-	rm -f $(wildcard $(TILESET_DIR)/ruin/*.4bpp) $(wildcard $(TILESET_DIR)/ruin/*.gbapal) $(wildcard $(TILESET_DIR)/ruin/*.lz)
-	rm -f $(wildcard $(TILESET_DIR)/missile/*.4bpp) $(wildcard $(TILESET_DIR)/missile/*.gbapal) $(wildcard $(TILESET_DIR)/missile/*.lz)
-	rm -f $(wildcard $(TILESET_DIR)/desert/*.4bpp) $(wildcard $(TILESET_DIR)/desert/*.gbapal) $(wildcard $(TILESET_DIR)/desert/*.lz)
-	rm -f $(wildcard $(TILESET_DIR)/forest/*.4bpp) $(wildcard $(TILESET_DIR)/forest/*.gbapal) $(wildcard $(TILESET_DIR)/forest/*.lz)
-	rm -f $(wildcard $(TILESET_DIR)/antarctic/*.4bpp) $(wildcard $(TILESET_DIR)/antarctic/*.gbapal) $(wildcard $(TILESET_DIR)/antarctic/*.lz)
-	rm -f $(wildcard $(TILESET_DIR)/area_x2/*.4bpp) $(wildcard $(TILESET_DIR)/area_x2/*.gbapal) $(wildcard $(TILESET_DIR)/area_x2/*.lz)
-	rm -f $(wildcard $(TILESET_DIR)/plant/*.4bpp) $(wildcard $(TILESET_DIR)/plant/*.gbapal) $(wildcard $(TILESET_DIR)/plant/*.lz)
-	rm -f $(wildcard $(TILESET_DIR)/giant_elevator/*.4bpp) $(wildcard $(TILESET_DIR)/giant_elevator/*.gbapal) $(wildcard $(TILESET_DIR)/giant_elevator/*.lz)
-	rm -f $(wildcard $(TILESET_DIR)/sub_arcadia/*.4bpp) $(wildcard $(TILESET_DIR)/sub_arcadia/*.gbapal) $(wildcard $(TILESET_DIR)/sub_arcadia/*.lz)
-	rm -f $(wildcard $(TILESET_DIR)/weil_labo/*.4bpp) $(wildcard $(TILESET_DIR)/weil_labo/*.gbapal) $(wildcard $(TILESET_DIR)/weil_labo/*.lz)
-	rm -f $(wildcard $(TILESET_DIR)/resistance_base/*.4bpp) $(wildcard $(TILESET_DIR)/resistance_base/*.gbapal) $(wildcard $(TILESET_DIR)/resistance_base/*.lz)
-
-clean-tileset-anim:
-	@rm -f $(wildcard $(TILESET_ANIM_DIR)/*.4bpp) $(wildcard $(TILESET_ANIM_DIR)/*/*.4bpp)
-
-RULES_NO_SCAN += clean-tileset clean-tileset-anim

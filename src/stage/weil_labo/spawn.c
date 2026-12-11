@@ -1,413 +1,380 @@
 #include "spawn.h"
 
 #include "binary_literal.h"
+#include "boss_id.h"
+#include "enemy_id.h"
 #include "global.h"
+#include "pickup_id.h"
+#include "solid_id.h"
 
-// 0x0834ba54
-const struct SpawnTemplate gWeilLaboEntity[50] =
+const SpawnTemplate gWeilLaboEntity[50] =
     {
         [0] = {0},
         [1] =
             {
-                .flag = SF_FLAG_1,
-                .kind = SpawnEntity(ENTITY_ITEM, ITEM_GENERAL, ITEM_LIFE_M, 2),
-            },
+               .flag = SF_FLAG_1,
+               .kind = SpawnEntity(ENTITY_ITEM, ITEM_GENERAL, ITEM_LIFE_M, 2),
+               },
         [2] =
             {
-                .flag = SF_FLAG_1,
-                .kind = SpawnEntity(ENTITY_ITEM, ITEM_GENERAL, ITEM_LIFE_L, 2),
-            },
+               .flag = SF_FLAG_1,
+               .kind = SpawnEntity(ENTITY_ITEM, ITEM_GENERAL, ITEM_LIFE_L, 2),
+               },
         [3] =
             {
-                .flag = SF_FLAG_1,
-                .kind = SpawnEntity(ENTITY_ITEM, ITEM_GENERAL, ITEM_EC_L, 2),
-            },
+               .flag = SF_FLAG_1,
+               .kind = SpawnEntity(ENTITY_ITEM, ITEM_GENERAL, ITEM_EC_L, 2),
+               },
         [4] =
             {
-                .flag = SF_FLAG_1,
-                .kind = SpawnEntity(ENTITY_ITEM, ITEM_GENERAL, ITEM_EXLIFE, 2),
-            },
+               .flag = SF_FLAG_1,
+               .kind = SpawnEntity(ENTITY_ITEM, ITEM_GENERAL, ITEM_EXLIFE, 2),
+               },
         [5] =
             {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_SOLID, SOLID_DOOR_2D_BLUE, 0, 0),
-            },
+               .flag = SF_RESPAWN,
+               .kind = SpawnEntity(ENTITY_SOLID, SOLID_DOOR_2D_BLUE, 0, 0),
+               },
         [6] =
             {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_SOLID, SOLID_DOOR_2D_BLUE, 1, 0),
-            },
+               .flag = SF_RESPAWN,
+               .kind = SpawnEntity(ENTITY_SOLID, SOLID_DOOR_2D_BLUE, 1, 0),
+               },
         [7] =
             {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_SOLID, SOLID_DOOR_2D_BLUE, 2, 0),
-            },
+               .flag = SF_RESPAWN,
+               .kind = SpawnEntity(ENTITY_SOLID, SOLID_DOOR_2D_BLUE, 2, 0),
+               },
         [8] =
             {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_SOLID, SOLID_DOOR_2D_GRAY_V, 0, 0),
-            },
+               .flag = SF_RESPAWN,
+               .kind = SpawnEntity(ENTITY_SOLID, SOLID_DOOR_2D_GRAY_V, 0, 0),
+               },
         [9] =
             {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_SOLID, SOLID_DOOR_2D_GRAY_V, 1, 0),
-            },
+               .flag = SF_RESPAWN,
+               .kind = SpawnEntity(ENTITY_SOLID, SOLID_DOOR_2D_GRAY_V, 1, 0),
+               },
         [10] =
             {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_SOLID, SOLID_PHANTOM_TELEPORTER, 0, 0),
-            },
+               .flag = SF_RESPAWN,
+               .kind = SpawnEntity(ENTITY_SOLID, SOLID_PHANTOM_TELEPORTER, 0, 0),
+               },
         [11] =
             {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_SOLID, SOLID_PLATFORM_AREAX2_WEILLABO, 0, 1),
-            },
+               .flag = SF_RESPAWN,
+               .kind = SpawnEntity(ENTITY_SOLID, SOLID_PLATFORM_AREAX2_WEILLABO, 0, 1),
+               },
         [12] =
             {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_SOLID, SOLID_PLATFORM_AREAX2_WEILLABO, 1, 1),
-            },
+               .flag = SF_RESPAWN,
+               .kind = SpawnEntity(ENTITY_SOLID, SOLID_PLATFORM_AREAX2_WEILLABO, 1, 1),
+               },
         [13] =
             {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_SOLID, SOLID_PLATFORM_AREAX2_WEILLABO, 2, 1),
-            },
+               .flag = SF_RESPAWN,
+               .kind = SpawnEntity(ENTITY_SOLID, SOLID_PLATFORM_AREAX2_WEILLABO, 2, 1),
+               },
         [14] =
             {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_SOLID, SOLID_PLATFORM_AREAX2_WEILLABO, 3, 1),
-            },
+               .flag = SF_RESPAWN,
+               .kind = SpawnEntity(ENTITY_SOLID, SOLID_PLATFORM_AREAX2_WEILLABO, 3, 1),
+               },
         [15] =
             {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_SOLID, SOLID_PHANTOM_TELEPORTER, 0, 0),
-            },
+               .flag = SF_RESPAWN,
+               .kind = SpawnEntity(ENTITY_SOLID, SOLID_PHANTOM_TELEPORTER, 0, 0),
+               },
         [16] =
             {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_SOLID, SOLID_PHANTOM_TELEPORTER, 1, 0),
-            },
+               .flag = SF_RESPAWN,
+               .kind = SpawnEntity(ENTITY_SOLID, SOLID_PHANTOM_TELEPORTER, 1, 0),
+               },
         [17] =
             {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_SOLID, SOLID_PHANTOM_TELEPORTER, 2, 0),
-            },
+               .flag = SF_RESPAWN,
+               .kind = SpawnEntity(ENTITY_SOLID, SOLID_PHANTOM_TELEPORTER, 2, 0),
+               },
         [18] =
             {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_SOLID, SOLID_PHANTOM_TELEPORTER, 3, 0),
-            },
+               .flag = SF_RESPAWN,
+               .kind = SpawnEntity(ENTITY_SOLID, SOLID_PHANTOM_TELEPORTER, 3, 0),
+               },
         [19] =
             {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_SOLID, SOLID_PHANTOM_TELEPORTER, 4, 0),
-            },
+               .flag = SF_RESPAWN,
+               .kind = SpawnEntity(ENTITY_SOLID, SOLID_PHANTOM_TELEPORTER, 4, 0),
+               },
         [20] =
             {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_SOLID, SOLID_PHANTOM_TELEPORTER, 5, 0),
-            },
+               .flag = SF_RESPAWN,
+               .kind = SpawnEntity(ENTITY_SOLID, SOLID_PHANTOM_TELEPORTER, 5, 0),
+               },
         [21] =
             {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_SOLID, SOLID_PHANTOM_TELEPORTER, 6, 0),
-            },
+               .flag = SF_RESPAWN,
+               .kind = SpawnEntity(ENTITY_SOLID, SOLID_PHANTOM_TELEPORTER, 6, 0),
+               },
         [22] =
             {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_SOLID, SOLID_PHANTOM_TELEPORTER, 7, 0),
-            },
+               .flag = SF_RESPAWN,
+               .kind = SpawnEntity(ENTITY_SOLID, SOLID_PHANTOM_TELEPORTER, 7, 0),
+               },
         [23] =
             {
-                .flag = SF_FLAG_1,
-                .kind = SpawnEntity(ENTITY_ITEM, ITEM_DISK, 177, 2),
-            },
+               .flag = SF_FLAG_1,
+               .kind = SpawnEntity(ENTITY_ITEM, ITEM_DISK, 177, 2),
+               },
         [24] =
             {
-                .flag = SF_FLAG_1,
-                .kind = SpawnEntity(ENTITY_ITEM, ITEM_DISK, 178, 2),
-            },
+               .flag = SF_FLAG_1,
+               .kind = SpawnEntity(ENTITY_ITEM, ITEM_DISK, 178, 2),
+               },
         [25] =
             {
-                .flag = SF_FLAG_1,
-                .kind = SpawnEntity(ENTITY_SOLID, SOLID_CONTAINER, 0, 20),
-            },
+               .flag = SF_FLAG_1,
+               .kind = SpawnEntity(ENTITY_SOLID, SOLID_CONTAINER, 0, 20),
+               },
         [26] =
             {
-                .flag = SF_FLAG_1,
-                .kind = SpawnEntity(ENTITY_SOLID, SOLID_CONTAINER, 0, 11),
-            },
+               .flag = SF_FLAG_1,
+               .kind = SpawnEntity(ENTITY_SOLID, SOLID_CONTAINER, 0, 11),
+               },
         [27] =
             {
-                .flag = SF_FLAG_1,
-                .kind = SpawnEntity(ENTITY_SOLID, SOLID_CONTAINER, 0, 19),
-            },
+               .flag = SF_FLAG_1,
+               .kind = SpawnEntity(ENTITY_SOLID, SOLID_CONTAINER, 0, 19),
+               },
         [28] =
             {
-                .flag = SF_FLAG_1,
-                .kind = SpawnEntity(ENTITY_SOLID, SOLID_CONTAINER, 0, 97),
-            },
+               .flag = SF_FLAG_1,
+               .kind = SpawnEntity(ENTITY_SOLID, SOLID_CONTAINER, 0, 97),
+               },
         [29] =
             {
-                .flag = SF_FLAG_1,
-                .kind = SpawnEntity(ENTITY_SOLID, SOLID_CONTAINER, 0, 151),
-            },
+               .flag = SF_FLAG_1,
+               .kind = SpawnEntity(ENTITY_SOLID, SOLID_CONTAINER, 0, 151),
+               },
         [30] =
             {
-                .flag = SF_FLAG_1,
-                .kind = SpawnEntity(ENTITY_SOLID, SOLID_CONTAINER, 0, 164),
-            },
+               .flag = SF_FLAG_1,
+               .kind = SpawnEntity(ENTITY_SOLID, SOLID_CONTAINER, 0, 164),
+               },
         [31] =
             {
-                .flag = SF_FLAG_1,
-                .kind = SpawnEntity(ENTITY_SOLID, SOLID_CONTAINER, 0, 179),
-            },
+               .flag = SF_FLAG_1,
+               .kind = SpawnEntity(ENTITY_SOLID, SOLID_CONTAINER, 0, 179),
+               },
         [32] =
             {
-                .flag = SF_FLAG_1,
-                .kind = SpawnEntity(ENTITY_SOLID, SOLID_CONTAINER, 0, 254),
-            },
+               .flag = SF_FLAG_1,
+               .kind = SpawnEntity(ENTITY_SOLID, SOLID_CONTAINER, 0, 254),
+               },
         [33] =
             {
-                .flag = SF_FLAG_1,
-                .kind = SpawnEntity(ENTITY_SOLID, SOLID_CONTAINER, 0, 255),
-            },
+               .flag = SF_FLAG_1,
+               .kind = SpawnEntity(ENTITY_SOLID, SOLID_CONTAINER, 0, 255),
+               },
         [34] =
             {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_ENEMY, ENEMY_P_HUNTER, 0, 0),
-                .attr = SA_KNIGHT,
-                .mettaurID = 1,
-                .virusID = VIRUS_BEETANK,
-            },
+               .flag = SF_RESPAWN,
+               .kind = SpawnEntity(ENTITY_ENEMY, ENEMY_P_HUNTER, 0, 0),
+               .attr = SA_KNIGHT,
+               .mettaurID = 1,
+               .virusID = VIRUS_BEETANK,
+               },
         [35] =
             {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_ENEMY, ENEMY_MOTHJIRO, 0, 0),
-                .attr = SA_KNIGHT,
-                .mettaurID = 2,
-            },
+               .flag = SF_RESPAWN,
+               .kind = SpawnEntity(ENTITY_ENEMY, ENEMY_MOTHJIRO, 0, 0),
+               .attr = SA_KNIGHT,
+               .mettaurID = 2,
+               },
         [36] =
             {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_ENEMY, ENEMY_MOTHJIRO, 1, 0),
-                .attr = SA_KNIGHT,
-                .mettaurID = 2,
-            },
+               .flag = SF_RESPAWN,
+               .kind = SpawnEntity(ENTITY_ENEMY, ENEMY_MOTHJIRO, 1, 0),
+               .attr = SA_KNIGHT,
+               .mettaurID = 2,
+               },
         [37] =
             {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_ENEMY, ENEMY_CAPSULE_CANNON, 1, 0),
-                .attr = SA_KNIGHT,
-                .mettaurID = 2,
-            },
+               .flag = SF_RESPAWN,
+               .kind = SpawnEntity(ENTITY_ENEMY, ENEMY_CAPSULE_CANNON, 1, 0),
+               .attr = SA_KNIGHT,
+               .mettaurID = 2,
+               },
         [38] =
             {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_ENEMY, ENEMY_CAPSULE_CANNON, 0, 0),
-                .attr = SA_KNIGHT,
-                .mettaurID = 2,
-            },
+               .flag = SF_RESPAWN,
+               .kind = SpawnEntity(ENTITY_ENEMY, ENEMY_CAPSULE_CANNON, 0, 0),
+               .attr = SA_KNIGHT,
+               .mettaurID = 2,
+               },
         [39] =
             {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_ENEMY, ENEMY_GALLISNI, 0, 0),
-            },
+               .flag = SF_RESPAWN,
+               .kind = SpawnEntity(ENTITY_ENEMY, ENEMY_GALLISNI, 0, 0),
+               },
         [40] =
             {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_ENEMY, ENEMY_SHOTCOUNTER, 0, 0),
-                .attr = SA_KNIGHT,
-                .mettaurID = 2,
-                .virusID = VIRUS_SWORDY,
-            },
+               .flag = SF_RESPAWN,
+               .kind = SpawnEntity(ENTITY_ENEMY, ENEMY_SHOTCOUNTER, 0, 0),
+               .attr = SA_KNIGHT,
+               .mettaurID = 2,
+               .virusID = VIRUS_SWORDY,
+               },
         [41] =
             {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_ENEMY, ENEMY_SHOTCOUNTER, 1, 0),
-                .attr = SA_KNIGHT,
-                .mettaurID = 2,
-                .virusID = VIRUS_SWORDY,
-            },
+               .flag = SF_RESPAWN,
+               .kind = SpawnEntity(ENTITY_ENEMY, ENEMY_SHOTCOUNTER, 1, 0),
+               .attr = SA_KNIGHT,
+               .mettaurID = 2,
+               .virusID = VIRUS_SWORDY,
+               },
         [42] =
             {
-                .flag = SF_FLAG_1,
-                .kind = SpawnEntity(ENTITY_ENEMY, ENEMY_EYE_CANNON, 0, 0),
-            },
+               .flag = SF_FLAG_1,
+               .kind = SpawnEntity(ENTITY_ENEMY, ENEMY_EYE_CANNON, 0, 0),
+               },
         [43] =
             {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_ENEMY, ENEMY_P_GUARDIAN, 0, 0),
-                .attr = SA_KNIGHT,
-                .mettaurID = 1,
-                .virusID = VIRUS_BEETANK,
-            },
+               .flag = SF_RESPAWN,
+               .kind = SpawnEntity(ENTITY_ENEMY, ENEMY_P_GUARDIAN, 0, 0),
+               .attr = SA_KNIGHT,
+               .mettaurID = 1,
+               .virusID = VIRUS_BEETANK,
+               },
         [44] =
             {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_ENEMY, ENEMY_CANNON_HOPPER, 1, 0),
-                .attr = SA_KNIGHT,
-                .mettaurID = 1,
-            },
+               .flag = SF_RESPAWN,
+               .kind = SpawnEntity(ENTITY_ENEMY, ENEMY_CANNON_HOPPER, 1, 0),
+               .attr = SA_KNIGHT,
+               .mettaurID = 1,
+               },
         [45] =
             {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_ENEMY, ENEMY_PETATRIA, 0, 0),
-                .attr = SA_KNIGHT,
-                .mettaurID = 1,
-            },
+               .flag = SF_RESPAWN,
+               .kind = SpawnEntity(ENTITY_ENEMY, ENEMY_PETATRIA, 0, 0),
+               .attr = SA_KNIGHT,
+               .mettaurID = 1,
+               },
         [46] =
             {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_ENEMY, ENEMY_PETATRIA, 1, 0),
-                .attr = SA_KNIGHT,
-                .mettaurID = 1,
-            },
+               .flag = SF_RESPAWN,
+               .kind = SpawnEntity(ENTITY_ENEMY, ENEMY_PETATRIA, 1, 0),
+               .attr = SA_KNIGHT,
+               .mettaurID = 1,
+               },
         [47] =
             {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_ENEMY, ENEMY_PETATRIA, 2, 0),
-                .attr = SA_KNIGHT,
-                .mettaurID = 1,
-            },
+               .flag = SF_RESPAWN,
+               .kind = SpawnEntity(ENTITY_ENEMY, ENEMY_PETATRIA, 2, 0),
+               .attr = SA_KNIGHT,
+               .mettaurID = 1,
+               },
         [48] =
             {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_ENEMY, ENEMY_P_HUNTER, 1, 0),
-                .attr = SA_KNIGHT,
-                .mettaurID = 1,
-                .virusID = VIRUS_BEETANK,
-            },
+               .flag = SF_RESPAWN,
+               .kind = SpawnEntity(ENTITY_ENEMY, ENEMY_P_HUNTER, 1, 0),
+               .attr = SA_KNIGHT,
+               .mettaurID = 1,
+               .virusID = VIRUS_BEETANK,
+               },
         [49] =
             {
-                .flag = 0xF,
-                .kind = SpawnEntity(15, 255, 255, 255),
-            },
+               .flag = 0xF,
+               .kind = SpawnEntity(15, 255, 255, 255),
+               },
+};  // 0x0834BA54
 
-};
-
-const struct PreloadEntity gWeilLaboStatic[13] = {
+const PreloadEntity gWeilLaboObjectPreloads[13] = {
     {
-      id : SM123_TELEPORTAL,
-      areas : B8(01000000),
-      tileBase : 903,
-      palID : 8,
-      unk_05 : 3,
-      unk_06 : 3,
-      cyberColor : TRUE,
-    },
+     id : OM123_TELEPORTAL,
+     areas : B8(01000000),
+     tileBase : 903,
+     palID : 8,
+     mettaurLoad : 3,
+     virusLoad : 3,
+     cyberColor : TRUE,
+     },
     {
-        SM019_PANTHEON_HUNTER,
-        B8(00000101),
-        512,
-        4,
-        1,
-        1,
-    },
+     OM019_PANTHEON_HUNTER, B8(00000101),
+     512, 4,
+     1, 1,
+     },
     {
-      // Solid, 33
-      id : SM125_WEILLABO_PLATFORM,
-      areas : B8(00000001),
-      tileBase : 632,
-      palID : 5,
-      unk_05 : 3,
-      unk_06 : 3,
-      cyberColor : TRUE,
-    },
+     // Solid, 33
+      id : OM125_WEILLABO_PLATFORM,
+     areas : B8(00000001),
+     tileBase : 632,
+     palID : 5,
+     mettaurLoad : 3,
+     virusLoad : 3,
+     cyberColor : TRUE,
+     },
     {
-      // Enemy, 47
-      id : SM107_MOTHJIRO,
-      areas : B8(00000001),
-      tileBase : 692,
-      palID : 6,
-      unk_05 : 1,
-      unk_06 : 3,
-    },
+     // Enemy, 47
+      id : OM107_MOTHJIRO,
+     areas : B8(00000001),
+     tileBase : 692,
+     palID : 6,
+     mettaurLoad : 1,
+     virusLoad : 3,
+     },
     {
-      // Enemy, 43
-      id : SM104_CAPSULE_CANNON,
-      areas : B8(00000001),
-      tileBase : 740,
-      palID : 7,
-      unk_05 : 1,
-      unk_06 : 3,
-    },
+     // Enemy, 43
+      id : OM104_CAPSULE_CANNON,
+     areas : B8(00000001),
+     tileBase : 740,
+     palID : 7,
+     mettaurLoad : 1,
+     virusLoad : 3,
+     },
     {
-        SM020_PANTHEON_GUARDIAN,
-        B8(00000010),
-        512,
-        4,
-        1,
-        1,
-        0,
-    },
+     OM020_PANTHEON_GUARDIAN, B8(00000010),
+     512, 4,
+     1, 1,
+     0, },
     {
-        SM103_GALLISNI,
-        B8(00000010),
-        666,
-        5,
-        3,
-        3,
-        0,
-    },
+     OM103_GALLISNI, B8(00000010),
+     666, 5,
+     3, 3,
+     0, },
     {
-        SM004_SHOTCOUNTER,
-        B8(00000010),
-        799,
-        6,
-        1,
-        1,
-        0,
-    },
+     OM004_SHOTCOUNTER, B8(00000010),
+     799, 6,
+     1, 1,
+     0, },
     {
-        SM102_EYE_CANNON,
-        B8(00000010),
-        855,
-        7,
-        3,
-        3,
-        0,
-    },
+     OM102_EYE_CANNON, B8(00000010),
+     855, 7,
+     3, 3,
+     0, },
     {
-        SM220_CANNON_HOPPER,
-        B8(00000100),
-        632,
-        5,
-        1,
-        3,
-        0,
-    },
+     OM220_CANNON_HOPPER, B8(00000100),
+     632, 5,
+     1, 3,
+     0, },
     {
-        SM126_PETATRIA,
-        B8(00000100),
-        688,
-        6,
-        1,
-        3,
-        0,
-    },
+     OM126_PETATRIA, B8(00000100),
+     688, 6,
+     1, 3,
+     0, },
     {
-        SM221_METTAUR,
-        B8(00111111),
-        512,
-        4,
-        2,
-        3,
-        0,
-    },
+     OM221_METTAUR, B8(00111111),
+     512, 4,
+     2, 3,
+     0, },
     {
-        255,
-        255,
-        4095,
-        15,
-        1,
-        3,
-        1,
-    },
+     255, 255,
+     4095, 15,
+     1, 3,
+     1, },
 };
 
 // clang-format off
-const struct SpawnPoint gWeilLaboEntityCoord[68] = {
+const SpawnPoint gWeilLaboEntityCoord[68] = {
     [0] = { -0x80000000, -0x8000, 0 },
     [1] = { 0x0000002C, 0x001B, 34 },
     [2] = { 0x00000037, 0x001A, 34 },

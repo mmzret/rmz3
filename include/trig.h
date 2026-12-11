@@ -1,24 +1,14 @@
-#ifndef GUARD_RMZ3_TRIG_H
-#define GUARD_RMZ3_TRIG_H
+#ifndef __INCLUDE_TRIG_H__
+#define __INCLUDE_TRIG_H__
 
-// Converts a number to Q8.8 fixed-point format
-#define Q_8_8(n) ((s16)((n) * 256))
+#include "gba/types.h"
 
+// これを直書きせずに SIN / COS を使うこと
+extern const s16 gSineTable[256];
+
+// 角度は 1 周 256 段階で, 0 が右, 64 が下 (画面の +y)
+// 値は Q8 (256 倍) なので, 長さ r を掛けるときは Q8_MUL(COS(a), r) のように Q8_MUL か Q8_MUL_FLOOR で割り戻す
 #define SIN(index) (gSineTable[(u8)(index)])
 #define COS(index) (gSineTable[(u8)((index) + 64)])
 
-extern const s16 gSineTable[256];
-
-static inline s32 Sin(u8 index, s32 amplitude) {
-  s32 val = amplitude * SIN(index);
-  if (val < 0) val += 0xFF;
-  return (val >> 8);
-}
-
-static inline s32 Cos(u8 index, s32 amplitude) {
-  s32 val = amplitude * COS(index);
-  if (val < 0) val += 0xFF;
-  return (val >> 8);
-}
-
-#endif  // GUARD_RMZ3_TRIG_H
+#endif  // __INCLUDE_TRIG_H__

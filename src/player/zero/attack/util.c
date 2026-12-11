@@ -1,368 +1,308 @@
+#include "cyberelf_collection.h"
 #include "global.h"
 #include "mod.h"
+#include "player.h"
 #include "player/zero.h"
 #include "weapon.h"
-#include "zero.h"
 
-typedef bool8 (*WeaponOKFunc)(struct Zero*);
+typedef bool8 (*WeaponOKFunc)(Player*);
 
-static bool8 isBusterOK(struct Zero* z);
-static bool8 isSaberOK(void* _ UNUSED);
-static bool8 isRodOK(void* _ UNUSED);
-static bool8 isShieldOK(struct Zero* z);
+static bool8 Zero_IsBusterOK(Player*);
+static bool8 Zero_IsSaberOK(Player*);
+static bool8 Zero_IsRodOK(Player*);
+static bool8 Zero_IsShieldOK(Player*);
 
 static const WeaponOKFunc sWeaponOKTable[4] = {
-    (void*)isBusterOK,  // 4連射未満か
-    (void*)isSaberOK,   // 常にOK
-    (void*)isRodOK,     // 常にOK
-    (void*)isShieldOK,  // シールドブーメランを構えているか
+    [WEAPON_BUSTER] = Zero_IsBusterOK,  // 出ている弾が上限 (3 発, シュタスなら 4 発) に届いていないか
+    [WEAPON_SABER] = Zero_IsSaberOK,    // 常にOK
+    [WEAPON_ROD] = Zero_IsRodOK,        // 常にOK
+    [WEAPON_SHIELD] = Zero_IsShieldOK,  // シールドを入れている枠がまだ攻撃中でないか
 };
 
-void FUN_08033ed4(struct Zero* z) {
-  z->usingWeapon = WEAPON_BUSTER;
-  z->restriction.move = FALSE;
-  z->restriction.dash = FALSE;
-  z->restriction.shield = FALSE;
-  z->restriction.b3 = FALSE;
-  z->forceWeapon = 0xFF;
-  z->bulletCount = 0;
-  z->unk_137 = 0;
-  z->saberSmashElecCount = 0;
-  z->rodToggle = 0;
+// 攻撃中の状態 (使っている武器, 動きの制限, 連射数など) を戻す
+void Zero_ResetAttackState(Player* z) {
+  ZERO_B4(z)->usingWeapon = WEAPON_BUSTER;
+  ZERO_B4(z)->cannotMove = FALSE;
+  ZERO_B4(z)->cannotDash = FALSE;
+  ZERO_B4(z)->cannotShield = FALSE;
+  ZERO_B4(z)->restrictB3 = FALSE;
+  ZERO_B4(z)->forceWeapon = 0xFF;
+  ZERO_B4(z)->bulletCount = 0;
+  ZERO_B4(z)->rodHitBurstSerial = 0;
+  ZERO_B4(z)->saberSmashElecCount = 0;
+  ZERO_B4(z)->rodToggle = 0;
 }
 
-NON_MATCH bool8 IsAttackOK(struct Zero* z, weapon_t* w) {
-#if MODERN
-  weapon_t mw, sw;
-  struct Zero_b4* b4;
-  u8 result = 0;
-  weapon_t weapon = WEAPON_BUSTER;
+// 武器のボタンの入力と武器の状態から攻撃を出せるかを判定し (ZeroAttackInput), 出す武器を *w に入れる
+u8 Zero_IsAttackOK(Player* z, WeaponIDu8* w) {
+  u8 result = ATTACK_INPUT_NONE;
+  WeaponIDu8 prev = WEAPON_BUSTER;
   if (w != NULL) {
-    weapon = w[0];
+    prev = w[0];
   }
 
-  b4 = &z->unk_b4;
-  mw = (b4->status).weapons[0];
-  if (mw == WEAPON_SHIELD) {
-    if ((z->input).val & ZERO_INPUT_PRESS_MAIN_WEAPON) {
-      if (w != NULL) {
-        w[0] = WEAPON_SHIELD;
-      }
-      result = 1;
-
-    } else if (((z->input).val & ZERO_INPUT_MAIN_WEAPON) && (b4->status).charge[0]) {
-      if (w != NULL) {
-        w[0] = WEAPON_SHIELD;
-      }
-      result = 2;
+  // メインの枠, シールドは押した瞬間か, チャージ中に押し続けているときを覚えておき, 使えるかは最後に確かめる
+  if (ZERO_B4(z)->status.weapons[0] == WEAPON_SHIELD) {
+    if (ZERO_B4(z)->input.pad & PAD_MAIN_NEW) {
+      if (w != NULL) w[0] = ZERO_B4(z)->status.weapons[0];
+      result = ATTACK_INPUT_PRESSED;
+    } else if ((ZERO_B4(z)->input.pad & PAD_MAIN) && ZERO_B4(z)->status.charge[0]) {
+      if (w != NULL) w[0] = ZERO_B4(z)->status.weapons[0];
+      result = ATTACK_INPUT_SHIELD_HOLD;
     }
+  } else if (ZERO_B4(z)->input.pad & PAD_MAIN_NEW) {
+    if (w != NULL) w[0] = ZERO_B4(z)->status.weapons[0];
+    if (sWeaponOKTable[ZERO_B4(z)->status.weapons[0]](z)) return ATTACK_INPUT_PRESSED;
+  }
 
-  } else if ((z->input).val & ZERO_INPUT_PRESS_MAIN_WEAPON) {
+  // サブの枠, メインと同じ武器なら見ない, シールドは押した瞬間に使えなくても押し続けの判定に進む
+  if (ZERO_B4(z)->status.weapons[0] != ZERO_B4(z)->status.weapons[1]) {
+    if (ZERO_B4(z)->status.weapons[1] == WEAPON_SHIELD) {
+      if (ZERO_B4(z)->input.pad & PAD_SUB_NEW) {
+        if (w != NULL) w[0] = ZERO_B4(z)->status.weapons[1];
+        if (sWeaponOKTable[ZERO_B4(z)->status.weapons[1]](z)) return ATTACK_INPUT_PRESSED;
+      }
+      if ((ZERO_B4(z)->input.pad & PAD_SUB) && ZERO_B4(z)->status.charge[1]) {
+        if (w != NULL) w[0] = ZERO_B4(z)->status.weapons[1];
+        if (sWeaponOKTable[ZERO_B4(z)->status.weapons[1]](z)) return ATTACK_INPUT_SHIELD_HOLD;
+      }
+    } else if (ZERO_B4(z)->input.pad & PAD_SUB_NEW) {
+      if (w != NULL) w[0] = ZERO_B4(z)->status.weapons[1];
+      if (sWeaponOKTable[ZERO_B4(z)->status.weapons[1]](z)) return ATTACK_INPUT_PRESSED;
+    }
+  }
+
+  // メインのシールドは最後に使えるか確かめる
+  if (result != ATTACK_INPUT_NONE) {
     if (w != NULL) {
-      w[0] = mw;
-    }
-    if ((sWeaponOKTable[mw])(z)) {
-      return 1;
+      if (sWeaponOKTable[w[0]](z)) return result;
+      result = ATTACK_INPUT_NONE;
     }
   }
 
-  sw = (b4->status).weapons[1];
-  if (mw != sw) {
-    if (sw == WEAPON_SHIELD) {
-      if ((z->input).val & ZERO_INPUT_PRESS_SUB_WEAPON) {
-        if (w != NULL) {
-          w[0] = WEAPON_SHIELD;
-        }
-        if ((sWeaponOKTable[WEAPON_SHIELD])(z)) {
-          return 1;
-        }
-      } else if (((z->input).val & ZERO_INPUT_SUB_WEAPON) && (b4->status).charge[1]) {
-        if (w != NULL) {
-          w[0] = WEAPON_SHIELD;
-        }
-        if ((sWeaponOKTable[WEAPON_SHIELD])(z)) {
-          return 2;
-        }
-      }
-
-    } else if ((z->input).val & ZERO_INPUT_PRESS_SUB_WEAPON) {
-      if (w != NULL) {
-        w[0] = sw;
-      }
-      if ((sWeaponOKTable[sw])(z)) {
-        return 1;
-      }
-    }
+  // 攻撃しないなら w を元に戻す
+  if ((result == ATTACK_INPUT_NONE) && (w != NULL)) {
+    w[0] = prev;
   }
-
-  if (result) {
-    if (w != NULL) {
-      if ((sWeaponOKTable[w[0]])(z)) {
-        return result;
-      }
-      result = 0;
-    }
-    if (result) {
-      return result;
-    }
-  }
-  if (w != NULL) {
-    w[0] = weapon;
-  }
-  return 0;
-#else
-  INCCODE("asm/wip/IsAttackOK.inc");
-#endif
+  return result;
 }
 
-static bool8 isBusterOK(struct Zero* z) {
-  if (isElfUsed_2(z, ELF_SHUTHAS)) {
-    if (z->bulletCount > 3) return FALSE;
-  } else {
-    if (z->bulletCount > 2) return FALSE;
-  }
-  return TRUE;
-}
-
-static bool8 isSaberOK(void* _) { return TRUE; }
-static bool8 isRodOK(void* _) { return TRUE; }
-
-static bool8 isShieldOK(struct Zero* z) {
-  if (((&z->unk_b4)->status).weapons[0] == WEAPON_SHIELD) {
-    if ((z->restriction).mainCharge) {
-      return FALSE;
-    }
-  } else if ((z->restriction).subCharge) {
-    return FALSE;
-  }
-
-  if ((z->input).raw & INPUT_DISABLED) {
+// 画面に出せる弾はふつう 3 発まで, シュタスを使っていれば 4 発まで
+static bool8 Zero_IsBusterOK(Player* z) {
+  if (Zero_IsElfUsed(z, ELF_SHUTHAS)) {
+    if (ZERO_B4(z)->bulletCount >= 4) return FALSE;
+  } else if (ZERO_B4(z)->bulletCount >= 3) {
     return FALSE;
   }
   return TRUE;
 }
 
-// 0x0803413c
-NON_MATCH struct Weapon* CreateBuster(struct Zero* z, s32 x, s32 y, bool8 isDirRight) {
-#if MODERN
+static bool8 Zero_IsSaberOK(Player* z) { return TRUE; }
+static bool8 Zero_IsRodOK(Player* z) { return TRUE; }
+
+// シールドを入れている枠の武器がもう攻撃中なら出せない, イベント中も出せない
+static bool8 Zero_IsShieldOK(Player* z) {
+  if (ZERO_B4(z)->status.weapons[0] == WEAPON_SHIELD) {
+    if (ZERO_B4(z)->mainAttacking) return FALSE;
+  } else if (ZERO_B4(z)->subAttacking) {
+    return FALSE;
+  }
+
+  if (ZERO_B4(z)->input.raw & KEY_EVENT) return FALSE;
+  return TRUE;
+}
+
+// 0x0803413C
+// バスターの弾を撃つ, チャージの段階とアルティメットモードのコマンド, 属性と EX スキルで弾の種類を決める
+// 残差は 199/202 命令 (塊 8), 原典は属性で弾を選ぶ前に c.x = isDirRight ? -x : x と c.y を入れ, isDirRight を << 24 した形で調べてその形のまま持ち, CreateWeaponBuster に渡すときに lsrs で戻す (isDirRight が 0..255 に収まっていると分かっていない扱い)
+// Tier A は試済 (c.x の置き場所と書き方 4 通り, isDirRight をローカルに受ける, if/else), 未: isDirRight が 0..255 と分からなくなる書き方
+NON_MATCH Weapon* Zero_CreateBuster(Player* z, s32 x, s32 y, bool8 isDirRight) {
+#ifdef NONMATCHING_C
   u8 kind;
   Coords32 c;
-  struct Weapon* w;
-  u8* tmp;
-  if (((&z->unk_b4)->status).weapons[0] == WEAPON_BUSTER) {
-    kind = GetWeaponCharge(z, FALSE);
+  Weapon* w;
+
+  // バスターを入れている枠のチャージの段階がそのまま弾の種類になる
+  if (ZERO_B4(z)->status.weapons[0] == WEAPON_BUSTER) {
+    kind = Zero_GetWeaponCharge(z, FALSE);
   } else {
-    kind = GetWeaponCharge(z, TRUE);
+    kind = Zero_GetWeaponCharge(z, TRUE);
   }
 
-  if ((kind != FULL_CHARGE) && (((z->input).ultimateCommand_224)[1] == 3)) {
-    if ((z->s).mode[1] == ZERO_LADDER) {
-      SET_PLAYER_XFLIP(z, (z->input).ultimateCommand_224[2]);
-      isDirRight = (z->input).ultimateCommand_224[2];
+  // アルティメットモードのコマンドならチャージしていなくてもチャージショットを撃つ, はしごではコマンドの向きを向いて撃つ
+  if ((kind != BUSTER_FULL_CHARGE) && ((&ZERO_B4(z)->input)->cmdDownForward.step == COMMAND_STEP_DONE)) {
+    if (z->mode[1] == ZERO_LADDER) {
+      SET_FACING_2(z, (&ZERO_B4(z)->input)->cmdDownForward.isDirRight);
+      isDirRight = (&ZERO_B4(z)->input)->cmdDownForward.isDirRight;
     }
-    kind = SEMI_CHARGE;
-    ((z->input).ultimateCommand_224)[1] = 0;
+    kind = BUSTER_SEMI_CHARGE;
+    (&ZERO_B4(z)->input)->cmdDownForward.step = COMMAND_STEP_FIRST;
   }
-  if (((z->input).ultimateCommand_227)[1] == 6) {
-    if ((z->s).mode[1] == ZERO_LADDER) {
-      SET_PLAYER_XFLIP(z, (z->input).ultimateCommand_227[2]);
-      isDirRight = (z->input).ultimateCommand_227[2];
+  if ((&ZERO_B4(z)->input)->cmdDownForward2.step == DOWN_FORWARD2_STEP_DONE) {
+    if (z->mode[1] == ZERO_LADDER) {
+      SET_FACING_2(z, (&ZERO_B4(z)->input)->cmdDownForward2.isDirRight);
+      isDirRight = (&ZERO_B4(z)->input)->cmdDownForward2.isDirRight;
     }
-    kind = FULL_CHARGE;
-    ((z->input).ultimateCommand_227)[1] = 0;
+    kind = BUSTER_FULL_CHARGE;
+    (&ZERO_B4(z)->input)->cmdDownForward2.step = DOWN_FORWARD2_STEP_DOWN;
   }
 
-  if (isDirRight) x = -x;
-  if (kind == FULL_CHARGE) {
-    u8 elem = ((&z->unk_b4)->status).element;
-    switch (elem) {
+  // フルチャージなら属性と EX スキルで弾が変わる
+  if (kind == BUSTER_FULL_CHARGE) {
+    switch (ZERO_B4(z)->status.element) {
       case ELEMENT_NONE: {
-        if (((&z->unk_b4)->status).exSkill & (1 << EXSKILL_ID_LASER)) kind = 3;
+        if (ZERO_B4(z)->status.exSkill & (1 << EXSKILL_ID_LASER)) kind = BUSTER_REFLECT_LASER;
+        break;
+      }
+      case ELEMENT_THUNDER: {
         break;
       }
       case ELEMENT_FLAME: {
-        if (((&z->unk_b4)->status).exSkill & (1 << EXSKILL_ID_BURST)) kind = 4;
+        if (ZERO_B4(z)->status.exSkill & (1 << EXSKILL_ID_BURST)) kind = BUSTER_BURST_SHOT;
         break;
       }
       case ELEMENT_ICE: {
-        if (((&z->unk_b4)->status).exSkill & (1 << EXSKILL_ID_BLIZZ)) kind = 5;
-        break;
-      }
-      case ELEMENT_THUNDER:
-      default: {
+        if (ZERO_B4(z)->status.exSkill & (1 << EXSKILL_ID_BLIZZ)) kind = BUSTER_BLIZZARD_ARROW;
         break;
       }
     }
   }
 
+  if (isDirRight) x = -x;
   c.x = x, c.y = y;
+
+  // 雷属性で V ショットを持っていれば, 上下を返した弾をもう 1 発撃つ
   w = CreateWeaponBuster(z, &c, kind, isDirRight, FALSE);
-  if (((&z->unk_b4)->status).element == ELEMENT_THUNDER) {
-    if (((&z->unk_b4)->status).exSkill & (1 << EXSKILL_ID_VSHOT)) {
-      CreateWeaponBuster(z, &c, kind, isDirRight, TRUE);
-    }
+  if ((ZERO_B4(z)->status.element == ELEMENT_THUNDER) && (ZERO_B4(z)->status.exSkill & (1 << EXSKILL_ID_VSHOT))) {
+    CreateWeaponBuster(z, &c, kind, isDirRight, TRUE);
   }
   return w;
 #else
-  INCCODE("asm/wip/CreateBuster.inc");
+  INCFUNC("asm/func/Zero_CreateBuster.inc");
 #endif
 }
 
-void KeepMotion(struct Zero* z, motion_t m) {
-  motion_t cur = MOTION_VALUE(z);
-  if ((cur != m) && (z->prevMotion == m)) {
-    GotoMotion(&z->s, m, z->motionCmdIdx, z->motionDuration);
+// 攻撃のモーション m を保つ, ほかの処理にモーションを変えられても, 前のフレームまで m だったなら m の続きに戻す
+void Zero_KeepMotion(Player* z, MotionID m) {
+  MotionID cur = MOTION_VALUE(z);
+  if ((cur != m) && (ZERO_B4(z)->prevMotion == m)) {
+    GotoSpriteAnimation(z, m, ZERO_B4(z)->motionCmdIdx, ZERO_B4(z)->motionDuration);
   }
 }
 
-static const u8 sFullChargeBorder[3] = {2 * SECOND, SECOND + 30, SECOND};  // idx is ChargeSpeed
-static const u8 sSemiChargeBorder[3] = {40, 30, 20};                       // idx is ChargeSpeed
+static const u8 sFullChargeBorder[3] = {SECOND(2), SECOND(1.5), SECOND(1)};  // idx is ChargeSpeed
+static const u8 sSemiChargeBorder[3] = {40, 30, 20};                         // idx is ChargeSpeed
 
-NON_MATCH u8 GetWeaponCharge(struct Zero* z, bool8 isSubWeapon) {
-#if MODERN
+/**
+ * @brief メインかサブの武器のチャージの段階 (NO_CHARGE, SEMI_CHARGE, FULL_CHARGE) を返す
+ * @return enum WeaponCharge
+ */
+u8 Zero_GetWeaponCharge(Player* p, bool8 isSubWeapon) {
   u8 frame, speed;
   bool32 isNotShield;
-  struct Zero_b4* b4;
 
   if (!isSubWeapon) {
-    b4 = (&z->unk_b4);
-    frame = z->mainChargeFrame;
-    isNotShield = (b4->status).weapons[0] != WEAPON_SHIELD;
+    frame = ZERO_B4(p)->mainChargeFrame;
+    isNotShield = ZERO_B4(p)->status.weapons[0] != WEAPON_SHIELD;
   } else {
-    b4 = (&z->unk_b4);
-    frame = z->subChargeFrame;
-    isNotShield = (b4->status).weapons[1] != WEAPON_SHIELD;
+    frame = ZERO_B4(p)->subChargeFrame;
+    isNotShield = ZERO_B4(p)->status.weapons[1] != WEAPON_SHIELD;
   }
 
+  // シールドブーメラン以外はクイックチャージやクロックルでチャージが早くなる, 両方そろえて最速になるのはノーマルボディのときだけ (隠しアビリティのチャージ時間超短縮)
   speed = 0;
   if (isNotShield) {
-    if ((b4->status).head == HEAD_CHIP_QKCHARGE) speed = 1;
-    if (isElfUsed_2(z, ELF_CLOKKLE)) speed++;
-    if (((b4->status).body != BODY_CHIP_NONE) && (speed == 2)) speed = 1;
+    if (ZERO_B4(p)->status.head == HEAD_CHIP_QKCHARGE) speed = 1;
+    if (Zero_IsElfUsed(p, ELF_CLOKKLE)) speed++;
+    if ((ZERO_B4(p)->status.body != BODY_CHIP_NONE) && (speed == 2)) speed = 1;
   }
 
   if (frame >= sFullChargeBorder[speed]) return FULL_CHARGE;
   if (frame >= sSemiChargeBorder[speed]) return SEMI_CHARGE;
   return NO_CHARGE;
-#else
-  INCCODE("asm/wip/GetWeaponCharge.inc");
-#endif
 }
 
-bool8 Is1000Slash(struct Zero* z) {
-  u8 val;
-  struct Zero_b4* b4 = &(z->unk_b4);
-  if (((b4->status).exSkill & (1 << EXSKILL_ID_THOUSAND)) == 0) {
+// 千裂斬を出すか, 千裂斬の EX スキルを持っていて, ロッドのボタンを 3 回以上連打していれば出す
+bool8 Zero_Is1000Slash(Player* z) {
+  u8 count;
+  if (!(ZERO_B4(z)->status.exSkill & (1 << EXSKILL_ID_THOUSAND))) {
     return FALSE;
   }
-  if ((b4->status).weapons[0] == WEAPON_ROD) {
-    val = CountRodButton(z, FALSE);
+  if (ZERO_B4(z)->status.weapons[0] == WEAPON_ROD) {
+    count = Zero_CountRodButton(z, FALSE);
   } else {
-    val = CountRodButton(z, TRUE);
+    count = Zero_CountRodButton(z, TRUE);
   }
-  if (val < 3) {
+  if (count < 3) {
     return FALSE;
   }
   return TRUE;
 }
 
-u8 CalcBusterBonus(struct Zero* z) {
-  u8 bonus = isElfUsed_2(z, ELF_BUSRAS) != 0;
-  if (FLAG(gSystemSavedata.flags, MOD_BUSTER_ATK3)) return bonus + 3;
-  if (FLAG(gSystemSavedata.flags, MOD_BUSTER_ATK2)) return bonus + 2;
-  if (FLAG(gSystemSavedata.flags, MOD_BUSTER_ATK1)) return bonus + 1;
+// エルフや改造カードでバスターの攻撃力がどれだけ上がっているかを求める
+u8 Zero_CalcBusterBonus(Player* z) {
+  u8 bonus = Zero_IsElfUsed(z, ELF_BUSRAS) != 0;
+  if (FLAG(gSystemSaveData.flags, MOD_BUSTER_ATK3)) return bonus + 3;
+  if (FLAG(gSystemSaveData.flags, MOD_BUSTER_ATK2)) return bonus + 2;
+  if (FLAG(gSystemSaveData.flags, MOD_BUSTER_ATK1)) return bonus + 1;
   return bonus;
 }
 
-u8 CalcSaberBonus(struct Zero* z) {
-  u8 bonus = isElfUsed_2(z, ELF_SABRAS) != 0;
-  if (FLAG(gSystemSavedata.flags, MOD_SABER_ATK3)) return bonus + 3;
-  if (FLAG(gSystemSavedata.flags, MOD_SABER_ATK2)) return bonus + 2;
-  if (FLAG(gSystemSavedata.flags, MOD_SABER_ATK1)) return bonus + 1;
+// エルフや改造カードでセイバーの攻撃力がどれだけ上がっているかを求める
+u8 Zero_CalcSaberBonus(Player* z) {
+  u8 bonus = Zero_IsElfUsed(z, ELF_SABRAS) != 0;
+  if (FLAG(gSystemSaveData.flags, MOD_SABER_ATK3)) return bonus + 3;
+  if (FLAG(gSystemSaveData.flags, MOD_SABER_ATK2)) return bonus + 2;
+  if (FLAG(gSystemSaveData.flags, MOD_SABER_ATK1)) return bonus + 1;
   return bonus;
 }
 
 // エルフや改造カードなどでリコイルロッドの攻撃力がどれだけ上がっているかを求める
-u8 CalcRodBonus(struct Zero* z) {
-  u8 bonus = isElfUsed_2(z, ELF_RODERAS) != 0;
-  if (FLAG(gSystemSavedata.flags, MOD_ROD_ATK3)) return bonus + 3;
-  if (FLAG(gSystemSavedata.flags, MOD_ROD_ATK2)) return bonus + 2;
-  if (FLAG(gSystemSavedata.flags, MOD_ROD_ATK1)) return bonus + 1;
+u8 Zero_CalcRodBonus(Player* z) {
+  u8 bonus = Zero_IsElfUsed(z, ELF_RODERAS) != 0;
+  if (FLAG(gSystemSaveData.flags, MOD_ROD_ATK3)) return bonus + 3;
+  if (FLAG(gSystemSaveData.flags, MOD_ROD_ATK2)) return bonus + 2;
+  if (FLAG(gSystemSaveData.flags, MOD_ROD_ATK1)) return bonus + 1;
   return bonus;
 }
 
-u8 CalcShieldBonus(struct Zero* z) {
-  u8 bonus = isElfUsed_2(z, ELF_BOOMERAS) != 0;
-  if (FLAG(gSystemSavedata.flags, MOD_SHIELD_ATK3)) return bonus + 3;
-  if (FLAG(gSystemSavedata.flags, MOD_SHIELD_ATK2)) return bonus + 2;
-  if (FLAG(gSystemSavedata.flags, MOD_SHIELD_ATK1)) return bonus + 1;
+// エルフや改造カードでシールドブーメランの攻撃力がどれだけ上がっているかを求める
+u8 Zero_CalcShieldBonus(Player* z) {
+  u8 bonus = Zero_IsElfUsed(z, ELF_BOOMERAS) != 0;
+  if (FLAG(gSystemSaveData.flags, MOD_SHIELD_ATK3)) return bonus + 3;
+  if (FLAG(gSystemSaveData.flags, MOD_SHIELD_ATK2)) return bonus + 2;
+  if (FLAG(gSystemSaveData.flags, MOD_SHIELD_ATK1)) return bonus + 1;
   return bonus;
 }
 
 // 0x08034520
-u8 GetBeeAtkBoost(void) {
-  if (FLAG(gSystemSavedata.flags, MOD_BEE_ATK3)) return 3;
-  if (FLAG(gSystemSavedata.flags, MOD_BEE_ATK2)) return 2;
-  if (FLAG(gSystemSavedata.flags, MOD_BEE_ATK1)) return 1;
+// 改造カード (MOD_BEE_ATK1〜3) で攻撃力がどれだけ上がっているかを求める
+u8 Zero_GetBeeAtkBoost(void) {
+  if (FLAG(gSystemSaveData.flags, MOD_BEE_ATK3)) return 3;
+  if (FLAG(gSystemSaveData.flags, MOD_BEE_ATK2)) return 2;
+  if (FLAG(gSystemSaveData.flags, MOD_BEE_ATK1)) return 1;
   return 0;
 }
 
-// 0x0803455c
-u8 GetArchimAtkBoost(void) {
-  if (FLAG(gSystemSavedata.flags, MOD_ARCHIM_ATK4)) return 4;
-  if (FLAG(gSystemSavedata.flags, MOD_ARCHIM_ATK3)) return 3;
-  if (FLAG(gSystemSavedata.flags, MOD_ARCHIM_ATK2)) return 2;
-  if (FLAG(gSystemSavedata.flags, MOD_ARCHIM_ATK1)) return 1;
+// 0x0803455C
+// 改造カード (MOD_ARCHIM_ATK1〜4) で攻撃力がどれだけ上がっているかを求める
+u8 Zero_GetArchimAtkBoost(void) {
+  if (FLAG(gSystemSaveData.flags, MOD_ARCHIM_ATK4)) return 4;
+  if (FLAG(gSystemSaveData.flags, MOD_ARCHIM_ATK3)) return 3;
+  if (FLAG(gSystemSaveData.flags, MOD_ARCHIM_ATK2)) return 2;
+  if (FLAG(gSystemSaveData.flags, MOD_ARCHIM_ATK1)) return 1;
   return 0;
 }
 
-// ElfIDで指定したエルフの効力を受けているか IsElfUsed と同じ関数に見える
-NON_MATCH bool8 isElfUsed_2(struct Zero* z, cyberelf_t elfID) {
-#if MODERN
-  return IsElfUsed(z, elfID);
-#else
-  asm(".syntax unified\n\
-	push {r4, r5, lr}\n\
-	adds r3, r0, #0\n\
-	lsls r1, r1, #0x18\n\
-	lsrs r1, r1, #0x18\n\
-	ldr r0, _080345E4 @ =gElfAvailability\n\
-	ldr r0, [r0]\n\
-	adds r0, r0, r1\n\
-	ldrb r2, [r0]\n\
-	movs r0, #1\n\
-	ands r0, r2\n\
-	cmp r0, #0\n\
-	beq _080345EC\n\
-	adds r4, r3, #0\n\
-	adds r4, #0xb4\n\
-	ldr r5, _080345E8 @ =0x00000231\n\
-	adds r0, r3, r5\n\
-	ldrb r0, [r0]\n\
-	cmp r0, #0\n\
-	bne _080345DE\n\
-	movs r0, #2\n\
-	ands r0, r2\n\
-	cmp r0, #0\n\
-	bne _080345DE\n\
-	ldrb r0, [r4]\n\
-	cmp r0, r1\n\
-	beq _080345DE\n\
-	ldrb r0, [r4, #1]\n\
-	cmp r0, r1\n\
-	bne _080345EC\n\
-_080345DE:\n\
-	movs r0, #1\n\
-	b _080345EE\n\
-	.align 2, 0\n\
-_080345E4: .4byte gElfAvailability\n\
-_080345E8: .4byte 0x00000231\n\
-_080345EC:\n\
-	movs r0, #0\n\
-_080345EE:\n\
-	pop {r4, r5}\n\
-	pop {r1}\n\
-	bx r1\n\
- .syntax divided\n");
-#endif
+// サイバーエルフが効いているか, 使ったエルフ, 連れているサテライトエルフ, サイバー空間にいる間は解放済みのエルフすべてが効く
+bool8 Zero_IsElfUsed(Player* z, CyberElfID elfID) {
+  CyberElfID* satelites;
+  if (!(gElfFlags[elfID] & ELF_FLAG_UNLOCKED)) {
+    return FALSE;
+  }
+  satelites = ZERO_B4(z)->status.satelites;
+  if (ZERO_B4(z)->inCyberSpace || (gElfFlags[elfID] & ELF_FLAG_USED) || (satelites[0] == elfID) || (satelites[1] == elfID)) {
+    return TRUE;
+  }
+  return FALSE;
 }

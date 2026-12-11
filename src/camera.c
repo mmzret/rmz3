@@ -1,57 +1,54 @@
 #include "camera.h"
 
 #include "global.h"
-#include "overworld.h"
+#include "quake.h"
 #include "sprite.h"
 
-static void focus(struct Camera* camera, u8 r1);
+static void Camera_ChaseTarget(Camera* cam, u8 chaseMode);
 
-void CalcCameraDelta(Coords32* c1, Coords32* c2);
+void World_GetCameraScrollClamp(Coords32*, Coords32*);
 
-// 0x0801a5bc
-void Camera_Reset(struct Camera* cam, const struct CameraTemplate* template, Renderer* r) {
+// 0x0801A5BC
+void Camera_Reset(Camera* cam, const CameraTemplate* template, Renderer* r) {
   cam->template = template;
   cam->renderer = r;
-  (cam->viewport).x = 0, (cam->viewport).y = 0;
-  ResetPivot(&cam->pivot, &cam->viewport, 0, 0);
-  (cam->pivot).offset = &cam->quake;
+  cam->pos.x = 0, cam->pos.y = 0;
+  ViewCenter_Init(&cam->viewCenter, &cam->pos, 0, 0);
+  (cam->viewCenter).offset = &cam->quake;
   cam->chaseMode = 0;
   cam->counter = 0;
   Camera_LoadTemplate(cam, template);
-  focus(cam, CHASE_MODE_B3);
+  Camera_ChaseTarget(cam, CHASE_MODE_B3);
 }
 
-// 0x0801a5f8
-void Camera_Update(struct Camera* cam) { cam->callback(cam); }
+// 0x0801A5F8
+void Camera_Update(Camera* cam) { cam->callback(cam); }
 
-// 0x0801a604
-void Camera_Shake(struct Camera* cam) {
-  CalcQuake(&cam->viewport, &cam->quake);
-  quake_0801acdc(&cam->viewport);
+// 0x0801A604
+void Camera_Shake(Camera* cam) {
+  CalcQuake(&cam->pos, &cam->quake);
+  quake_0801acdc(&cam->pos);
 }
 
-// 0x0801a620
-void Camera_Render(struct Camera* cam) {
+// 0x0801A620
+void Camera_Render(Camera* cam) {
   Renderer* r = cam->renderer;
   if (cam->mode != CM0_DISABLED) {
-    Renderer_SetPivot(r, &cam->pivot);
+    Renderer_SetViewCenter(r, &cam->viewCenter);
     Renderer_Flush(r);
   }
 }
 
-// --------------------------------------------
+static void CameraMode0Callback(Camera* _);
+static void CameraMode1Callback_ForceScroll(Camera* cam);
+static void CameraMode2Callback(Camera* cam);
+static void CameraMode3Callback(Camera* cam);
+static void CameraMode4Callback(Camera* cam);
+static void CameraMode7Callback(Camera* cam);
 
-static void CameraMode0Callback(struct Camera* _);
-static void CameraMode1Callback_ForceScroll(struct Camera* cam);
-static void CameraMode2Callback(struct Camera* cam);
-static void CameraMode3Callback(struct Camera* cam);
-static void CameraMode4Callback(struct Camera* cam);
-static void CameraMode7Callback(struct Camera* cam);
-
-// 0x0801a640
-void Camera_SetMode(struct Camera* cam, u32 mode) {
-  // clang-format off
-  static const CameraFunc sUpdates[8] = {
+// 0x0801A640
+void Camera_SetMode(Camera* cam, u32 mode) {
+  static const CameraFunc sCameraUpdates[8] = {
       [CM0_DISABLED] = CameraMode0Callback,
       [CM1] = CameraMode1Callback_ForceScroll,
       [CM2] = CameraMode2Callback,
@@ -61,16 +58,15 @@ void Camera_SetMode(struct Camera* cam, u32 mode) {
       [CM6] = CameraMode4Callback,
       [CM7] = CameraMode7Callback,
   };
-  // clang-format on
   cam->mode = mode;
   *(u32*)&cam->isCallbackOnce = FALSE;
   cam->unk_20 = 0;
   cam->unk_1a = 0;
-  cam->callback = sUpdates[mode];
+  cam->callback = sCameraUpdates[mode];
 }
 
-// 0x0801a65c
-void Camera_LoadTemplate(struct Camera* cam, const struct CameraTemplate* t) {
+// 0x0801A65C
+void Camera_LoadTemplate(Camera* cam, const CameraTemplate* t) {
   if (t == NULL) {
     Camera_SetMode(cam, CM0_DISABLED);
     cam->player = NULL;
@@ -85,43 +81,47 @@ void Camera_LoadTemplate(struct Camera* cam, const struct CameraTemplate* t) {
   cam->counter = 0;
   cam->player = NULL;
   if (t->mode == CM1) {
-    (cam->target).x = (t->camera).x;
-    (cam->target).y = (t->camera).y;
+    (cam->target).x = (t->target).x;
+    (cam->target).y = (t->target).y;
   }
   (cam->forceScrollSpeed).x = (t->forceScrollSpeed).x;
   (cam->forceScrollSpeed).y = (t->forceScrollSpeed).y;
   cam->dx = t->dx, cam->ddx = t->ddx;
   cam->dy = t->dy, cam->ddy = t->ddy;
-  cam->left = t->left;
-  cam->right = t->right;
-  cam->top = t->top;
-  cam->bottom = t->bottom;
+  cam->boundsX.min = t->boundsX.min;
+  cam->boundsX.max = t->boundsX.max;
+  cam->boundsY.min = t->boundsY.min;
+  cam->boundsY.max = t->boundsY.max;
 }
 
-// 0x0801a6d0
-// .viewport を .target に近づける
-NON_MATCH static void focus(struct Camera* cam, u8 chaseMode) {
-#if MODERN
+// 0x0801A6D0
+// .pos を .target に近づける
+static void Camera_ChaseTarget(Camera* cam, u8 chaseMode) {
   switch (chaseMode) {
     case 0: {
-      (cam->viewport).x = (cam->target).x, (cam->viewport).y = (cam->target).y;
+      cam->pos.x = (cam->target).x, cam->pos.y = (cam->target).y;
+      break;
+    }
+    default: {
+      cam->chaseMode &= ~CHASE_MODE_B3;
+      cam->pos.x = (cam->target).x, cam->pos.y = (cam->target).y;
       break;
     }
     case 1: {
       {
-        s32 delta = (cam->target).x - (cam->viewport).x;
+        s32 delta = (cam->target).x - cam->pos.x;
         if (delta > 0) {
-          (cam->viewport).x += (delta + 31) >> 5;
+          cam->pos.x += (delta + 31) >> 5;
         } else {
-          (cam->viewport).x += (delta - 31) >> 5;
+          cam->pos.x -= (31 - delta) >> 5;
         }
       }
       {
-        s32 delta = (cam->target).y - (cam->viewport).y;
+        s32 delta = (cam->target).y - cam->pos.y;
         if (delta > 0) {
-          (cam->viewport).y += (delta + 31) >> 5;
+          cam->pos.y += (delta + 31) >> 5;
         } else {
-          (cam->viewport).y += (delta - 31) >> 5;
+          cam->pos.y -= (31 - delta) >> 5;
         }
       }
       break;
@@ -131,65 +131,59 @@ NON_MATCH static void focus(struct Camera* cam, u8 chaseMode) {
         // カウンタの値でlerp
         s32 t = ++cam->counter;
         {
-          s32 x = (((cam->viewport).x >> 2) * (0x400 - t)) + (((cam->target).x >> 2) * t);
+          s32 x = ((cam->pos.x >> 2) * (0x400 - t)) + (((cam->target).x >> 2) * t);
           if (x < 0) x += 0xFF;
-          (cam->viewport).x = (x >> 8);
+          cam->pos.x = (x >> 8);
         }
         {
-          s32 y = (((cam->viewport).y >> 2) * (0x400 - t)) + ((((cam->target).y >> 2) * t));
+          s32 y = ((cam->pos.y >> 2) * (0x400 - t)) + (((cam->target).y >> 2) * t);
           if (y < 0) y += 0xFF;
-          (cam->viewport).y = (y >> 8);
+          cam->pos.y = (y >> 8);
         }
         // 目標値の近くに来たら同じ位置にする(これ以上は計算の無駄)
-        if ((((cam->viewport).x - (cam->target).x) >= -128) && (((cam->viewport).x - (cam->target).x) <= 128)) (cam->viewport).x = (cam->target).x;
-        if ((((cam->viewport).y - (cam->target).y) >= -128) && (((cam->viewport).y - (cam->target).y) <= 128)) (cam->viewport).y = (cam->target).y;
+        if (-128 <= cam->pos.x - (cam->target).x && cam->pos.x - (cam->target).x <= 128) cam->pos.x = (cam->target).x;
+        if (-128 <= cam->pos.y - (cam->target).y && cam->pos.y - (cam->target).y <= 128) cam->pos.y = (cam->target).y;
         break;
       }
-      (cam->viewport).x = (cam->target).x, (cam->viewport).y = (cam->target).y;
+      cam->pos.x = (cam->target).x, cam->pos.y = (cam->target).y;
       break;
     }
     case 4: {
-      if (cam->counter < 0xFF) {
+      if (cam->counter >= 0xFF) {
+        cam->pos.x = (cam->target).x, cam->pos.y = (cam->target).y;
+        break;
+      }
+      {
         // カウンタの値でlerp
         s32 t = ++cam->counter;
         {
-          s32 x = ((cam->viewport).x * (0x100 - t)) + ((cam->target).x * t);
+          s32 x = (cam->pos.x * (0x100 - t)) + ((cam->target).x * t);
           if (x < 0) x += 0xFF;
-          (cam->viewport).x = (x >> 8);
+          cam->pos.x = (x >> 8);
         }
         {
-          s32 y = ((cam->viewport).y * (0x100 - t)) + ((cam->target).y * t);
+          s32 y = (cam->pos.y * (0x100 - t)) + ((cam->target).y * t);
           if (y < 0) y += 0xFF;
-          (cam->viewport).y = (y >> 8);
+          cam->pos.y = (y >> 8);
         }
         // 目標値の近くに来たら同じ位置にする(これ以上は計算の無駄)
-        if ((((cam->viewport).x - (cam->target).x) >= -128) && (((cam->viewport).x - (cam->target).x) <= 128)) (cam->viewport).x = (cam->target).x;
-        if ((((cam->viewport).y - (cam->target).y) >= -128) && (((cam->viewport).y - (cam->target).y) <= 128)) (cam->viewport).y = (cam->target).y;
-        break;
+        if (-128 <= cam->pos.x - (cam->target).x && cam->pos.x - (cam->target).x <= 128) cam->pos.x = (cam->target).x;
+        if (-128 <= cam->pos.y - (cam->target).y && cam->pos.y - (cam->target).y <= 128) cam->pos.y = (cam->target).y;
       }
-      (cam->viewport).x = (cam->target).x, (cam->viewport).y = (cam->target).y;
-      break;
-    }
-    default: {
-      cam->chaseMode &= ~CHASE_MODE_B3;
-      (cam->viewport).x = (cam->target).x, (cam->viewport).y = (cam->target).y;
       break;
     }
   }
-#else
-  INCCODE("asm/wip/camera_0801a6d0.inc");
-#endif
 }
 
 /**
  * @retval 0 c is in Camera(= inside screen)
  * @retval カメラからの距離(x方向の距離とy方向の距離の長い方)
- * @note 0x0801a810
+ * @note 0x0801A810
  */
-u32 Camera_GetDistance(struct Camera* cam, Coords32* c) {
+u32 Camera_GetDistance(Camera* cam, Coords32* c) {
   s32 dx, dy;
 
-  dx = (cam->viewport).x - c->x;
+  dx = cam->pos.x - c->x;
   if (dx < 0) {
     dx = -PIXEL(DISPLAY_WIDTH / 2) - dx;
   } else {
@@ -197,7 +191,7 @@ u32 Camera_GetDistance(struct Camera* cam, Coords32* c) {
   }
   if (dx < 0) dx = 0;
 
-  dy = (cam->viewport).y - c->y;
+  dy = cam->pos.y - c->y;
   if (dy < 0) {
     dy = -PIXEL(DISPLAY_HEIGHT / 2) - dy;
   } else {
@@ -211,20 +205,20 @@ u32 Camera_GetDistance(struct Camera* cam, Coords32* c) {
   return dx;
 }
 
-static void CameraMode0Callback(struct Camera* _) {}
+static void CameraMode0Callback(Camera* _) {}
 
-static void CameraMode1Callback_ForceScroll(struct Camera* cam) {
+static void CameraMode1Callback_ForceScroll(Camera* cam) {
   if (cam->isCallbackOnce == FALSE) {
     cam->counter = 0;
     cam->isCallbackOnce++;
   }
   (cam->target).x += (cam->forceScrollSpeed).x;
   (cam->target).y += (cam->forceScrollSpeed).y;
-  focus(cam, cam->chaseMode);
+  Camera_ChaseTarget(cam, cam->chaseMode);
 }
 
 // ゼロのいる位置からカメラを徐々に引き離す
-static void CameraMode2Callback(struct Camera* cam) {
+static void CameraMode2Callback(Camera* cam) {
   if (cam->isCallbackOnce == FALSE) {
     cam->counter = 0;
     cam->isCallbackOnce++;
@@ -235,130 +229,137 @@ static void CameraMode2Callback(struct Camera* cam) {
     (cam->target).x = (cam->player)->x + cam->dx;
     (cam->target).y = (cam->player)->y + cam->dy;
   }
-  focus(cam, cam->chaseMode);
+  Camera_ChaseTarget(cam, cam->chaseMode);
 }
 
 // レジスタンスベース、 バイル研究所 の　ボスラッシュ部屋のうち横幅が画面1枚に収まる部屋(ブレイジンフリザード、チルドレイナラビッタ、デスタンツマンティスク、キュービットフォクスター戦) で使用
-NON_MATCH static void CameraMode3Callback(struct Camera* cam) {
-#if MODERN
-  s32 zx, zy, tmp;
-  Coords32 c, d, target;
-  if (cam->isCallbackOnce == 0) {
+// 残差は dx (r2) と target.y の読み込み (r1) のレジスタの入れ替えのみ, 一時変数を pos にまとめる, dx/dy をブロック内に分ける, c の構造体コピーは試済
+NON_MATCH static void CameraMode3Callback(Camera* cam) {
+#ifdef NONMATCHING_C
+  Coords32 pos, c, d;
+  if (cam->isCallbackOnce == FALSE) {
     cam->counter = 0;
     cam->isCallbackOnce++;
   }
-  zx = (cam->player)->x + cam->dx;
-  zy = (cam->player)->y + cam->dy;
+  pos.x = (cam->player)->x + cam->dx;
+  pos.y = (cam->player)->y + cam->dy;
 
   c.x = (cam->target).x;
   c.y = (cam->target).y;
 
-  tmp = (cam->target).x - zx;
-  if (tmp > 0) c.x -= tmp;
-  if (tmp < 0) c.x -= tmp;
+  {
+    s32 dx = (cam->target).x - pos.x;
+    if (dx > 0) c.x -= dx;
+    if (dx < 0) c.x -= dx;
+  }
+  {
+    s32 dy = (cam->target).y - pos.y;
+    if (dy > -PIXEL(16)) c.y -= PIXEL(16) + dy;
+    if (dy < -PIXEL(24)) c.y -= PIXEL(24) + dy;
+  }
 
-  tmp = (cam->target).y - zy;
-  if (tmp > -PIXEL(16)) c.y -= (PIXEL(16) + tmp);
-  if (tmp < -PIXEL(24)) c.y -= (PIXEL(24) + tmp);
-
-  CalcCameraDelta(&c, &d);
+  World_GetCameraScrollClamp(&c, &d);
   if (cam->chaseMode & CHASE_MODE_B4) {
-    target.x = c.x;
+    pos.x = c.x;
   } else {
-    target.x = c.x + d.x;
+    pos.x = c.x + d.x;
   }
   if (cam->chaseMode & CHASE_MODE_B5) {
-    target.y = c.y;
+    pos.y = c.y;
   } else {
-    target.y = c.y + d.y;
+    pos.y = c.y + d.y;
   }
 
   if (cam->chaseMode & CHASE_MODE_B3) {
-    (cam->target).y = target.y;
-    (cam->target).x = target.x;
+    (cam->target).y = pos.y;
+    (cam->target).x = pos.x;
   } else {
     // 最大でも動くのは 4px
-    if ((cam->target).x + PIXEL(4) < target.x) {
+    if ((cam->target).x + PIXEL(4) < pos.x) {
       (cam->target).x = (cam->target).x + PIXEL(4);
-    } else if ((cam->target).x - PIXEL(4) > target.x) {
+    } else if ((cam->target).x - PIXEL(4) > pos.x) {
       (cam->target).x = (cam->target).x - PIXEL(4);
     } else {
-      (cam->target).x = target.x;
+      (cam->target).x = pos.x;
     }
 
     // 7 : 1 の割合
-    if ((cam->target).y - target.y >= 0) {
-      (cam->target).y = ((cam->target).y * 7 + target.y) >> 3;
+    if ((cam->target).y - pos.y >= 0) {
+      (cam->target).y = ((cam->target).y * 7 + pos.y) >> 3;
     } else {
-      (cam->target).y = ((cam->target).y * 7 + target.y + 7) >> 3;
+      (cam->target).y = ((cam->target).y * 7 + pos.y + 7) >> 3;
     }
   }
-  focus(cam, cam->chaseMode);
+  Camera_ChaseTarget(cam, cam->chaseMode);
 #else
-  INCCODE("asm/wip/CameraMode3Callback.inc");
+  INCFUNC("asm/func/CameraMode3Callback.inc");
 #endif
 }
 
-// 0x0801a9e0
-WIP static void CameraMode4Callback(struct Camera* cam) {
-#ifdef ALWAYS_FALSE
-  s32 zx, zy, tmp;
-  Coords32 c, d, target;
-  if (cam->isCallbackOnce == 0) {
+// 0x0801A9E0
+// ゼロを追いながら, カメラの中心を left/right/top/bottom の範囲に収める
+// 残差は CameraMode3Callback と同じく dx (r2) と target.y の読み込み (r1) のレジスタの入れ替えのみ, dx/dy を c から取る, 関数スコープに出す, 宣言順の入れ替えは試済
+NON_MATCH static void CameraMode4Callback(Camera* cam) {
+#ifdef NONMATCHING_C
+  Coords32 pos, c, d;
+  if (cam->isCallbackOnce == FALSE) {
     cam->counter = 0;
     cam->isCallbackOnce++;
   }
-  zx = (cam->player)->x + cam->dx;
-  zy = (cam->player)->y + cam->dy;
+  pos.x = (cam->player)->x + cam->dx;
+  pos.y = (cam->player)->y + cam->dy;
 
   c.x = (cam->target).x;
   c.y = (cam->target).y;
 
-  tmp = (cam->target).x - zx;
-  if (tmp > 0) c.x -= tmp;
-  if (tmp < 0) c.x -= tmp;
-
-  tmp = (cam->target).y - zy;
-  if (tmp > -PIXEL(16)) c.y -= (PIXEL(16) + tmp);
-  if (tmp < -PIXEL(24)) c.y -= (PIXEL(24) + tmp);
-
-  CalcCameraDelta(&c, &d);
-  if (cam->chaseMode & CHASE_MODE_B4) {
-    target.x = c.x;
-  } else {
-    target.x = c.x + d.x;
+  {
+    s32 dx = (cam->target).x - pos.x;
+    if (dx > 0) c.x -= dx;
+    if (dx < 0) c.x -= dx;
   }
-  target.y = c.y + d.y;
+  {
+    s32 dy = (cam->target).y - pos.y;
+    if (dy > -PIXEL(16)) c.y -= PIXEL(16) + dy;
+    if (dy < -PIXEL(24)) c.y -= PIXEL(24) + dy;
+  }
 
-  if (target.x < cam->left + PIXEL(120)) target.x = cam->left + PIXEL(120);
-  if (target.x > cam->right - PIXEL(120)) target.x = cam->right - PIXEL(120);
-  if (target.y < cam->top + PIXEL(80)) target.y = cam->top + PIXEL(80);
-  if (target.y > cam->bottom - PIXEL(80)) target.y = cam->bottom - PIXEL(80);
+  World_GetCameraScrollClamp(&c, &d);
+  if (cam->chaseMode & CHASE_MODE_B4) {
+    pos.x = c.x;
+  } else {
+    pos.x = c.x + d.x;
+  }
+  pos.y = c.y + d.y;
+
+  if (pos.x - PIXEL(120) < cam->boundsX.min) pos.x = cam->boundsX.min + PIXEL(120);
+  if (pos.x + PIXEL(120) > cam->boundsX.max) pos.x = cam->boundsX.max - PIXEL(120);
+  if (pos.y - PIXEL(80) < cam->boundsY.min) pos.y = cam->boundsY.min + PIXEL(80);
+  if (pos.y + PIXEL(80) > cam->boundsY.max) pos.y = cam->boundsY.max - PIXEL(80);
 
   if (cam->chaseMode & CHASE_MODE_B3) {
-    (cam->target).y = target.y;
-    (cam->target).x = target.x;
+    (cam->target).y = pos.y;
+    (cam->target).x = pos.x;
   } else {
     // 最大でも動くのは 4px
-    if ((cam->target).x + PIXEL(4) < target.x) {
+    if ((cam->target).x + PIXEL(4) < pos.x) {
       (cam->target).x = (cam->target).x + PIXEL(4);
-    } else if ((cam->target).x - PIXEL(4) > target.x) {
+    } else if ((cam->target).x - PIXEL(4) > pos.x) {
       (cam->target).x = (cam->target).x - PIXEL(4);
     } else {
-      (cam->target).x = target.x;
+      (cam->target).x = pos.x;
     }
 
     // 7 : 1 の割合
-    if ((cam->target).y - target.y >= 0) {
-      (cam->target).y = ((cam->target).y * 7 + target.y) >> 3;
+    if ((cam->target).y - pos.y >= 0) {
+      (cam->target).y = ((cam->target).y * 7 + pos.y) >> 3;
     } else {
-      (cam->target).y = ((cam->target).y * 7 + target.y + 7) >> 3;
+      (cam->target).y = ((cam->target).y * 7 + pos.y + 7) >> 3;
     }
   }
-  focus(cam, cam->chaseMode);
+  Camera_ChaseTarget(cam, cam->chaseMode);
 #else
-  INCCODE("asm/wip/CameraMode4Callback.inc");
+  INCFUNC("asm/func/CameraMode4Callback.inc");
 #endif
 }
 
-static void CameraMode7Callback(struct Camera* _) {}
+static void CameraMode7Callback(Camera* _) {}

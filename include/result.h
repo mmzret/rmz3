@@ -1,31 +1,32 @@
-#ifndef GUARD_RMZ3_RESULT_H
-#define GUARD_RMZ3_RESULT_H
+#ifndef __INCLUDE_RESULT_H__
+#define __INCLUDE_RESULT_H__
 
-#include "global.h"
+#include "gba/gba.h"
+#include "types.h"
 
-struct Widget;
+struct SquareCursorWidget;
 
-struct ResultState {
-  u8 mode[4];  // 現在実行する処理を決める
-  s16 frame;
-  u16 unk_06;
-  u16 unk_08;
-  u16 unk_0a;
-  u32 unk_0c;
-  u32 rank;
-  void* vfx;
-  u8 codenamePrefix;
-  u8 codenameSuffix;
-  u16 unk_1a;
-  u8 unk_1c[8];
-  struct Widget* w;
-  u8 unk_28[216];
-};
-static_assert(sizeof(struct ResultState) == 256);
+typedef struct ResultState {
+  State32 state;                      // 0x00
+  s16 frame;                          // 0x04
+  s16 subCount;                       // 0x06, frame とは別に段の中で使う 2 つ目のカウンタ, ディスクの一覧のカーソル行や称号を出すまでの待ち時間
+  u16 unk_08;                         // 0x08
+  u16 unk_0a;                         // 0x0A
+  u32 unk_0c;                         // 0x0C
+  u32 rank;                           // 0x10
+  struct SquareCursorWidget* cursor;  // 0x14
+  u8 codenamePrefix;                  // 0x18
+  u8 codenameSuffix;                  // 0x19
+  u16 unk_1a;                         // 0x1A
+  u8 unk_1c[8];                       // 0x1C
+  Widget* w;                          // 0x24
+  u8 unk_28[216];                     // 0x28
+} ResultState;
+static_assert(sizeof(ResultState) == 256);
 
 // ------------------------------------------------------------------------------------------------------------------------------------
 
-void ResultScreen_Init(struct ResultState* p);
-bool32 ResultScreen_Update(struct ResultState* p);
+void ResultScreen_Init(ResultState* p);
+bool32 ResultScreen_Update(ResultState* p);
 
-#endif  // GUARD_RMZ3_RESULT_H
+#endif  // __INCLUDE_RESULT_H__

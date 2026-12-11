@@ -1,99 +1,87 @@
 #include "game.h"
 #include "global.h"
+#include "player.h"
 #include "widget.h"
+#include "widget_id.h"
 
-#define KIND ((w->s).work[0])
+#define KIND (p->work[0])
 
-static const motion_t sExIconMotions[12];
+static const MotionID sExIconMotions[12];
 
-static void ExIcon_Init(struct Widget* w);
-static void ExIcon_Update(struct Widget* w);
-static void ExIcon_Die(struct Widget* w);
+static void ExIcon_Init(Widget*);
+static void ExIcon_Update(Widget*);
+static void ExIcon_Die(Widget*);
 
-// clang-format off
 const WidgetRoutine gExIconRoutine = {
-    [ENTITY_INIT] =      (void*)ExIcon_Init,
-    [ENTITY_UPDATE] =    (void*)ExIcon_Update,
-    [ENTITY_DIE] =       (void*)ExIcon_Die,
+    [ENTITY_INIT] = (void*)ExIcon_Init,
+    [ENTITY_UPDATE] = (void*)ExIcon_Update,
+    [ENTITY_DIE] = (void*)ExIcon_Die,
     [ENTITY_DISAPPEAR] = (void*)DeleteWidget,
-    [ENTITY_EXIT] =      (void*)DeleteEntity,
+    [ENTITY_EXIT] = (void*)DeleteEntity,
 };
-// clang-format on
 
-// ------------------------------------------------------------------------------------------------------------------------------------
-
-struct Entity* CreateExSkillIcon(struct GameState* g, u8 kind) {
-  struct Entity* p = AllocEntityLast(gWidgetHeaderPtr);
+Entity* CreateExSkillIcon(GameState* g, u8 kind) {
+  Widget* p = AllocEntityLast(gWidgetHeaderPtr);
   if (p != NULL) {
-    INIT_WIDGET_ROUTINE(p, 6);
-    p->unk_28 = (void*)g;
+    INIT_WIDGET_ROUTINE(p, WIDGET_EXSKILL_ICON);
+    p->owner = (void*)g;
     p->work[0] = kind, p->work[1] = 0;
   }
-  return p;
+  return (Entity*)p;
 }
 
-NON_MATCH static void ExIcon_Init(struct Widget* w) {
-#if MODERN
-  SET_WIDGET_ROUTINE(w, ENTITY_UPDATE);
-  (w->s).flags |= DISPLAY;
-  (w->s).flags |= FLIPABLE;
-  (w->s).spr.xflip = FALSE;
-  (w->s).spr.oam.xflip = FALSE;
-  (w->s).flags &= ~X_FLIP;
-  (w->s).coord.x = (u32)(KIND & 3) * PIXEL(24) + PIXEL(16) + PIXEL(256);  // ここの += PIXEL(16)+PIXEL(256) のアセンブリが合わない
-  (w->s).coord.y = (u32)(KIND >> 2) * PIXEL(24) + PIXEL(28);
-  ExIcon_Update(w);
-#else
-  INCCODE("asm/wip/ExIcon_Init.inc");
-#endif
+static void ExIcon_Init(Widget* p) {
+  SET_WIDGET_ROUTINE(p, ENTITY_UPDATE);
+  p->flags |= DISPLAY;
+  p->flags |= FLIPABLE;
+  SET_FACING_2(p, FALSE);
+  p->pos.x = PIXEL((KIND % 4) * 24 + 16) + PIXEL(256);
+  p->pos.y = PIXEL((KIND / 4) * 24 + 28);
+  ExIcon_Update(p);
 }
 
-static void ExIcon_Update(struct Widget* w) {
+static void ExIcon_Update(Widget* p) {
   u8 n;
-  struct GameState* g = (struct GameState*)(w->s).unk_28;
-  struct Zero* z = g->z2;
+  GameState* g = (GameState*)p->owner;
+  Player* z = g->z2;
 
-  if ((&((g->sceneState).menu).exskill)->inactive) {
-    (w->s).flags &= ~DISPLAY;
-    (w->s).flags &= ~FLIPABLE;
-    SET_WIDGET_ROUTINE(w, ENTITY_DISAPPEAR);
+  if ((&((g->scene).menu).exskill)->inactive) {
+    p->flags &= ~DISPLAY;
+    p->flags &= ~FLIPABLE;
+    SET_WIDGET_ROUTINE(p, ENTITY_DISAPPEAR);
     return;
   }
 
-  if (((&z->unk_b4)->status.exSkill & (1 << KIND)) >> KIND) {
-    (w->s).palID = 0;
-    InitNonAffineMotion(&w->s);
-    SetSpriteAnimation(w, sExIconMotions[KIND]);
+  if ((ZERO_B4(z)->status.exSkill & (1 << KIND)) >> KIND) {
+    p->palID = 0;
+    EnableSpriteAnimation_Normal(p);
+    SetSpriteAnimation(p, sExIconMotions[KIND]);
   } else {
-    (w->s).palID = 1;
-    InitNonAffineMotion(&w->s);
-    SetSpriteAnimation(w, sExIconMotions[KIND]);
+    p->palID = 1;
+    EnableSpriteAnimation_Normal(p);
+    SetSpriteAnimation(p, sExIconMotions[KIND]);
   }
-  UpdateSpriteAnimation(w);
+  UpdateSpriteAnimation(p);
 }
 
-static void ExIcon_Die(struct Widget* w) {
-  SET_WIDGET_ROUTINE(w, ENTITY_EXIT);
+static void ExIcon_Die(Widget* p) {
+  SET_WIDGET_ROUTINE(p, ENTITY_EXIT);
   return;
 }
 
-// ------------------------------------------------------------------------------------------------------------------------------------
-
-// clang-format off
-static const motion_t sExIconMotions[12] = {
-    MOTION(0x45, 0x05),
-    MOTION(0x45, 0x04),
-    MOTION(0x45, 0x06),
-    MOTION(0x45, 0x07),
-    MOTION(0x45, 0x03),
-    MOTION(0x45, 0x00),
-    MOTION(0x45, 0x01),
-    MOTION(0x45, 0x02),
-    MOTION(0x45, 0x08),
-    MOTION(0x45, 0x09),
-    MOTION(0x45, 0x0B),
-    MOTION(0x45, 0x0A),
+static const MotionID sExIconMotions[12] = {
+    MOTION(OM069_EXSKILL_ICON, 5),
+    MOTION(OM069_EXSKILL_ICON, 4),
+    MOTION(OM069_EXSKILL_ICON, 6),
+    MOTION(OM069_EXSKILL_ICON, 7),
+    MOTION(OM069_EXSKILL_ICON, 3),
+    MOTION(OM069_EXSKILL_ICON, 0),
+    MOTION(OM069_EXSKILL_ICON, 1),
+    MOTION(OM069_EXSKILL_ICON, 2),
+    MOTION(OM069_EXSKILL_ICON, 8),
+    MOTION(OM069_EXSKILL_ICON, 9),
+    MOTION(OM069_EXSKILL_ICON, 11),
+    MOTION(OM069_EXSKILL_ICON, 10),
 };
-// clang-format on
 
 #undef KIND

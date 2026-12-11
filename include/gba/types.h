@@ -3,6 +3,8 @@
 
 #include <stdint.h>
 
+#include "gba/defines.h"
+
 typedef void (*VoidFunc)(void);
 
 typedef uint8_t u8;
@@ -33,7 +35,17 @@ typedef u32 bool32;
 typedef s32 s24_8;  // a signed 24.8 fixed-point number
 typedef s16 s8_8;   // a signed 8.8 fixed-point number
 
-struct __attribute__((packed, aligned(2))) BgCnt {
+// GBA BG map
+//   bit0-9:    tile number
+//   bit10:     x-flip
+//   bit11:     y-flip
+//   bit12-15:  palette number (0..15, 4bpp only)
+typedef u16 BgMapEntry;
+#define BGMAP_XFLIP (1 << 10)
+#define BGMAP_YFLIP (1 << 11)
+#define BGMAP_PAL(pal) (((pal) & 0xF) << 12)  // bits 12-15
+
+struct PACKED ALIGNED(2) BgCnt {
   u16 priority : 2;
   u16 charBaseBlock : 2;
   u16 dummy : 2;
@@ -50,10 +62,10 @@ struct PlttData {
   u16 g : 5;  // green
   u16 b : 5;  // blue
   u16 unused_15 : 1;
-} __attribute__((packed));
+} PACKED;
 typedef u16 rgb555;
 
-struct OamData {
+typedef struct OamData {
   /*0x00*/ u32 y : 8;
   /*0x01*/ u32 affineMode : 2;  // 0x1, 0x2 = 0x3
   u32 objMode : 2;              // 0x4, 0x8 = 0xC
@@ -69,7 +81,7 @@ struct OamData {
   u16 priority : 2;
   u16 paletteNum : 4;
   /*0x06*/ u16 affineParam;
-};
+} OamData;
 
 #define ST_OAM_OBJ_NORMAL 0
 #define ST_OAM_OBJ_BLEND 1

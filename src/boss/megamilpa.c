@@ -1,194 +1,108 @@
+#include "boss/megamilpa.h"
+
 #include "boss.h"
-#include "collision.h"
+#include "camera.h"
+#include "enemy/megamilpa_node.h"
+#include "entity.h"
+#include "entity_pool.h"
 #include "global.h"
+#include "graphics/object.h"
+#include "hitbox.h"
+#include "mod.h"
+#include "projectile.h"
+#include "quake.h"
+#include "random.h"
 #include "stagerun.h"
+#include "trig.h"
+#include "vfx.h"
+#include "vfx/battle.h"
+#include "vm.h"
+#include "world.h"
 
-static const s32 s32_ARRAY_08361abc[2];
-static const u8 u8_ARRAY_08361ac4[2];
+typedef void (*MegamilpaFunc)(Megamilpa*);
 
-static void Megamilpa_Init(struct Boss* p);
-static void Megamilpa_Update(struct Boss* p);
-static void Megamilpa_Die(struct Boss* p);
+void CreateMegamilpaGravel(Coords32* c, Coords32* d);
+void CreateMegamilpaShards(Entity*, Coords32*);
 
-// clang-format off
+static const s32 sMegamilpaHoleXs[2];
+static const u8 sMegamilpaAttackModes[2];
+extern const HitboxDef gMegamilpaCoreHitboxes[3][3];
+extern const MotionID gMegamilpaMotions[5];
+extern const u8 gMegamilpaCoreHitboxIdx[5];
+static const HitboxDef gMegamilpaCoreHitbox;
+static const u8 sMegamilpa_InitModes[4];
+
+static void Megamilpa_Init(Megamilpa* p);
+static void Megamilpa_Update(Megamilpa* p);
+static void Megamilpa_Die(Megamilpa* p);
+
 const BossRoutine gMegamilpaRoutine = {
-    [ENTITY_INIT] =      Megamilpa_Init,
-    [ENTITY_UPDATE] =    Megamilpa_Update,
-    [ENTITY_DIE] =       Megamilpa_Die,
+    [ENTITY_INIT] = (void*)Megamilpa_Init,
+    [ENTITY_UPDATE] = (void*)Megamilpa_Update,
+    [ENTITY_DIE] = (void*)Megamilpa_Die,
     [ENTITY_DISAPPEAR] = (void*)DeleteBoss,
-    [ENTITY_EXIT] =      (BossFunc)DeleteEntity,
+    [ENTITY_EXIT] = (void*)DeleteEntity,
 };
-// clang-format on
 
-NAKED static void Megamilpa_Init(struct Boss* p) {
-  asm(".syntax unified\n\
-	push {r4, r5, r6, lr}\n\
-	adds r6, r0, #0\n\
-	ldr r1, _0803D254 @ =gBossFnTable\n\
-	ldrb r0, [r6, #9]\n\
-	lsls r0, r0, #2\n\
-	adds r0, r0, r1\n\
-	movs r1, #1\n\
-	str r1, [r6, #0xc]\n\
-	ldr r0, [r0]\n\
-	ldr r0, [r0, #4]\n\
-	str r0, [r6, #0x14]\n\
-	ldr r1, _0803D258 @ =u8_ARRAY_08361ab8\n\
-	ldrb r0, [r6, #0x10]\n\
-	adds r0, r0, r1\n\
-	ldrb r0, [r0]\n\
-	movs r5, #0\n\
-	strb r0, [r6, #0xd]\n\
-	ldrb r0, [r6, #0xa]\n\
-	movs r1, #2\n\
-	orrs r0, r1\n\
-	movs r1, #1\n\
-	orrs r0, r1\n\
-	strb r0, [r6, #0xa]\n\
-	adds r0, r6, #0\n\
-	bl InitNonAffineMotion\n\
-	adds r0, r6, #0\n\
-	bl ResetDynamicMotion\n\
-	adds r4, r6, #0\n\
-	adds r4, #0xb4\n\
-	ldr r0, [r6, #0x54]\n\
-	asrs r0, r0, #8\n\
-	str r0, [r4]\n\
-	movs r1, #0xf0\n\
-	bl __divsi3\n\
-	lsls r1, r0, #4\n\
-	subs r1, r1, r0\n\
-	lsls r1, r1, #0xc\n\
-	movs r0, #0xf0\n\
-	lsls r0, r0, #7\n\
-	adds r1, r1, r0\n\
-	str r1, [r4]\n\
-	ldr r0, [r6, #0x54]\n\
-	ldr r1, [r6, #0x58]\n\
-	bl FUN_08009f6c\n\
-	adds r1, r6, #0\n\
-	adds r1, #0xb8\n\
-	ldr r2, _0803D25C @ =0xFFFFFC00\n\
-	adds r0, r0, r2\n\
-	str r0, [r1]\n\
-	ldr r0, [r4]\n\
-	str r0, [r6, #0x54]\n\
-	ldr r0, [r1]\n\
-	str r0, [r6, #0x58]\n\
-	adds r0, r6, #0\n\
-	adds r0, #0xc0\n\
-	str r5, [r0]\n\
-	adds r1, #5\n\
-	movs r0, #0xff\n\
-	strb r0, [r1]\n\
-	adds r0, r6, #0\n\
-	adds r0, #0xbc\n\
-	strb r5, [r0]\n\
-	ldrb r0, [r6, #0x10]\n\
-	cmp r0, #0\n\
-	bne _0803D2A0\n\
-	movs r4, #0\n\
-_0803D224:\n\
-	cmp r4, #5\n\
-	beq _0803D234\n\
-	lsls r0, r4, #0x18\n\
-	lsrs r0, r0, #0x18\n\
-	bl CreateMegamilpaNode\n\
-	adds r0, #0xb4\n\
-	str r6, [r0]\n\
-_0803D234:\n\
-	adds r4, #1\n\
-	cmp r4, #0xa\n\
-	ble _0803D224\n\
-	ldr r0, _0803D260 @ =gSystemSavedata\n\
-	ldrb r1, [r0, #0x16]\n\
-	movs r0, #0x40\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	beq _0803D268\n\
-	ldr r1, _0803D264 @ =gMegamilpaCoreHitbox\n\
-	adds r0, r6, #0\n\
-	movs r2, #0x50\n\
-	bl ResetBossBody\n\
-	b _0803D272\n\
-	.align 2, 0\n\
-_0803D254: .4byte gBossFnTable\n\
-_0803D258: .4byte u8_ARRAY_08361ab8\n\
-_0803D25C: .4byte 0xFFFFFC00\n\
-_0803D260: .4byte gSystemSavedata\n\
-_0803D264: .4byte gMegamilpaCoreHitbox\n\
-_0803D268:\n\
-	ldr r1, _0803D2AC @ =gMegamilpaCoreHitbox\n\
-	adds r0, r6, #0\n\
-	movs r2, #0x40\n\
-	bl ResetBossBody\n\
-_0803D272:\n\
-	ldr r0, _0803D2B0 @ =0x085D795C\n\
-	ldr r1, _0803D2B4 @ =wStaticGraphicTilenums\n\
-	ldrh r1, [r1, #0xa]\n\
-	ldrh r2, [r0, #6]\n\
-	lsrs r2, r2, #6\n\
-	subs r1, r1, r2\n\
-	lsls r1, r1, #5\n\
-	movs r2, #0x80\n\
-	lsls r2, r2, #9\n\
-	adds r1, r1, r2\n\
-	bl LoadGraphic\n\
-	ldr r0, _0803D2B8 @ =0x085D7968\n\
-	ldr r1, _0803D2BC @ =wStaticMotionPalIDs\n\
-	ldrh r1, [r1, #0xa]\n\
-	ldrb r2, [r0, #7]\n\
-	subs r1, r1, r2\n\
-	lsls r1, r1, #5\n\
-	movs r2, #0x80\n\
-	lsls r2, r2, #2\n\
-	adds r1, r1, r2\n\
-	bl LoadPalette\n\
-_0803D2A0:\n\
-	adds r0, r6, #0\n\
-	bl Megamilpa_Update\n\
-	pop {r4, r5, r6}\n\
-	pop {r0}\n\
-	bx r0\n\
-	.align 2, 0\n\
-_0803D2AC: .4byte gMegamilpaCoreHitbox\n\
-_0803D2B0: .4byte gStaticMotionGraphics+(5*20)\n\
-_0803D2B4: .4byte wStaticGraphicTilenums\n\
-_0803D2B8: .4byte gStaticMotionGraphics+(5*20)+12\n\
-_0803D2BC: .4byte wStaticMotionPalIDs\n\
- .syntax divided\n");
+static void Megamilpa_Init(Megamilpa* p) {
+  SET_BOSS_ROUTINE(p, ENTITY_UPDATE);
+  p->mode[1] = sMegamilpa_InitModes[p->work[0]];
+  p->flags |= FLIPABLE;
+  p->flags |= DISPLAY;
+  EnableSpriteAnimation_Normal(p);
+  SetSpriteTableChara(p);
+  // FAKEMATCH(staged-store)
+  (p->home).x = p->pos.x >> 8;
+  (p->home).x = (((p->home).x / 240) * PIXEL(240)) + PIXEL(120);
+  (p->home).y = Collision_FindFloorY(p->pos.x, p->pos.y) - PIXEL(4);
+  p->pos.x = (p->home).x;
+  p->pos.y = (p->home).y;
+  p->nodeSignals = 0;
+  p->prevMode = 0xFF, p->repeatCount = 0;
+  if (p->work[0] == 0) {
+    s32 i;
+    for (i = 0; i < 11; i++) {
+      if (i != 5) {
+        MegamilpaNode* node = CreateMegamilpaNode(i);
+        node->parent = p;
+      }
+    }
+    if (FLAG(gSystemSaveData.flags, MOD_MEGAMILPA)) {
+      ResetBossBody((void*)p, &gMegamilpaCoreHitbox, 80);
+    } else {
+      ResetBossBody((void*)p, &gMegamilpaCoreHitbox, 64);
+    }
+    LOAD_OBJECT_GRAPHIC(OM005_GRAVEL);
+  }
+  Megamilpa_Update(p);
 }
 
-// --------------------------------------------
+static void nop_0803d6a0(Megamilpa* _);
 
-static void nop_0803d6a0(void* _);
+void Megamilpa_WaitForScript(Megamilpa* p);
+void Megamilpa_ChooseNextMode(Megamilpa* p);
+void Megamilpa_ArcAttackStart(Megamilpa* p);
+static void Megamilpa_ArcAttack(Megamilpa* p);
+static void Megamilpa_RiseAttackStart(Megamilpa* p);
+static void Megamilpa_RiseAttack(Megamilpa* p);
 
-void FUN_0803d6a4(struct Boss* p);
-void FUN_0803d6fc(struct Boss* p);
-void FUN_0803d7a0(struct Boss* p);
-void FUN_0803d844(struct Boss* p);
-void FUN_0803dba0(struct Boss* p);
-void FUN_0803dc34(struct Boss* p);
-
-static void Megamilpa_Update(struct Boss* p) {
-  // clang-format off
-  static const BossFunc sUpdates1[6] = {
-      (BossFunc)nop_0803d6a0, 
-      (BossFunc)nop_0803d6a0, 
-      (BossFunc)nop_0803d6a0, 
-      (BossFunc)nop_0803d6a0, 
-      (BossFunc)nop_0803d6a0, 
-      (BossFunc)nop_0803d6a0,
+static void Megamilpa_Update(Megamilpa* p) {
+  static const MegamilpaFunc sMegamilpaUpdates1[6] = {
+      nop_0803d6a0,
+      nop_0803d6a0,
+      nop_0803d6a0,
+      nop_0803d6a0,
+      nop_0803d6a0,
+      nop_0803d6a0,
   };
-  static const BossFunc sUpdates2[6] = {
-      (BossFunc)FUN_0803d6a4, 
-      (BossFunc)FUN_0803d6fc, 
-      (BossFunc)FUN_0803d7a0, 
-      (BossFunc)FUN_0803d844, 
-      (BossFunc)FUN_0803dba0, 
-      (BossFunc)FUN_0803dc34,
+  static const MegamilpaFunc sMegamilpaUpdates2[6] = {
+      Megamilpa_WaitForScript,
+      Megamilpa_ChooseNextMode,
+      Megamilpa_ArcAttackStart,
+      Megamilpa_ArcAttack,
+      Megamilpa_RiseAttackStart,
+      Megamilpa_RiseAttack,
   };
-  // clang-format on
 
   if ((((p->body).status & BODY_STATUS_DEAD) || ((p->body).hp == 0)) && !(gStageRun.missionStatus & MISSION_PLAYER_DEAD)) {
     SET_BOSS_ROUTINE(p, ENTITY_DIE);
@@ -196,570 +110,532 @@ static void Megamilpa_Update(struct Boss* p) {
     return;
   }
 
-  (sUpdates1[(p->s).mode[1]])(p);
-  (sUpdates2[(p->s).mode[1]])(p);
+  (sMegamilpaUpdates1[p->mode[1]])(p);
+  (sMegamilpaUpdates2[p->mode[1]])(p);
 }
 
-// --------------------------------------------
-
-NAKED static void Megamilpa_Die(struct Boss* p) {
-  asm(".syntax unified\n\
-	push {r4, r5, lr}\n\
-	adds r5, r0, #0\n\
-	ldrb r0, [r5, #0xd]\n\
-	cmp r0, #4\n\
-	bls _0803D348\n\
-	b _0803D448\n\
-_0803D348:\n\
-	lsls r0, r0, #2\n\
-	ldr r1, _0803D354 @ =_0803D358\n\
-	adds r0, r0, r1\n\
-	ldr r0, [r0]\n\
-	mov pc, r0\n\
-	.align 2, 0\n\
-_0803D354: .4byte _0803D358\n\
-_0803D358: @ jump table\n\
-	.4byte _0803D36C @ case 0\n\
-	.4byte _0803D3D0 @ case 1\n\
-	.4byte _0803D410 @ case 2\n\
-	.4byte _0803D422 @ case 3\n\
-	.4byte _0803D448 @ case 4\n\
-_0803D36C:\n\
-	ldr r0, _0803D3BC @ =0x0000010D\n\
-	bl StopSound\n\
-	ldr r3, _0803D3C0 @ =gStageRun\n\
-	ldrh r2, [r3, #8]\n\
-	movs r4, #1\n\
-	adds r0, r4, #0\n\
-	ands r0, r2\n\
-	cmp r0, #0\n\
-	beq _0803D394\n\
-	ldrb r1, [r3, #0x12]\n\
-	adds r0, r4, #0\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	bne _0803D394\n\
-	ldr r0, _0803D3C4 @ =0x0000FFFE\n\
-	ands r0, r2\n\
-	movs r1, #0x10\n\
-	orrs r0, r1\n\
-	strh r0, [r3, #8]\n\
-_0803D394:\n\
-	adds r0, r5, #0\n\
-	adds r0, #0x8c\n\
-	movs r2, #0\n\
-	str r2, [r0]\n\
-	adds r0, #4\n\
-	str r2, [r0]\n\
-	adds r0, #4\n\
-	strb r2, [r0]\n\
-	ldrb r0, [r5, #0xa]\n\
-	movs r1, #0xfb\n\
-	ands r1, r0\n\
-	strb r1, [r5, #0xa]\n\
-	movs r0, #1\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	bne _0803D3C8\n\
-	ldrb r0, [r5, #0xd]\n\
-	adds r0, #2\n\
-	b _0803D446\n\
-	.align 2, 0\n\
-_0803D3BC: .4byte 0x0000010D\n\
-_0803D3C0: .4byte gStageRun\n\
-_0803D3C4: .4byte 0x0000FFFE\n\
-_0803D3C8:\n\
-	str r2, [r5, #0x60]\n\
-	ldrb r0, [r5, #0xd]\n\
-	adds r0, #1\n\
-	strb r0, [r5, #0xd]\n\
-_0803D3D0:\n\
-	ldr r0, [r5, #0x58]\n\
-	ldr r1, [r5, #0x60]\n\
-	adds r0, r0, r1\n\
-	str r0, [r5, #0x58]\n\
-	adds r1, #0x20\n\
-	str r1, [r5, #0x60]\n\
-	movs r0, #0xe0\n\
-	lsls r0, r0, #3\n\
-	cmp r1, r0\n\
-	ble _0803D3E6\n\
-	str r0, [r5, #0x60]\n\
-_0803D3E6:\n\
-	ldr r0, [r5, #0x54]\n\
-	ldr r1, [r5, #0x58]\n\
-	bl FUN_080098a4\n\
-	lsls r0, r0, #0x10\n\
-	cmp r0, #0\n\
-	beq _0803D448\n\
-	movs r0, #0x2a\n\
-	bl PlaySound\n\
-	adds r4, r5, #0\n\
-	adds r4, #0x54\n\
-	movs r0, #1\n\
-	adds r1, r4, #0\n\
-	bl CreateSmoke\n\
-	adds r0, r5, #0\n\
-	adds r1, r4, #0\n\
-	bl CreateGhost19_2\n\
-	b _0803D442\n\
-_0803D410:\n\
-	ldrb r1, [r5, #0xa]\n\
-	movs r0, #0xfe\n\
-	ands r0, r1\n\
-	strb r0, [r5, #0xa]\n\
-	movs r0, #0x78\n\
-	strb r0, [r5, #0x12]\n\
-	ldrb r0, [r5, #0xd]\n\
-	adds r0, #1\n\
-	strb r0, [r5, #0xd]\n\
-_0803D422:\n\
-	ldrb r0, [r5, #0x12]\n\
-	subs r0, #1\n\
-	strb r0, [r5, #0x12]\n\
-	lsls r0, r0, #0x18\n\
-	cmp r0, #0\n\
-	bne _0803D448\n\
-	ldr r2, _0803D450 @ =gStageRun\n\
-	ldrb r0, [r2, #0x12]\n\
-	movs r1, #2\n\
-	orrs r0, r1\n\
-	strb r0, [r2, #0x12]\n\
-	adds r1, r5, #0\n\
-	adds r1, #0x54\n\
-	movs r0, #9\n\
-	bl TryDropItem\n\
-_0803D442:\n\
-	ldrb r0, [r5, #0xd]\n\
-	adds r0, #1\n\
-_0803D446:\n\
-	strb r0, [r5, #0xd]\n\
-_0803D448:\n\
-	pop {r4, r5}\n\
-	pop {r0}\n\
-	bx r0\n\
-	.align 2, 0\n\
-_0803D450: .4byte gStageRun\n\
- .syntax divided\n");
+// 倒されたときの演出, 地上に出ていれば落ちて地面で爆発し, しばらくしてアイテムを落とす
+static void Megamilpa_Die(Megamilpa* p) {
+  switch (p->mode[1]) {
+    case 0: {
+      StopSound(SE_UNK_10d);
+      if ((gStageRun.missionStatus & MISSION_STAY) && !(gStageRun.vm.active & VM_ACTIVE)) {
+        gStageRun.missionStatus &= ~MISSION_STAY;
+        gStageRun.missionStatus |= MISSION_SUCCESS;
+      }
+      EXIT_BODY(p);
+      if (!(p->flags & DISPLAY)) {
+        p->mode[1] += 2;
+        break;
+      }
+      VELOCITY(p)->y = 0;
+      p->mode[1]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      p->pos.y += VELOCITY(p)->y;
+      VELOCITY(p)->y += 32;
+      if (VELOCITY(p)->y > PIXEL(7)) VELOCITY(p)->y = PIXEL(7);
+      if (Collision_GetAttrAt(p->pos.x, p->pos.y)) {
+        PlaySound(SE_ENEMY_EXPLODE);
+        CreateBattleVFX(BATTLE_VFX_EXPLOSION, &p->pos);
+        CreateMegamilpaShards((Entity*)p, &p->pos);
+        p->mode[1]++;
+      }
+      break;
+    }
+    case 2: {
+      p->flags &= ~DISPLAY;
+      p->work[2] = 120;
+      p->mode[1]++;
+      FALLTHROUGH;
+    }
+    case 3: {
+      if (--p->work[2] == 0) {
+        gStageRun.vm.active |= VM_FLAG1;
+        TryDropItem(9, &p->pos);
+        p->mode[1]++;
+      }
+      break;
+    }
+    case 4: {
+      break;
+    }
+  }
 }
 
-// --------------------------------------------
+// 穴から砂利と土煙を飛ばす, hole が 0 なら出てくる穴, 1 なら反対の穴
+static void Megamilpa_KickUpDirt(Megamilpa* p, u8 hole, u8 attack) {
+  Coords32 d, c;
+  if (hole) {
+    // FAKEMATCH(plus-minus-n)
+    d.x = -PIXEL(2.5);
+    d.x += RANDOM(gRng) % PIXEL(5);
+    // FAKEMATCH(staged-store)
+    d.y = -PIXEL(1);
+    d.y -= RANDOM(gRng) & 0x1FF;
+  } else {
+    // IDIOM(plus-minus-n)
+    d.x = (RANDOM(gRng) & 0x3FF) - PIXEL(2);
+    // FAKEMATCH(staged-store)
+    d.y = -PIXEL(1);
+    d.y -= RANDOM(gRng) & 0x1FF;
+  }
 
-NAKED static void FUN_0803d454(struct Boss* p, u8 r1, u8 r2) {
-  asm(".syntax unified\n\
-	push {r4, r5, r6, r7, lr}\n\
-	mov r7, sl\n\
-	mov r6, sb\n\
-	mov r5, r8\n\
-	push {r5, r6, r7}\n\
-	sub sp, #0x14\n\
-	adds r7, r0, #0\n\
-	lsls r1, r1, #0x18\n\
-	lsrs r1, r1, #0x18\n\
-	mov sl, r1\n\
-	lsls r2, r2, #0x18\n\
-	lsrs r2, r2, #0x18\n\
-	str r2, [sp, #0x10]\n\
-	cmp r1, #0\n\
-	beq _0803D4C4\n\
-	ldr r0, _0803D4B0 @ =0xFFFFFD80\n\
-	mov sb, r0\n\
-	str r0, [sp]\n\
-	ldr r4, _0803D4B4 @ =RNG_0202f388\n\
-	ldr r0, [r4]\n\
-	ldr r1, _0803D4B8 @ =0x000343FD\n\
-	mov r8, r1\n\
-	mov r2, r8\n\
-	muls r2, r0, r2\n\
-	adds r0, r2, #0\n\
-	ldr r6, _0803D4BC @ =0x00269EC3\n\
-	adds r0, r0, r6\n\
-	lsls r0, r0, #1\n\
-	lsrs r5, r0, #1\n\
-	str r5, [r4]\n\
-	lsrs r0, r0, #0x11\n\
-	movs r1, #0xa0\n\
-	lsls r1, r1, #3\n\
-	bl __umodsi3\n\
-	add r0, sb\n\
-	str r0, [sp]\n\
-	ldr r2, _0803D4C0 @ =0xFFFFFF00\n\
-	mov r0, r8\n\
-	muls r0, r5, r0\n\
-	adds r0, r0, r6\n\
-	lsls r0, r0, #1\n\
-	lsrs r1, r0, #1\n\
-	str r1, [r4]\n\
-	b _0803D4EC\n\
-	.align 2, 0\n\
-_0803D4B0: .4byte 0xFFFFFD80\n\
-_0803D4B4: .4byte RNG_0202f388\n\
-_0803D4B8: .4byte 0x000343FD\n\
-_0803D4BC: .4byte 0x00269EC3\n\
-_0803D4C0: .4byte 0xFFFFFF00\n\
-_0803D4C4:\n\
-	ldr r5, _0803D518 @ =RNG_0202f388\n\
-	ldr r0, [r5]\n\
-	ldr r4, _0803D51C @ =0x000343FD\n\
-	muls r0, r4, r0\n\
-	ldr r3, _0803D520 @ =0x00269EC3\n\
-	adds r0, r0, r3\n\
-	lsls r0, r0, #1\n\
-	lsrs r1, r0, #1\n\
-	lsls r0, r0, #5\n\
-	lsrs r0, r0, #0x16\n\
-	ldr r2, _0803D524 @ =0xFFFFFE00\n\
-	adds r0, r0, r2\n\
-	str r0, [sp]\n\
-	ldr r2, _0803D528 @ =0xFFFFFF00\n\
-	adds r0, r1, #0\n\
-	muls r0, r4, r0\n\
-	adds r0, r0, r3\n\
-	lsls r0, r0, #1\n\
-	lsrs r1, r0, #1\n\
-	str r1, [r5]\n\
-_0803D4EC:\n\
-	lsls r0, r0, #6\n\
-	lsrs r0, r0, #0x17\n\
-	subs r2, r2, r0\n\
-	str r2, [sp, #4]\n\
-	adds r1, r7, #0\n\
-	adds r1, #0xb4\n\
-	ldr r2, [r1]\n\
-	str r2, [sp, #8]\n\
-	adds r0, r7, #0\n\
-	adds r0, #0xbe\n\
-	mov sb, r1\n\
-	mov r8, r0\n\
-	ldrb r3, [r0]\n\
-	cmp sl, r3\n\
-	beq _0803D530\n\
-	ldr r0, _0803D52C @ =s32_ARRAY_08361abc\n\
-	ldr r3, [sp, #0x10]\n\
-	lsls r1, r3, #2\n\
-	adds r0, r1, r0\n\
-	ldr r0, [r0]\n\
-	subs r0, r2, r0\n\
-	b _0803D53C\n\
-	.align 2, 0\n\
-_0803D518: .4byte RNG_0202f388\n\
-_0803D51C: .4byte 0x000343FD\n\
-_0803D520: .4byte 0x00269EC3\n\
-_0803D524: .4byte 0xFFFFFE00\n\
-_0803D528: .4byte 0xFFFFFF00\n\
-_0803D52C: .4byte s32_ARRAY_08361abc\n\
-_0803D530:\n\
-	ldr r0, _0803D58C @ =s32_ARRAY_08361abc\n\
-	ldr r3, [sp, #0x10]\n\
-	lsls r1, r3, #2\n\
-	adds r0, r1, r0\n\
-	ldr r0, [r0]\n\
-	adds r0, r0, r2\n\
-_0803D53C:\n\
-	str r0, [sp, #8]\n\
-	adds r6, r1, #0\n\
-	ldr r2, [sp, #8]\n\
-	ldr r0, _0803D590 @ =0xFFFFF000\n\
-	adds r2, r2, r0\n\
-	ldr r3, _0803D594 @ =RNG_0202f388\n\
-	ldr r1, [r3]\n\
-	ldr r0, _0803D598 @ =0x000343FD\n\
-	muls r0, r1, r0\n\
-	ldr r1, _0803D59C @ =0x00269EC3\n\
-	adds r0, r0, r1\n\
-	lsls r0, r0, #1\n\
-	lsrs r1, r0, #1\n\
-	str r1, [r3]\n\
-	lsls r0, r0, #2\n\
-	lsrs r0, r0, #0x13\n\
-	adds r0, r0, r2\n\
-	str r0, [sp, #8]\n\
-	adds r5, r7, #0\n\
-	adds r5, #0xb8\n\
-	ldr r0, [r5]\n\
-	add r4, sp, #8\n\
-	str r0, [r4, #4]\n\
-	adds r0, r4, #0\n\
-	mov r1, sp\n\
-	bl CreateGhost19_1\n\
-	mov r2, sb\n\
-	ldr r1, [r2]\n\
-	str r1, [sp, #8]\n\
-	mov r3, r8\n\
-	ldrb r3, [r3]\n\
-	cmp sl, r3\n\
-	beq _0803D5A0\n\
-	ldr r0, _0803D58C @ =s32_ARRAY_08361abc\n\
-	adds r0, r6, r0\n\
-	ldr r0, [r0]\n\
-	subs r0, r1, r0\n\
-	b _0803D5A8\n\
-	.align 2, 0\n\
-_0803D58C: .4byte s32_ARRAY_08361abc\n\
-_0803D590: .4byte 0xFFFFF000\n\
-_0803D594: .4byte RNG_0202f388\n\
-_0803D598: .4byte 0x000343FD\n\
-_0803D59C: .4byte 0x00269EC3\n\
-_0803D5A0:\n\
-	ldr r0, _0803D5EC @ =s32_ARRAY_08361abc\n\
-	adds r0, r6, r0\n\
-	ldr r0, [r0]\n\
-	adds r0, r1, r0\n\
-_0803D5A8:\n\
-	str r0, [sp, #8]\n\
-	ldr r2, [sp, #8]\n\
-	ldr r0, _0803D5F0 @ =0xFFFFF000\n\
-	adds r2, r2, r0\n\
-	ldr r3, _0803D5F4 @ =RNG_0202f388\n\
-	ldr r1, [r3]\n\
-	ldr r0, _0803D5F8 @ =0x000343FD\n\
-	muls r0, r1, r0\n\
-	ldr r1, _0803D5FC @ =0x00269EC3\n\
-	adds r0, r0, r1\n\
-	lsls r0, r0, #1\n\
-	lsrs r1, r0, #1\n\
-	str r1, [r3]\n\
-	lsls r0, r0, #2\n\
-	lsrs r0, r0, #0x13\n\
-	adds r2, r2, r0\n\
-	str r2, [sp, #8]\n\
-	ldr r0, [r5]\n\
-	movs r2, #0xc0\n\
-	lsls r2, r2, #3\n\
-	adds r0, r0, r2\n\
-	str r0, [r4, #4]\n\
-	movs r0, #3\n\
-	adds r1, r4, #0\n\
-	bl CreateSmoke\n\
-	add sp, #0x14\n\
-	pop {r3, r4, r5}\n\
-	mov r8, r3\n\
-	mov sb, r4\n\
-	mov sl, r5\n\
-	pop {r4, r5, r6, r7}\n\
-	pop {r0}\n\
-	bx r0\n\
-	.align 2, 0\n\
-_0803D5EC: .4byte s32_ARRAY_08361abc\n\
-_0803D5F0: .4byte 0xFFFFF000\n\
-_0803D5F4: .4byte RNG_0202f388\n\
-_0803D5F8: .4byte 0x000343FD\n\
-_0803D5FC: .4byte 0x00269EC3\n\
- .syntax divided\n");
+  c.x = (p->home).x;
+  if (hole != p->unk_be[0]) {
+    c.x -= sMegamilpaHoleXs[attack];
+  } else {
+    c.x += sMegamilpaHoleXs[attack];
+  }
+  c.x -= PIXEL(16);
+  c.x += RANDOM(gRng) & 0x1FFF;
+  c.y = (p->home).y;
+  CreateMegamilpaGravel(&c, &d);
+
+  c.x = (p->home).x;
+  if (hole != p->unk_be[0]) {
+    c.x -= sMegamilpaHoleXs[attack];
+  } else {
+    c.x += sMegamilpaHoleXs[attack];
+  }
+  c.x -= PIXEL(16);
+  c.x += RANDOM(gRng) & 0x1FFF;
+  c.y = (p->home).y + PIXEL(6);
+  CreateBattleVFX(BATTLE_VFX_PUFF, &c);
 }
 
-NAKED static void FUN_0803d600(struct Boss* p) {
-  asm(".syntax unified\n\
-	push {r4, r5, r6, r7, lr}\n\
-	adds r4, r0, #0\n\
-	movs r1, #0\n\
-	adds r0, #0xc4\n\
-	ldr r0, [r0]\n\
-	cmp r0, #0x77\n\
-	bgt _0803D610\n\
-	movs r1, #1\n\
-_0803D610:\n\
-	adds r7, r1, #0\n\
-	movs r1, #0\n\
-	cmp r0, #0xc4\n\
-	ble _0803D61A\n\
-	movs r1, #1\n\
-_0803D61A:\n\
-	adds r6, r1, #0\n\
-	cmp r7, #0\n\
-	bne _0803D624\n\
-	cmp r6, #0\n\
-	beq _0803D640\n\
-_0803D624:\n\
-	adds r5, r4, #0\n\
-	adds r5, #0xc8\n\
-	ldrb r0, [r5]\n\
-	cmp r0, #0\n\
-	bne _0803D652\n\
-	ldr r0, _0803D63C @ =0x0000010D\n\
-	bl PlaySound\n\
-	movs r0, #1\n\
-	strb r0, [r5]\n\
-	b _0803D652\n\
-	.align 2, 0\n\
-_0803D63C: .4byte 0x0000010D\n\
-_0803D640:\n\
-	adds r5, r4, #0\n\
-	adds r5, #0xc8\n\
-	ldrb r0, [r5]\n\
-	cmp r0, #0\n\
-	beq _0803D652\n\
-	ldr r0, _0803D69C @ =0x0000010D\n\
-	bl StopSound\n\
-	strb r6, [r5]\n\
-_0803D652:\n\
-	adds r0, r4, #0\n\
-	adds r0, #0xc4\n\
-	ldr r1, [r0]\n\
-	adds r1, #1\n\
-	str r1, [r0]\n\
-	movs r0, #3\n\
-	ands r1, r0\n\
-	cmp r1, #0\n\
-	bne _0803D694\n\
-	cmp r7, #0\n\
-	beq _0803D67C\n\
-	adds r0, r4, #0\n\
-	movs r1, #0\n\
-	movs r2, #1\n\
-	bl FUN_0803d454\n\
-	adds r1, r4, #0\n\
-	adds r1, #0x54\n\
-	movs r0, #3\n\
-	bl AppendQuake\n\
-_0803D67C:\n\
-	cmp r6, #0\n\
-	beq _0803D694\n\
-	adds r0, r4, #0\n\
-	movs r1, #1\n\
-	movs r2, #1\n\
-	bl FUN_0803d454\n\
-	adds r1, r4, #0\n\
-	adds r1, #0x54\n\
-	movs r0, #3\n\
-	bl AppendQuake\n\
-_0803D694:\n\
-	pop {r4, r5, r6, r7}\n\
-	pop {r0}\n\
-	bx r0\n\
-	.align 2, 0\n\
-_0803D69C: .4byte 0x0000010D\n\
- .syntax divided\n");
+// 縦の攻撃で節が穴を出入りしている間, 地鳴りを鳴らして穴から土煙を上げ, 地面を揺らす
+static void Megamilpa_RiseRumble(Megamilpa* p) {
+  bool8 cond1 = (p->progress < 120);
+  bool8 cond2 = (p->progress > 196);
+
+  if (cond1 || cond2) {
+    if (!p->rumbling) {
+      PlaySound(SE_UNK_10d);
+      p->rumbling = TRUE;
+    }
+  } else {
+    if (p->rumbling) {
+      StopSound(SE_UNK_10d);
+      p->rumbling = FALSE;
+    }
+  }
+
+  p->progress++;
+  if ((p->progress & 3) == 0) {
+    if (cond1) {
+      Megamilpa_KickUpDirt(p, 0, 1);
+      AppendQuake(3, &p->pos);
+    }
+    if (cond2) {
+      Megamilpa_KickUpDirt(p, 1, 1);
+      AppendQuake(3, &p->pos);
+    }
+  }
 }
 
-// --------------------------------------------
+static void nop_0803d6a0(Megamilpa* _) {}
 
-static void nop_0803d6a0(void* _) {}
+void Megamilpa_WaitForScript(Megamilpa* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      p->flags &= ~DISPLAY;
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      if ((p->actor)->signals & BOSS_SIGNAL_INTRO) p->mode[2]++;
+      break;
+    }
+    case 2: {
+      if (!(gStageRun.vm.active & VM_ACTIVE)) p->mode[1] = 1, p->mode[2] = 0;
+      break;
+    }
+  }
+}
 
-// --------------------------------------------
+void Megamilpa_ChooseNextMode(Megamilpa* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      p->work[2] = 60;
+      Hitbox_SetDefs(&p->body, &gMegamilpaCoreHitbox);
+      p->flags &= ~DISPLAY;
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      p->work[2]--;
+      if (p->work[2] == 0) {
+        u8 val;
+        do {
+          val = sMegamilpaAttackModes[RANDOM(gRng) & 1];
+          if (val == p->prevMode) {
+            p->repeatCount++;
+          } else {
+            p->repeatCount = 0;
+          }
+        } while (p->repeatCount > 1);
+        p->prevMode = val;
+        p->mode[1] = val, p->mode[2] = 0;
+      }
+      break;
+    }
+  }
+}
 
-INCASM("asm/boss/megamilpa.inc");
+// 半円を描く攻撃の前に, 地面を掘って揺らし, 終わったら節に合図する
+void Megamilpa_ArcAttackStart(Megamilpa* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      PlaySound(SE_UNK_10d);
+      p->work[2] = 32;
+      p->unk_be[0] = RANDOM(gRng) & 1;
+      p->unk_be[1] = RANDOM(gRng) & 1;
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      if ((p->work[2] & 3) == 0) Megamilpa_KickUpDirt(p, 0, 0);
+      if (p->work[2] > 0) {
+        p->work[2]--;
+      } else {
+        p->nodeSignals |= 1;
+        p->mode[1] = 3, p->mode[2] = 0;
+      }
+      AppendQuake(3, &p->pos);
+      break;
+    }
+  }
+}
 
-// --------------------------------------------
+// 半円の攻撃, 本体 (弱点の節) が穴から出て半円を描いて反対の穴へ潜り, 真上でレモン弾を撃つ
+static void Megamilpa_ArcAttack(Megamilpa* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      p->nodeSignals &= ~1;
+      p->work[2] = 85;
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      if ((p->work[2] & 3) == 0) Megamilpa_KickUpDirt(p, 0, 0);
+      AppendQuake(3, &p->pos);
+      if (p->work[2] > 0) {
+        p->work[2]--;
+      } else {
+        p->mode[2]++;
+      }
+      break;
+    }
+    case 2: {
+      p->flags |= DISPLAY;
+      p->work[2] = 0;
+      p->work[3] = 0;
+      p->progress = p->unk_be[0] * Q8(128);
+      SET_FACING_2(p, p->unk_be[1]);
+      SET_YFLIP_2(p, p->unk_be[1]);
+      // FAKEMATCH(plus-minus-n)
+      VELOCITY(p)->x = 192;
+      VELOCITY(p)->x *= 1 - p->unk_be[0] * 2;
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 3: {
+      s32 n;
+      p->pos.x = COS(p->progress >> 8) * 72;
+      p->pos.x += (p->home).x;
+      p->pos.y = -SIN(p->progress >> 8) * 72;
+      p->pos.y += (p->home).y;
+      if (p->work[2] == 0) {
+        u8 be0 = p->unk_be[0];
+        if ((p->progress > Q8(64) ? be0 != 1 : be0 != 0) || p->progress == Q8(64)) {
+          Coords32 c;
+          s32 angle;
+          p->work[2] = 1;
+          n = p->progress >> 8;
+          n = 128 - n;
+          n *= 5;
+          n /= 128;
+          n *= 32;
+          angle = 128 - n;
+          if (p->unk_be[1]) angle += 128;
+          // FAKEMATCH(staged-store)
+          c.x = p->pos.x;
+          c.x += COS(angle) * 12;
+          c.y = p->pos.y;
+          c.y += -SIN(angle) * 12;
+          PlaySound(SE_ENEMY_SHOT);
+          CreateLemon(&c, p->unk_be[1] ? PIXEL(2) : -PIXEL(2), n - 128);
+        }
+      }
+      p->progress += VELOCITY(p)->x;
+      n = 127 - p->unk_be[0] * 126;
+      n <<= 8;
+      if ((p->progress > n ? p->unk_be[0] != 1 : p->unk_be[0] != 0) || p->progress == n) {
+        p->progress = n;
+        p->mode[2]++;
+      }
+      n = p->progress >> 8;
+      n *= 5;
+      n /= 128;
+      if (n > 4) n = 4;
+      SetSpriteAnimation(p, gMegamilpaMotions[n]);
+      UpdateSpriteAnimation(p);
+      Hitbox_SetDefs(&p->body, &gMegamilpaCoreHitboxes[0][gMegamilpaCoreHitboxIdx[n]]);
+      p->work[3]++;
+      if ((p->work[3] & 3) == 0) Megamilpa_KickUpDirt(p, p->work[2], 0);
+      AppendQuake(3, &p->pos);
+      break;
+    }
+    case 4: {
+      p->flags &= ~DISPLAY;
+      Hitbox_SetDefs(&p->body, &gMegamilpaCoreHitbox);
+      p->progress = 85;
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 5: {
+      p->work[3]++;
+      if ((p->work[3] & 3) == 0) Megamilpa_KickUpDirt(p, 1, 0);
+      AppendQuake(3, &p->pos);
+      if (--p->progress == 0) {
+        StopSound(SE_UNK_10d);
+        p->mode[1] = 1, p->mode[2] = 0;
+      }
+      break;
+    }
+  }
+}
 
-const struct Collision Collision_ARRAY_ARRAY_083619c8[3][3] = {
+// 縦に昇り降りする攻撃の前に, 地面を掘って揺らし, 終わったら節に合図する
+static void Megamilpa_RiseAttackStart(Megamilpa* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      PlaySound(SE_UNK_10d);
+      p->work[2] = 32;
+      p->unk_be[0] = RANDOM(gRng) & 1;
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      if ((p->work[2] & 3) == 0) Megamilpa_KickUpDirt(p, 0, 1);
+      AppendQuake(3, &p->pos);
+      if (p->work[2] > 0) {
+        p->work[2]--;
+      } else {
+        p->nodeSignals |= 2;
+        p->mode[1] = 5, p->mode[2] = 0;
+      }
+      break;
+    }
+  }
+}
+
+// 縦の攻撃, 本体 (弱点の節) が穴の脇を昇り, 反対の穴を降りてから潜る
+static void Megamilpa_RiseAttack(Megamilpa* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      SetSpriteAnimation(p, MOTION(CM160_MEGAMILPA, 12));
+      UpdateSpriteAnimation(p);
+      p->nodeSignals &= ~2;
+      p->work[2] = 120;
+      p->rumbling = FALSE;
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      if ((p->work[2] & 3) == 0) Megamilpa_KickUpDirt(p, 0, 1);
+      if (p->work[2] > 0) {
+        p->work[2]--;
+      } else {
+        p->progress = 0;
+        p->work[3] = 0;
+        p->mode[2]++;
+      }
+      AppendQuake(3, &p->pos);
+      break;
+    }
+    case 2: {
+      Hitbox_SetDefs(&p->body, &gMegamilpaCoreHitboxes[0][0]);
+      p->flags |= DISPLAY;
+      SET_FACING_2(p, p->unk_be[0] ^ p->work[3]);
+      // FAKEMATCH(plus-minus-n)
+      p->pos.x = (p->home).x + PIXEL(48);
+      p->pos.x -= (p->unk_be[0] ^ p->work[3]) * PIXEL(96);
+      p->pos.y = (p->home).y;
+      p->pos.y -= p->work[3] * PIXEL(160);
+      // IDIOM(plus-minus-n)
+      VELOCITY(p)->y = p->work[3] * PIXEL(2) - PIXEL(1);
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 3: {
+      p->pos.y += VELOCITY(p)->y;
+      if (p->work[3]) {
+        if (p->pos.y > (p->home).y) p->mode[2]++;
+      } else {
+        if (p->pos.y < (p->home).y - PIXEL(160)) p->mode[2]++;
+      }
+      Megamilpa_RiseRumble(p);
+      break;
+    }
+    case 4: {
+      Hitbox_SetDefs(&p->body, &gMegamilpaCoreHitbox);
+      if (p->work[3]) {
+        p->mode[2] += 2;
+        break;
+      }
+      p->work[2] = 8;
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 5: {
+      if (p->work[2] != 0) {
+        p->work[2]--;
+      } else {
+        p->work[3]++;
+        p->mode[2] = 2;
+      }
+      Megamilpa_RiseRumble(p);
+      break;
+    }
+    case 6: {
+      p->flags &= ~DISPLAY;
+      p->progress = 120;
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 7: {
+      if (p->progress != 0) {
+        p->progress--;
+      } else {
+        StopSound(SE_UNK_10d);
+        p->mode[1] = 1, p->mode[2] = 0;
+      }
+      if ((p->progress & 3) == 0) Megamilpa_KickUpDirt(p, 1, 1);
+      AppendQuake(3, &p->pos);
+      break;
+    }
+  }
+}
+
+const HitboxDef gMegamilpaCoreHitboxes[3][3] = {
     // 0
     {
-        {
-          kind : DDP,
+     {
+          kind : HITBOX_ATTACK,
           faction : FACTION_ENEMY,
-          special : CS_BOSS,
+          role : ROLE_BOSS,
           damage : 4,
           remaining : 2,
-          layer : 1,
-          range : {0x0, 0x0, 0x1400, 0x1400},
-        },
-        {
-          kind : DRP,
+          layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+          range : {PIXEL(0), PIXEL(0), PIXEL(20), PIXEL(20)},
+        },      {
+          kind : HITBOX_HURT,
           faction : FACTION_ENEMY,
-          special : CS_BOSS,
-          LAYER(0xFFFFFFFF),
+          role : ROLE_BOSS,
+          attr : {hurtMask : 0xFFFFFFFF},
           hitzone : 5,
           remaining : 1,
-          range : {0xF800, 0x0, 0xB00, 0x1400},
-        },
-        {
-          kind : DRP,
+          range : {PIXEL(248), PIXEL(0), PIXEL(11), PIXEL(20)},
+        },       {
+          kind : HITBOX_HURT,
           faction : FACTION_ENEMY,
-          special : CS_BOSS,
-          LAYER(0xFFFFFFFF),
+          role : ROLE_BOSS,
+          attr : {hurtMask : 0xFFFFFFFF},
           hitzone : 5,
           remaining : 0,
-          layer : 0xFFFFFFFF,
-          range : {0x400, 0x0, 0xF00, 0x1400},
-        },
-    },
+          layer : {noDamage : 0xFFFFFFFF},
+          range : {PIXEL(4), PIXEL(0), PIXEL(15), PIXEL(20)},
+        }, },
 
     // 1
     {
-        {
-          kind : DDP,
+     {
+          kind : HITBOX_ATTACK,
           faction : FACTION_ENEMY,
-          special : CS_BOSS,
+          role : ROLE_BOSS,
           damage : 4,
           remaining : 2,
-          layer : 1,
-          range : {0x0, 0x0, 0x1400, 0x1400},
-        },
-        {
-          kind : DRP,
+          layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+          range : {PIXEL(0), PIXEL(0), PIXEL(20), PIXEL(20)},
+        },        {
+          kind : HITBOX_HURT,
           faction : FACTION_ENEMY,
-          special : CS_BOSS,
-          LAYER(0xFFFFFFFF),
+          role : ROLE_BOSS,
+          attr : {hurtMask : 0xFFFFFFFF},
           hitzone : 5,
           remaining : 1,
-          range : {0x0, 0x800, 0x1400, 0xB00},
-        },
-        {
-          kind : DRP,
+          range : {PIXEL(0), PIXEL(8), PIXEL(20), PIXEL(11)},
+        },                  {
+          kind : HITBOX_HURT,
           faction : FACTION_ENEMY,
-          special : CS_BOSS,
-          LAYER(0xFFFFFFFF),
+          role : ROLE_BOSS,
+          attr : {hurtMask : 0xFFFFFFFF},
           hitzone : 5,
           hardness : METAL,
           remaining : 0,
-          layer : 0xFFFFFFFF,
-          range : {0x0, 0xFC00, 0x1400, 0xF00},
-        },
-    },
+          layer : {noDamage : 0xFFFFFFFF},
+          range : {PIXEL(0), PIXEL(252), PIXEL(20), PIXEL(15)},
+        }, },
 
     // 2
     {
-        {
-          kind : DDP,
+     {
+          kind : HITBOX_ATTACK,
           faction : FACTION_ENEMY,
-          special : CS_BOSS,
+          role : ROLE_BOSS,
           damage : 4,
           remaining : 2,
-          layer : 1,
-          range : {0x0, 0x0, 0x1400, 0x1400},
-        },
-        {
-          kind : DRP,
+          layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+          range : {PIXEL(0), PIXEL(0), PIXEL(20), PIXEL(20)},
+        }, {
+          kind : HITBOX_HURT,
           faction : FACTION_ENEMY,
-          special : CS_BOSS,
-          LAYER(0xFFFFFFFF),
+          role : ROLE_BOSS,
+          attr : {hurtMask : 0xFFFFFFFF},
           hitzone : 5,
           remaining : 1,
-          range : {0x800, 0x0, 0xB00, 0x1400},
-        },
-        {
-          kind : DRP,
+          range : {PIXEL(8), PIXEL(0), PIXEL(11), PIXEL(20)},
+        }, {
+          kind : HITBOX_HURT,
           faction : FACTION_ENEMY,
-          special : CS_BOSS,
-          LAYER(0xFFFFFFFF),
+          role : ROLE_BOSS,
+          attr : {hurtMask : 0xFFFFFFFF},
           hitzone : 5,
           hardness : METAL,
           remaining : 0,
-          layer : 0xFFFFFFFF,
-          range : {0xFC00, 0x0, 0xF00, 0x1400},
-        },
-    },
+          layer : {noDamage : 0xFFFFFFFF},
+          range : {PIXEL(252), PIXEL(0), PIXEL(15), PIXEL(20)},
+        }, },
 };
 
-const struct Collision gMegamilpaCoreHitbox = {
-  kind : DRP,
+static const HitboxDef gMegamilpaCoreHitbox = {
+  kind : HITBOX_HURT,
   faction : FACTION_ENEMY,
-  special : CS_BOSS,
-  LAYER(0xFFFFFFFF),
+  role : ROLE_BOSS,
+  attr : {hurtMask : 0xFFFFFFFF},
   hitzone : 0,
   remaining : 0,
   range : {PIXEL(4), PIXEL(0), PIXEL(8), PIXEL(16)},
+};  // 0x08361AA0
+
+static const u8 sMegamilpa_InitModes[4] = {0, 0, 0, 0};  // 0x08361AB8
+
+// 本体と節が出入りする 2 つの穴の, home から見た x (半円の攻撃, 縦の攻撃)
+static const s32 sMegamilpaHoleXs[2] = {PIXEL(72), PIXEL(48)};
+
+// ChooseNextMode で選ぶ技 (半円の攻撃, 縦の攻撃)
+static const u8 sMegamilpaAttackModes[2] = {2, 4};
+
+const MotionID gMegamilpaMotions[5] = {
+    MOTION(CM160_MEGAMILPA, 12),
+    MOTION(CM160_MEGAMILPA, 13),
+    MOTION(CM160_MEGAMILPA, 14),
+    MOTION(CM160_MEGAMILPA, 15),
+    MOTION(CM160_MEGAMILPA, 16),
 };
 
-const u8 u8_ARRAY_08361ab8[4] = {0, 0, 0, 0};
-
-static const s32 s32_ARRAY_08361abc[2] = {0x4800, 0x3000};
-
-static const u8 u8_ARRAY_08361ac4[2] = {2, 4};
-
-const motion_t gMegamilpaMotions[5] = {
-    MOTION(DM160_MEGAMILPA, 0x0C), MOTION(DM160_MEGAMILPA, 0x0D), MOTION(DM160_MEGAMILPA, 0x0E), MOTION(DM160_MEGAMILPA, 0x0F), MOTION(DM160_MEGAMILPA, 0x10),
-};
-
-const u8 u8_ARRAY_08361ad0[5] = {0, 0, 3, 6, 6};  // 083619c8 のidx
+// gMegamilpaMotions の向きごとの gMegamilpaCoreHitboxes の添字
+const u8 gMegamilpaCoreHitboxIdx[5] = {0, 0, 3, 6, 6};

@@ -1,13 +1,24 @@
-#ifndef GUARD_RMZ3_MAP_ITEM_H
-#define GUARD_RMZ3_MAP_ITEM_H
+#ifndef __INCLUDE_PICKUP_H__
+#define __INCLUDE_PICKUP_H__
 
-#include "entity/entity.h"
+#include "entity.h"
+#include "entity_macros.h"
+#include "pickup_id.h"
 #include "types.h"
 
+// Entity.kind = 7(ENTITY_ITEM), アイテム
+struct Pickup {
+  HITBOX_ENTITY_HDR;  // 0x00
+  s32 y;              // 0xB4
+  Player* z;          // 0xB8, ゼロがアイテム拾うとセットされる
+  u8 _[8];            // 0xBC, unused?
+};  // 196 bytes
+static_assert(sizeof(struct Pickup) == 196);
+
+extern EntityHeader* gPickupHeaderPtr;
 extern Pickup gPickups[10];
 
-struct EntityHeader;
-extern struct EntityHeader* gPickupHeaderPtr;
+void InitPickupHeader(EntityHeader* h, Pickup* p, s16 len);
 
 typedef void (*PickupFunc)(Pickup*);
 typedef PickupFunc PickupRoutine[5];
@@ -20,9 +31,9 @@ extern const PickupRoutine* const gPickupFnTable[2];
 
 // --------------------------------------------
 
-void DeletePickup(struct Entity* p);
+void DeletePickup(Entity* p);
 
-struct Entity* CreatePickupItem(u8 itemID, Coords32* c, u8 param_3);
-struct Entity* CreateMapDisk(u8 diskNo, Coords32* c, u8 r2);
+Entity* CreatePickupItem(u8 itemID, Coords32* c, u8 dropType);
+Entity* CreateMapDisk(DiskNOu8 diskNo, Coords32* c, u8 r2);
 
-#endif  // GUARD_RMZ3_MAP_ITEM_H
+#endif  // __INCLUDE_PICKUP_H__

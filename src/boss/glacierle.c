@@ -1,179 +1,119 @@
+#include "boss/glacierle.h"
+
 #include "boss.h"
-#include "collision.h"
 #include "element.h"
+#include "enemy.h"
+#include "enemy/glacierle_arm.h"
+#include "entity_pool.h"
+#include "gfx.h"
 #include "global.h"
-#include "overworld.h"
-#include "zero.h"
+#include "graphics/object.h"
+#include "hitbox.h"
+#include "player.h"
+#include "player/zero_mode.h"
+#include "quake.h"
+#include "random.h"
+#include "score.h"
+#include "stagerun.h"
+#include "tile.h"
+#include "trig.h"
+#include "vfx.h"
+#include "vfx/battle.h"
+#include "vm.h"
+#include "world.h"
 
-struct Glacierle {
-  OBJECT_HDR;
-  // props (48bytes, offset: 0xB4..)
-  u32 unk_b4;
-  struct Entity* elfx;  // 0xB8, Element Effect
-  s32 unk_bc;
-  u8 unk_c0;
-  u8 unk_c1;
-  bool8 shouldRightDir;
-  u8 unk_c3[5];
-  Coords32 unk_c8;
-  u8 unk_d0[20];
-};
-static_assert(sizeof(struct Glacierle) == sizeof(struct Boss));
+typedef void (*GlacierleFunc)(Glacierle*);
 
-void CreateSolidGlacierleArm(struct Entity* e, s32 x, s32 y);
+void CreateGlacierleIcicle(Entity* e, s32 x, s32 y);
+void CreateGlacierleIceShard(s32 x, s32 y, s32 dx, s32 dy);
 
-static const u8 u8_ARRAY_08364aac[2];
-static const struct Collision sCollisions[];
-static const Coords32 sElementCoord;
-static const u8 sGlacierleModes[48];
+static const u8 sGlacierleInitModes[2];
+static const HitboxDef sGlacierleHitboxDefs[];
+static const Coords32 sGlacierleElementCoord;
+static const u8 sGlacierleModes[3][16];
+static const u8 sGlacierlePressStartHitboxes[3];
+static const u8 sGlacierleIceCarnivalStartHitboxes[4];
+static const u8 sGlacierleHammerPunchStartHitboxes[4];
+static const u8 sGlacierleIceRainJumpHitboxes[5];
+static const u8 sGlacierlePressLandHitboxes[3];
+static const u8 sGlacierleTurnHitboxes[3];
+static const Coords32 sGlacierleExplosionCoords[2];
+static const u8 sGlacierleRetractArmHitboxes[5];
+static const u8 sGlacierleWalkHitboxes[8];
+static const u8 sGlacierleIceRainDropHitboxes[2];
+static const s16 sGlacierleShoulderOffsets[2][2];
+static const u8 sGlacierleIceRainHangHitboxes[5];
+static const u8 sGlacierlePressJumpHitboxes[3];
+static const MotionID sGlacierleSwingMotions[8];
+static const u8 sGlacierleSwingDurations[8];
+static const s16 sGlacierleSwingSuckerXs[8];
+static const u8 sGlacierleSwingAngles[8];
+static const s16 sGlacierleIceShardSpeeds[3][2];
+static const s16 sGlacierleIceShardOffsets[3][2];
 
-static void Glacierle_Init(struct Boss* p);
-static void Glacierle_Update(struct Glacierle* p);
-static void Glacierle_Die(struct Boss* p);
+static void Glacierle_Init(Glacierle* p);
+static void Glacierle_Update(Glacierle* p);
+static void Glacierle_Die(Glacierle* p);
 
-// clang-format off
-const BossRoutine gGlacierleRoutine = {
-    [ENTITY_INIT] =      (void*)Glacierle_Init,
-    [ENTITY_UPDATE] =    (void*)Glacierle_Update,
-    [ENTITY_DIE] =       (void*)Glacierle_Die,
-    [ENTITY_DISAPPEAR] = (void*)DeleteBoss,
-    [ENTITY_EXIT] =      (void*)DeleteEntity,
-};
-// clang-format on
-
-NAKED static void calcNextGlacierleAction(struct Boss* p) {
-  asm(".syntax unified\n\
-	push {r4, r5, r6, r7, lr}\n\
-	mov r7, r8\n\
-	push {r7}\n\
-	mov ip, r0\n\
-	ldr r0, _08057990 @ =pZero2\n\
-	ldr r0, [r0]\n\
-	mov r2, ip\n\
-	ldr r1, [r2, #0x54]\n\
-	ldr r0, [r0, #0x54]\n\
-	subs r1, r1, r0\n\
-	cmp r1, #0\n\
-	bge _08057986\n\
-	rsbs r1, r1, #0\n\
-_08057986:\n\
-	ldr r0, _08057994 @ =0x00005FFF\n\
-	cmp r1, r0\n\
-	bgt _08057998\n\
-	movs r1, #0\n\
-	b _080579AA\n\
-	.align 2, 0\n\
-_08057990: .4byte pZero2\n\
-_08057994: .4byte 0x00005FFF\n\
-_08057998:\n\
-	ldr r0, _080579A4 @ =0x0000AFFF\n\
-	cmp r1, r0\n\
-	bgt _080579A8\n\
-	movs r1, #1\n\
-	b _080579AA\n\
-	.align 2, 0\n\
-_080579A4: .4byte 0x0000AFFF\n\
-_080579A8:\n\
-	movs r1, #2\n\
-_080579AA:\n\
-	ldr r7, _080579BC @ =RNG_0202f388\n\
-	mov r5, ip\n\
-	adds r5, #0xc0\n\
-	ldr r0, _080579C0 @ =0x08364A7C\n\
-	mov r8, r0\n\
-	lsls r6, r1, #4\n\
-	mov r4, ip\n\
-	adds r4, #0xc1\n\
-	b _080579CE\n\
-	.align 2, 0\n\
-_080579BC: .4byte RNG_0202f388\n\
-_080579C0: .4byte sGlacierleModes\n\
-_080579C4:\n\
-	ldr r0, _08057A0C @ =gScore\n\
-	ldr r0, [r0]\n\
-	ldrb r0, [r0, #1]\n\
-	cmp r0, #4\n\
-	bhi _080579FA\n\
-_080579CE:\n\
-	ldr r1, [r7]\n\
-	ldr r0, _08057A10 @ =0x000343FD\n\
-	muls r0, r1, r0\n\
-	ldr r1, _08057A14 @ =0x00269EC3\n\
-	adds r0, r0, r1\n\
-	lsls r0, r0, #1\n\
-	lsrs r1, r0, #1\n\
-	str r1, [r7]\n\
-	lsrs r3, r0, #0x11\n\
-	movs r0, #0xf\n\
-	ands r3, r0\n\
-	adds r0, r3, r6\n\
-	add r0, r8\n\
-	ldrb r1, [r5]\n\
-	ldrb r2, [r0]\n\
-	cmp r1, r2\n\
-	bne _080579F6\n\
-	ldrb r0, [r4]\n\
-	cmp r0, #0\n\
-	bne _080579CE\n\
-_080579F6:\n\
-	cmp r2, #0xf\n\
-	beq _080579C4\n\
-_080579FA:\n\
-	adds r0, r3, r6\n\
-	add r0, r8\n\
-	ldrb r1, [r0]\n\
-	ldrb r0, [r5]\n\
-	cmp r0, r1\n\
-	bne _08057A18\n\
-	ldrb r0, [r4]\n\
-	adds r0, #1\n\
-	b _08057A1C\n\
-	.align 2, 0\n\
-_08057A0C: .4byte gScore\n\
-_08057A10: .4byte 0x000343FD\n\
-_08057A14: .4byte 0x00269EC3\n\
-_08057A18:\n\
-	movs r0, #0\n\
-	strb r1, [r5]\n\
-_08057A1C:\n\
-	strb r0, [r4]\n\
-	adds r0, r3, r6\n\
-	add r0, r8\n\
-	ldrb r0, [r0]\n\
-	movs r1, #0\n\
-	mov r2, ip\n\
-	strb r0, [r2, #0xd]\n\
-	strb r1, [r2, #0xe]\n\
-	pop {r3}\n\
-	mov r8, r3\n\
-	pop {r4, r5, r6, r7}\n\
-	pop {r0}\n\
-	bx r0\n\
-	.align 2, 0\n\
- .syntax divided\n");
+// *flags8 にビットを立てる, prevMode へのアクセスが不自然なのでそれを誤魔化すもの、 自然な形がわかったら削除したい
+static inline void SetBits8(u8* flags8, u32 bits) {
+  u32 v = *flags8 | bits;
+  *flags8 = v;
 }
 
-static void onCollision(struct Body* body, Coords32* r1 UNUSED, Coords32* r2 UNUSED) {
-  struct Entity* q = (struct Entity*)body->enemy->parent;
-  struct Glacierle* p = (struct Glacierle*)body->parent;
+const BossRoutine gGlacierleRoutine = {
+    [ENTITY_INIT] = (void*)Glacierle_Init,
+    [ENTITY_UPDATE] = (void*)Glacierle_Update,
+    [ENTITY_DIE] = (void*)Glacierle_Die,
+    [ENTITY_DISAPPEAR] = (void*)DeleteBoss,
+    [ENTITY_EXIT] = (void*)DeleteEntity,
+};
 
-  if (body->hitboxFlags & BODY_STATUS_WHITE) {
-    (p->unk_c8).x = (q->coord).x;
-    (p->unk_c8).y = (q->coord).y;
-    p->shouldRightDir = (p->s).coord.x < (q->coord).x;
+// ゼロとの距離に応じて次の技を乱数で選ぶ, 同じ技は続けて2回まで, アイスカーニバルは A ランク以上
+static void Glacierle_ChooseNextMode(Glacierle* p) {
+  s32 dist;
+  u32 idx;
+  dist = abs(p->pos.x - pZero2->pos.x);
+  if (dist < PIXEL(96)) {
+    dist = 0;
+  } else if (dist < PIXEL(176)) {
+    dist = 1;
+  } else {
+    dist = 2;
+  }
+  do {
+    idx = RANDOM(gRng) & 0xF;
+  } while ((p->prevMode == sGlacierleModes[dist][idx] && p->repeatCount != 0) || (sGlacierleModes[dist][idx] == 15 && (gScore.total)->rank <= RANK_B));
+  if (p->prevMode == sGlacierleModes[dist][idx]) {
+    p->repeatCount++;
+  } else {
+    p->prevMode = sGlacierleModes[dist][idx];
+    p->repeatCount = 0;
+  }
+  p->mode[1] = sGlacierleModes[dist][idx], p->mode[2] = 0;
+}
+
+static void Glacierle_OnHit(HitboxBody* body, Coords32* r1, Coords32* r2) {
+  Entity* q = (Entity*)body->opponent->owner;
+  Glacierle* p = (Glacierle*)body->owner;
+
+  if (body->hitStatus & BODY_STATUS_WHITE) {
+    (p->hitFrom).x = q->pos.x;
+    (p->hitFrom).y = q->pos.y;
+    p->attackedFromRight = p->pos.x < q->pos.x;
   }
 }
 
-static bool8 tryKillGlacierle(struct Boss* p) {
+static bool8 Glacierle_CheckDeath(Glacierle* p) {
   u32* status = &(p->body).status;
 
   if (((*status & BODY_STATUS_DEAD) || ((p->body).hp == 0)) && !(gStageRun.missionStatus & MISSION_PLAYER_DEAD)) {
     PlaySound(SE_GLACIERLE_DEATH);
     SET_BOSS_ROUTINE(p, ENTITY_DIE);
     if (*status & BODY_STATUS_SLASHED) {
-      (p->s).mode[1] = 1;
+      p->mode[1] = 1;
     } else {
-      (p->s).mode[1] = 0;
+      p->mode[1] = 0;
     }
     Glacierle_Die(p);
     return TRUE;
@@ -182,362 +122,188 @@ static bool8 tryKillGlacierle(struct Boss* p) {
   return FALSE;
 }
 
-// --------------------------------------------
+static void Glacierle_Init(Glacierle* p) {
+  u32 mask = 0xFF;
 
-NAKED static void Glacierle_Init(struct Boss* p) {
-  asm(".syntax unified\n\
-	push {r4, r5, r6, r7, lr}\n\
-	mov r7, sl\n\
-	mov r6, sb\n\
-	mov r5, r8\n\
-	push {r5, r6, r7}\n\
-	adds r7, r0, #0\n\
-	ldr r1, _08057C64 @ =gBossFnTable\n\
-	ldrb r0, [r7, #9]\n\
-	lsls r0, r0, #2\n\
-	adds r0, r0, r1\n\
-	movs r1, #1\n\
-	mov sb, r1\n\
-	str r1, [r7, #0xc]\n\
-	ldr r0, [r0]\n\
-	ldr r0, [r0, #4]\n\
-	str r0, [r7, #0x14]\n\
-	ldr r1, _08057C68 @ =u8_ARRAY_08364aac\n\
-	ldrb r0, [r7, #0x10]\n\
-	adds r0, r0, r1\n\
-	ldrb r0, [r0]\n\
-	movs r4, #0\n\
-	strb r0, [r7, #0xd]\n\
-	ldrb r0, [r7, #0xa]\n\
-	movs r1, #2\n\
-	orrs r0, r1\n\
-	movs r1, #1\n\
-	orrs r0, r1\n\
-	strb r0, [r7, #0xa]\n\
-	adds r0, r7, #0\n\
-	bl InitNonAffineMotion\n\
-	adds r0, r7, #0\n\
-	bl ResetDynamicMotion\n\
-	ldr r1, _08057C6C @ =sCollisions\n\
-	adds r0, r7, #0\n\
-	movs r2, #0x40\n\
-	bl ResetBossBody\n\
-	ldr r1, _08057C70 @ =onCollision\n\
-	adds r0, r7, #0\n\
-	adds r0, #0x74\n\
-	str r1, [r0, #0x24]\n\
-	adds r0, #0x44\n\
-	str r4, [r0]\n\
-	ldrb r2, [r7, #0x10]\n\
-	mov r8, r2\n\
-	cmp r2, #0\n\
-	beq _08057B48\n\
-	b _08057C4E\n\
-_08057B48:\n\
-	ldr r0, [r7, #0x54]\n\
-	ldr r1, [r7, #0x58]\n\
-	bl FUN_08009f6c\n\
-	adds r1, r0, #0\n\
-	str r1, [r7, #0x58]\n\
-	ldr r0, [r7, #0x54]\n\
-	bl FUN_0800a134\n\
-	adds r6, r0, #0\n\
-	ldr r0, [r7, #0x54]\n\
-	adds r1, r6, #0\n\
-	bl FUN_0800a31c\n\
-	adds r4, r0, #0\n\
-	ldr r0, [r7, #0x54]\n\
-	adds r1, r6, #0\n\
-	bl FUN_0800a22c\n\
-	adds r6, r0, #0\n\
-	adds r5, r7, #0\n\
-	adds r5, #0xbc\n\
-	adds r4, r4, r6\n\
-	lsrs r0, r4, #0x1f\n\
-	adds r4, r4, r0\n\
-	asrs r4, r4, #1\n\
-	str r4, [r5]\n\
-	ldr r0, _08057C74 @ =0xFFFFA000\n\
-	adds r4, r4, r0\n\
-	ldr r2, [r7, #0x58]\n\
-	adds r0, r7, #0\n\
-	adds r1, r4, #0\n\
-	bl CreateSolidGlacierleArm\n\
-	ldr r1, [r5]\n\
-	ldr r2, _08057C78 @ =0xFFFFE000\n\
-	adds r1, r1, r2\n\
-	ldr r2, [r7, #0x58]\n\
-	adds r0, r7, #0\n\
-	bl CreateSolidGlacierleArm\n\
-	ldr r1, [r5]\n\
-	movs r0, #0x80\n\
-	lsls r0, r0, #6\n\
-	adds r1, r1, r0\n\
-	ldr r2, [r7, #0x58]\n\
-	adds r0, r7, #0\n\
-	bl CreateSolidGlacierleArm\n\
-	ldr r1, [r5]\n\
-	movs r2, #0xc0\n\
-	lsls r2, r2, #7\n\
-	adds r1, r1, r2\n\
-	ldr r2, [r7, #0x58]\n\
-	adds r0, r7, #0\n\
-	bl CreateSolidGlacierleArm\n\
-	adds r0, r7, #0\n\
-	adds r0, #0xb4\n\
-	mov r1, sb\n\
-	str r1, [r0]\n\
-	adds r2, r7, #0\n\
-	adds r2, #0xc0\n\
-	ldrb r0, [r2]\n\
-	movs r1, #0xff\n\
-	orrs r0, r1\n\
-	strb r0, [r2]\n\
-	adds r0, r7, #0\n\
-	adds r0, #0xc1\n\
-	mov r2, r8\n\
-	strb r2, [r0]\n\
-	ldr r4, _08057C7C @ =0x000006F4\n\
-	ldr r0, _08057C80 @ =gStaticMotionGraphics\n\
-	mov r8, r0\n\
-	adds r0, r4, r0\n\
-	ldr r6, _08057C84 @ =wStaticGraphicTilenums\n\
-	adds r1, r6, #0\n\
-	adds r1, #0xb2\n\
-	ldrh r1, [r1]\n\
-	ldrh r2, [r0, #6]\n\
-	lsrs r2, r2, #6\n\
-	subs r1, r1, r2\n\
-	lsls r1, r1, #5\n\
-	movs r2, #0x80\n\
-	lsls r2, r2, #9\n\
-	adds r1, r1, r2\n\
-	bl LoadGraphic\n\
-	ldr r0, _08057C88 @ =gStaticMotionGraphics+12\n\
-	mov sl, r0\n\
-	add r4, sl\n\
-	ldr r5, _08057C8C @ =wStaticMotionPalIDs\n\
-	adds r0, r5, #0\n\
-	adds r0, #0xb2\n\
-	ldrh r1, [r0]\n\
-	ldrb r0, [r4, #7]\n\
-	subs r1, r1, r0\n\
-	lsls r1, r1, #5\n\
-	movs r2, #0x80\n\
-	lsls r2, r2, #2\n\
-	mov sb, r2\n\
-	add r1, sb\n\
-	adds r0, r4, #0\n\
-	bl LoadPalette\n\
-	movs r4, #0xe1\n\
-	lsls r4, r4, #3\n\
-	add r8, r4\n\
-	adds r6, #0xb4\n\
-	ldrh r1, [r6]\n\
-	mov r2, r8\n\
-	ldrh r0, [r2, #6]\n\
-	lsrs r0, r0, #6\n\
-	subs r1, r1, r0\n\
-	lsls r1, r1, #5\n\
-	movs r0, #0x80\n\
-	lsls r0, r0, #9\n\
-	adds r1, r1, r0\n\
-	mov r0, r8\n\
-	bl LoadGraphic\n\
-	add r4, sl\n\
-	adds r5, #0xb4\n\
-	ldrh r1, [r5]\n\
-	ldrb r0, [r4, #7]\n\
-	subs r1, r1, r0\n\
-	lsls r1, r1, #5\n\
-	add r1, sb\n\
-	adds r0, r4, #0\n\
-	bl LoadPalette\n\
-_08057C4E:\n\
-	adds r0, r7, #0\n\
-	bl Glacierle_Update\n\
-	pop {r3, r4, r5}\n\
-	mov r8, r3\n\
-	mov sb, r4\n\
-	mov sl, r5\n\
-	pop {r4, r5, r6, r7}\n\
-	pop {r0}\n\
-	bx r0\n\
-	.align 2, 0\n\
-_08057C64: .4byte gBossFnTable\n\
-_08057C68: .4byte u8_ARRAY_08364aac\n\
-_08057C6C: .4byte sCollisions\n\
-_08057C70: .4byte onCollision\n\
-_08057C74: .4byte 0xFFFFA000\n\
-_08057C78: .4byte 0xFFFFE000\n\
-_08057C7C: .4byte 0x000006F4\n\
-_08057C80: .4byte gStaticMotionGraphics\n\
-_08057C84: .4byte wStaticGraphicTilenums\n\
-_08057C88: .4byte gStaticMotionGraphics+12\n\
-_08057C8C: .4byte wStaticMotionPalIDs\n\
- .syntax divided\n");
+  SET_BOSS_ROUTINE(p, ENTITY_UPDATE);
+  p->mode[1] = sGlacierleInitModes[p->work[0]];
+  p->flags |= FLIPABLE;
+  p->flags |= DISPLAY;
+  EnableSpriteAnimation_Normal(p);
+  SetSpriteTableChara(p);
+  ResetBossBody((void*)p, &sGlacierleHitboxDefs[0], 64);
+  HitboxBody_SetOnHit(Glacierle_OnHit, &p->body);
+  p->elfx = NULL;
+  if (p->work[0] == 0) {
+    s32 n, left;
+    p->pos.y = Collision_FindFloorY(p->pos.x, p->pos.y);
+    n = Collision_FindCeilingY(p->pos.x, p->pos.y);
+    left = Collision_FindLeftWallX(p->pos.x, n);
+    n = Collision_FindRightWallX(p->pos.x, n);
+    p->centerX = (left + n) / 2;
+    CreateGlacierleIcicle((Entity*)p, p->centerX - PIXEL(96), p->pos.y);
+    CreateGlacierleIcicle((Entity*)p, p->centerX - PIXEL(32), p->pos.y);
+    CreateGlacierleIcicle((Entity*)p, p->centerX + PIXEL(32), p->pos.y);
+    CreateGlacierleIcicle((Entity*)p, p->centerX + PIXEL(96), p->pos.y);
+    p->stateFlags = GLACIERLE_ARMS_ON_BODY;
+    SetBits8(&p->prevMode, mask);
+    p->repeatCount = 0;
+    LOAD_OBJECT_GRAPHIC(OM089_GLACIERLE_HAND);
+    LOAD_OBJECT_GRAPHIC(OM090_ICICLE);
+  }
+  Glacierle_Update(p);
 }
 
-// --------------------------------------------
+static void Glacierle_ApplyElementHit(Glacierle* p);
+static void Glacierle_TryMakeFlinch(Glacierle* p);
+static void nop_08057cfc(Glacierle* p);
 
-static void glacierle_08057d00(struct Glacierle* p);
-static void tryMakeFlinch(struct Glacierle* p);
-static void nop_08057cfc(struct Boss* p);
+static void Glacierle_Neutral(Glacierle* p);
+static void Glacierle_Appear(Glacierle* p);
+static void Glacierle_Turn(Glacierle* p);
+static void Glacierle_Walk(Glacierle* p);
+static void Glacierle_CactusPressStart(Glacierle* p);
+static void Glacierle_CactusPressJump(Glacierle* p);
+static void Glacierle_CactusPressFall(Glacierle* p);
+static void Glacierle_CactusPressLand(Glacierle* p);
+static void Glacierle_HammerPunchStart(Glacierle* p);
+static void Glacierle_HammerPunch(Glacierle* p);
+static void Glacierle_HammerPunchPull(Glacierle* p);
+static void Glacierle_IceRainJump(Glacierle* p);
+static void Glacierle_IceRainHang(Glacierle* p);
+static void Glacierle_IceRain(Glacierle* p);
+static void Glacierle_IceRainDrop(Glacierle* p);
+static void Glacierle_IceCarnivalStart(Glacierle* p);
+static void Glacierle_IceCarnival(Glacierle* p);
+static void Glacierle_RetractArm(Glacierle* p);
+static void Glacierle_SlashedHalf(Glacierle* p);
+static void Glacierle_Stun(Glacierle* p);
+static void Glacierle_KnockBackDamage(Glacierle* p);
 
-static void glacierle_08057d7c(struct Boss* p);
-static void glacierle_08057e20(struct Boss* p);
-void glacierle_08057f38(struct Boss* p);
-void glacierle_08058018(struct Boss* p);
-void glacierle_08058168(struct Boss* p);
-void glacierle_080581d8(struct Boss* p);
-void glacierle_0805836c(struct Boss* p);
-void glacierle_080583c4(struct Boss* p);
-void glacierleHammerPunch1(struct Boss* p);
-void glacierleHammerPunch2(struct Boss* p);
-void glacierleHammerPunch3(struct Boss* p);
-void glacierleIceRainJump(struct Boss* p);
-void glacierleIceRain1(struct Boss* p);
-void glacierleIceRain2(struct Boss* p);
-void glacierleIceRain3(struct Boss* p);
-void glacierleIceCarnival1(struct Boss* p);
-void glacierleIceCarnival2(struct Boss* p);
-void glacierle_080593c4(struct Boss* p);
-void glacierle_080594dc(struct Boss* p);
-void glacierle_080595ec(struct Boss* p);
-void glacierle_08059674(struct Boss* p);
-
-static void Glacierle_Update(struct Glacierle* p) {
+static void Glacierle_Update(Glacierle* p) {
   // clang-format off
-  static const BossFunc sUpdates1[21] = {
-      (void*)tryMakeFlinch,
-      (void*)nop_08057cfc,
-      (void*)tryMakeFlinch,
-      (void*)tryMakeFlinch,
-      (void*)tryMakeFlinch,
-      (void*)tryMakeFlinch,
-      (void*)tryMakeFlinch,
-      (void*)tryMakeFlinch,
-      (void*)glacierle_08057d00,
-      (void*)glacierle_08057d00,
-      (void*)glacierle_08057d00,
-      (void*)tryMakeFlinch,
-      (void*)glacierle_08057d00,
-      (void*)glacierle_08057d00,
-      (void*)glacierle_08057d00,
-      (void*)glacierle_08057d00,
-      (void*)glacierle_08057d00,
-      (void*)glacierle_08057d00,
-      (void*)nop_08057cfc,
-      (void*)nop_08057cfc,
-      (void*)glacierle_08057d00,
+  static const GlacierleFunc sGlacierleUpdates1[21] = {
+      Glacierle_TryMakeFlinch,
+      nop_08057cfc,
+      Glacierle_TryMakeFlinch,
+      Glacierle_TryMakeFlinch,
+      Glacierle_TryMakeFlinch,
+      Glacierle_TryMakeFlinch,
+      Glacierle_TryMakeFlinch,
+      Glacierle_TryMakeFlinch,
+      Glacierle_ApplyElementHit,
+      Glacierle_ApplyElementHit,
+      Glacierle_ApplyElementHit,
+      Glacierle_TryMakeFlinch,
+      Glacierle_ApplyElementHit,
+      Glacierle_ApplyElementHit,
+      Glacierle_ApplyElementHit,
+      Glacierle_ApplyElementHit,
+      Glacierle_ApplyElementHit,
+      Glacierle_ApplyElementHit,
+      nop_08057cfc,
+      nop_08057cfc,
+      Glacierle_ApplyElementHit,
   };
   // clang-format on
 
   // clang-format off
-  static const BossFunc sUpdates2[21] = {
-      (void*)glacierle_08057d7c,
-      (void*)glacierle_08057e20,
-      (void*)glacierle_08057f38,
-      (void*)glacierle_08058018,
-      (void*)glacierle_08058168,
-      (void*)glacierle_080581d8,
-      (void*)glacierle_0805836c,
-      (void*)glacierle_080583c4,
-      (void*)glacierleHammerPunch1,
-      (void*)glacierleHammerPunch2,
-      (void*)glacierleHammerPunch3,
-      (void*)glacierleIceRainJump,
-      (void*)glacierleIceRain1,
-      (void*)glacierleIceRain2,
-      (void*)glacierleIceRain3,
-      (void*)glacierleIceCarnival1,
-      (void*)glacierleIceCarnival2,
-      (void*)glacierle_080593c4,
-      (void*)glacierle_080594dc,
-      (void*)glacierle_080595ec,
-      (void*)glacierle_08059674,
+  static const GlacierleFunc sGlacierleUpdates2[21] = {
+      Glacierle_Neutral,
+      Glacierle_Appear,
+      Glacierle_Turn,
+      Glacierle_Walk,
+      Glacierle_CactusPressStart,
+      Glacierle_CactusPressJump,
+      Glacierle_CactusPressFall,
+      Glacierle_CactusPressLand,
+      Glacierle_HammerPunchStart,
+      Glacierle_HammerPunch,
+      Glacierle_HammerPunchPull,
+      Glacierle_IceRainJump,
+      Glacierle_IceRainHang,
+      Glacierle_IceRain,
+      Glacierle_IceRainDrop,
+      Glacierle_IceCarnivalStart,
+      Glacierle_IceCarnival,
+      Glacierle_RetractArm,
+      Glacierle_SlashedHalf,
+      Glacierle_Stun,
+      Glacierle_KnockBackDamage,
   };
   // clang-format on
 
   if (p->elfx != NULL) {
-    if (IsDead(p->elfx)) p->elfx = NULL;
+    if (Element_IsEffectDone(p->elfx)) p->elfx = NULL;
   }
-  if (tryKillGlacierle((void*)p)) {
+  if (Glacierle_CheckDeath(p)) {
     return;
   }
-  (sUpdates1[(p->s).mode[1]])((void*)p);
-  (sUpdates2[(p->s).mode[1]])((void*)p);
+  (sGlacierleUpdates1[p->mode[1]])(p);
+  (sGlacierleUpdates2[p->mode[1]])(p);
 }
 
-// --------------------------------------------
+static void Glacierle_Death0(Glacierle* p);
+static void Glacierle_Death1(Glacierle* p);
 
-void glacierleDeath0(struct Boss* p);
-void glacierleDeath1(struct Boss* p);
-
-static void Glacierle_Die(struct Boss* p) {
-  static const BossFunc sDeads[2] = {
-      glacierleDeath0,
-      glacierleDeath1,
+static void Glacierle_Die(Glacierle* p) {
+  static const GlacierleFunc sGlacierleDeads[2] = {
+      Glacierle_Death0,
+      Glacierle_Death1,
   };
-  (sDeads[(p->s).mode[1]])(p);
+  (sGlacierleDeads[p->mode[1]])(p);
 }
 
-// --------------------------------------------
+static void nop_08057cfc(Glacierle* p) {}
 
-static void nop_08057cfc(struct Boss* p) {
-  // nop
-  return;
-}
-
-static void glacierle_08057d00(struct Glacierle* p) {
+static void Glacierle_ApplyElementHit(Glacierle* p) {
   if (((p->body).status & BODY_STATUS_WHITE) && (p->elfx == NULL)) {
-    p->elfx = (void*)ApplyElementEffect(25, (Object*)p, &sElementCoord);
+    p->elfx = (void*)Element_ApplyEffect(25, (HitboxEntity*)p, &sGlacierleElementCoord);
   }
 }
 
-// 0x08057d30
-static void tryMakeFlinch(struct Glacierle* p) {
+// 0x08057D30
+static void Glacierle_TryMakeFlinch(Glacierle* p) {
   if ((p->body).status & BODY_STATUS_WHITE) {
     if ((p->body).status & BODY_STATUS_RECOILED) {
-      (p->s).mode[1] = 20, (p->s).mode[2] = 0;
+      p->mode[1] = 20, p->mode[2] = 0;
     }
     if (p->elfx == NULL) {
-      p->elfx = (void*)ApplyElementEffect(25, (Object*)p, &sElementCoord);
+      p->elfx = (void*)Element_ApplyEffect(25, (HitboxEntity*)p, &sGlacierleElementCoord);
       if (p->elfx != NULL) {
-        (p->s).mode[1] = 19, (p->s).mode[2] = 0;
+        p->mode[1] = 19, p->mode[2] = 0;
       }
     }
   }
 }
 
-// --------------------------------------------
-
-static void glacierle_08057d7c(struct Boss* p) {
-  switch ((p->s).mode[2]) {
+static void Glacierle_Neutral(Glacierle* p) {
+  switch (p->mode[2]) {
     case 0: {
-      (p->s).work[2] = 24;
-      SetSpriteAnimation(p, MOTION(DM178_GLACIERLE, 0));
-      (p->s).mode[2]++;
+      p->work[2] = 24;
+      SetSpriteAnimation(p, MOTION(CM178_GLACIERLE, 0));
+      p->mode[2]++;
       FALLTHROUGH;
     }
     case 1: {
       bool8 isZeroRight;
-      SetDDP(&p->body, &sCollisions[1]);
+      Hitbox_SetDefs(&p->body, &sGlacierleHitboxDefs[1]);
       UpdateSpriteAnimation(p);
 
-      isZeroRight = (p->s).coord.x < (pZero2->s).coord.x;
-      if ((p->s).flags & X_FLIP) {
+      // FAKEMATCH(is-behind-temp): ゼロが後ろにいるか
+      isZeroRight = p->pos.x < pZero2->pos.x;
+      if (p->flags & X_FLIP) {
         if (!isZeroRight) goto _MODE2;
       } else if (isZeroRight) {
       _MODE2:
-        (p->s).mode[1] = 2;
-        (p->s).mode[2] = 0;
+        p->mode[1] = 2;
+        p->mode[2] = 0;
       }
 
-      (p->s).work[2]--;
-      if ((p->s).work[2] == 0) {
+      p->work[2]--;
+      if (p->work[2] == 0) {
         if (!((pZero2->body).status & BODY_STATUS_DEAD) && ((pZero2->body).hp != 0)) {
-          calcNextGlacierleAction(p);
+          Glacierle_ChooseNextMode(p);
         }
       }
       break;
@@ -545,1725 +311,2567 @@ static void glacierle_08057d7c(struct Boss* p) {
   }
 }
 
-NAKED static void glacierle_08057e20(struct Boss* p) {
-  asm(".syntax unified\n\
-	push {r4, lr}\n\
-	adds r4, r0, #0\n\
-	ldrb r0, [r4, #0xe]\n\
-	cmp r0, #9\n\
-	bls _08057E2C\n\
-	b _08057F2C\n\
-_08057E2C:\n\
-	lsls r0, r0, #2\n\
-	ldr r1, _08057E38 @ =_08057E3C\n\
-	adds r0, r0, r1\n\
-	ldr r0, [r0]\n\
-	mov pc, r0\n\
-	.align 2, 0\n\
-_08057E38: .4byte _08057E3C\n\
-_08057E3C: @ jump table\n\
-	.4byte _08057E64 @ case 0\n\
-	.4byte _08057E74 @ case 1\n\
-	.4byte _08057E82 @ case 2\n\
-	.4byte _08057EB6 @ case 3\n\
-	.4byte _08057E94 @ case 4\n\
-	.4byte _08057EB6 @ case 5\n\
-	.4byte _08057ED4 @ case 6\n\
-	.4byte _08057EE2 @ case 7\n\
-	.4byte _08057F00 @ case 8\n\
-	.4byte _08057F10 @ case 9\n\
-_08057E64:\n\
-	movs r1, #0xb2\n\
-	lsls r1, r1, #8\n\
-	adds r0, r4, #0\n\
-	bl SetMotion\n\
-	ldrb r0, [r4, #0xe]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #0xe]\n\
-_08057E74:\n\
-	ldr r0, [r4, #0x18]\n\
-	ldrb r1, [r0, #9]\n\
-	movs r0, #1\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	beq _08057EC8\n\
-	b _08057EC2\n\
-_08057E82:\n\
-	movs r0, #0x8d\n\
-	bl PlaySound\n\
-	movs r0, #0x28\n\
-	strb r0, [r4, #0x12]\n\
-	ldr r1, _08057E90 @ =0x0000B21A\n\
-	b _08057EAA\n\
-	.align 2, 0\n\
-_08057E90: .4byte 0x0000B21A\n\
-_08057E94:\n\
-	movs r0, #0x20\n\
-	strb r0, [r4, #0x12]\n\
-	movs r0, #0x52\n\
-	bl PlaySound\n\
-	adds r1, r4, #0\n\
-	adds r1, #0x54\n\
-	movs r0, #3\n\
-	bl AppendQuake\n\
-	ldr r1, _08057ED0 @ =0x0000B208\n\
-_08057EAA:\n\
-	adds r0, r4, #0\n\
-	bl SetMotion\n\
-	ldrb r0, [r4, #0xe]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #0xe]\n\
-_08057EB6:\n\
-	ldrb r0, [r4, #0x12]\n\
-	subs r0, #1\n\
-	strb r0, [r4, #0x12]\n\
-	lsls r0, r0, #0x18\n\
-	cmp r0, #0\n\
-	bne _08057EC8\n\
-_08057EC2:\n\
-	ldrb r0, [r4, #0xe]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #0xe]\n\
-_08057EC8:\n\
-	adds r0, r4, #0\n\
-	bl UpdateEntityAnim\n\
-	b _08057F2C\n\
-	.align 2, 0\n\
-_08057ED0: .4byte 0x0000B208\n\
-_08057ED4:\n\
-	ldr r1, _08057EFC @ =0x0000B209\n\
-	adds r0, r4, #0\n\
-	bl SetMotion\n\
-	ldrb r0, [r4, #0xe]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #0xe]\n\
-_08057EE2:\n\
-	adds r0, r4, #0\n\
-	bl UpdateEntityAnim\n\
-	adds r0, r4, #0\n\
-	adds r0, #0x73\n\
-	ldrb r0, [r0]\n\
-	cmp r0, #3\n\
-	bne _08057F2C\n\
-	ldrb r0, [r4, #0xe]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #0xe]\n\
-	b _08057F2C\n\
-	.align 2, 0\n\
-_08057EFC: .4byte 0x0000B209\n\
-_08057F00:\n\
-	movs r1, #0xb2\n\
-	lsls r1, r1, #8\n\
-	adds r0, r4, #0\n\
-	bl SetMotion\n\
-	ldrb r0, [r4, #0xe]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #0xe]\n\
-_08057F10:\n\
-	ldr r0, _08057F34 @ =gStageRun\n\
-	ldrb r0, [r0, #0x12]\n\
-	movs r2, #1\n\
-	adds r1, r2, #0\n\
-	ands r1, r0\n\
-	cmp r1, #0\n\
-	bne _08057F26\n\
-	strb r1, [r4, #0xd]\n\
-	strb r2, [r4, #0xe]\n\
-	movs r0, #0x18\n\
-	strb r0, [r4, #0x12]\n\
-_08057F26:\n\
-	adds r0, r4, #0\n\
-	bl UpdateEntityAnim\n\
-_08057F2C:\n\
-	pop {r4}\n\
-	pop {r0}\n\
-	bx r0\n\
-	.align 2, 0\n\
-_08057F34: .4byte gStageRun\n\
- .syntax divided\n");
+// 戦闘開始時の演出, 名乗りを上げて地面を踏み鳴らし, スクリプトが終わったら待機に移る
+static void Glacierle_Appear(Glacierle* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      SetSpriteAnimation(p, MOTION(CM178_GLACIERLE, 0));
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      if ((p->actor)->signals & BOSS_SIGNAL_INTRO) {
+        p->mode[2]++;
+      }
+      UpdateSpriteAnimation(p);
+      break;
+    }
+    case 2: {
+      PlaySound(SE_GLACIERLE_PREBATTLE);
+      p->work[2] = 40;
+      SetSpriteAnimation(p, MOTION(CM178_GLACIERLE, 26));
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 3: {
+      if (--p->work[2] == 0) {
+        p->mode[2]++;
+      }
+      UpdateSpriteAnimation(p);
+      break;
+    }
+    case 4: {
+      p->work[2] = 32;
+      PlaySound(SE_HANU_REFLECT);
+      AppendQuake(3, &p->pos);
+      SetSpriteAnimation(p, MOTION(CM178_GLACIERLE, 8));
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 5: {
+      if (--p->work[2] == 0) {
+        p->mode[2]++;
+      }
+      UpdateSpriteAnimation(p);
+      break;
+    }
+    case 6: {
+      SetSpriteAnimation(p, MOTION(CM178_GLACIERLE, 9));
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 7: {
+      UpdateSpriteAnimation(p);
+      if (IsSpriteAnimEnd(p)) {
+        p->mode[2]++;
+      }
+      break;
+    }
+    case 8: {
+      SetSpriteAnimation(p, MOTION(CM178_GLACIERLE, 0));
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 9: {
+      if (!(gStageRun.vm.active & VM_ACTIVE)) {
+        p->mode[1] = 0, p->mode[2] = 1;
+        p->work[2] = 24;
+      }
+      UpdateSpriteAnimation(p);
+      break;
+    }
+  }
 }
 
-INCASM("asm/boss/glacierle.inc");
+// ゼロのほうへ振り向いて待機に戻る
+static void Glacierle_Turn(Glacierle* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      SetSpriteAnimation(p, MOTION(CM178_GLACIERLE, 1));
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      UpdateSpriteAnimation(p);
+      if (IsSpriteAnimEnd(p)) {
+        p->mode[2]++;
+      }
+      Hitbox_SetDefs(&p->body, &sGlacierleHitboxDefs[sGlacierleTurnHitboxes[p->motion.cmdIdx]]);
+      break;
+    }
+    case 2: {
+      Hitbox_SetDefs(&p->body, &sGlacierleHitboxDefs[1]);
+      SET_FACING_2(p, !(p->flags & X_FLIP));
+      SetSpriteAnimation(p, MOTION(CM178_GLACIERLE, 0));
+      UpdateSpriteAnimation(p);
+      p->mode[1] = 0, p->mode[2] = 1;
+      break;
+    }
+  }
+}
 
-// --------------------------------------------
+// 向いている方へ歩く, 壁に当たるか約2秒歩いたら待機に戻る
+static void Glacierle_Walk(Glacierle* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      s32 x;
+      x = p->pos.x - PIXEL(50);
+      if (p->flags & X_FLIP) x = p->pos.x + PIXEL(50);
+      if (Collision_GetAttrAt(x, p->pos.y - PIXEL(16))) {
+        UpdateSpriteAnimation(p);
+        p->mode[1] = 0, p->mode[2] = 0;
+        p->repeatCount = 10;
+        break;
+      }
+      p->work[2] = 128;
+      // FAKEMATCH(plus-minus-n)
+      VELOCITY(p)->x = -PIXEL(0.75);
+      VELOCITY(p)->x += (p->flags & X_FLIP) ? PIXEL(0.75) * 2 : 0;
+      SetSpriteAnimation(p, MOTION(CM178_GLACIERLE, 5));
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      bool32 wall = FALSE;
+      s32 x;
+      x = p->pos.x - PIXEL(50);
+      if (p->flags & X_FLIP) x = p->pos.x + PIXEL(50);
+      if (Collision_GetAttrAt(x, p->pos.y - PIXEL(16))) wall = TRUE;
+      if (p->work[2] != 0) p->work[2]--;
+      UpdateSpriteAnimation(p);
+      if (p->motion.cmdIdx != 1 && p->motion.cmdIdx != 5 && !wall) {
+        p->pos.x += VELOCITY(p)->x;
+      }
+      if ((p->motion.cmdIdx == 0 && p->motion.duration == 1) || (p->motion.cmdIdx == 4 && p->motion.duration == 1)) {
+        PlaySound(SE_GLACIERLE_METAL);
+      }
+      Hitbox_SetDefs(&p->body, &sGlacierleHitboxDefs[sGlacierleWalkHitboxes[p->motion.cmdIdx]]);
+      if (wall) {
+        p->mode[1] = 0, p->mode[2] = 0;
+      } else if (p->work[2] == 0 && p->motion.cmdIdx == 2) {
+        p->mode[1] = 0, p->mode[2] = 0;
+      }
+      break;
+    }
+  }
+}
 
-// 0x08363dcc
-static const struct Collision sCollisions[135] = {
+// カクタスプレスで跳ぶ前に屈む
+static void Glacierle_CactusPressStart(Glacierle* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      PlaySound(SE_GLACIERLE_JUMP);
+      SetSpriteAnimation(p, MOTION(CM178_GLACIERLE, 6));
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      UpdateSpriteAnimation(p);
+      if (IsSpriteAnimEnd(p)) {
+        p->mode[1] = 5, p->mode[2] = 0;
+      }
+      Hitbox_SetDefs(&p->body, &sGlacierleHitboxDefs[sGlacierlePressStartHitboxes[p->motion.cmdIdx]]);
+      break;
+    }
+  }
+}
+
+// ゼロの真上を目がけて跳び, 頂点を過ぎて少ししたら落下に移る
+static void Glacierle_CactusPressJump(Glacierle* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      s32 dx;
+      SetSpriteAnimation(p, MOTION(CM178_GLACIERLE, 7));
+      p->work[2] = Sqrt(1024);
+      VELOCITY(p)->y = -(Sqrt(1024) * 32);
+      dx = pZero2->pos.x - p->pos.x;
+      if (!(p->flags & X_FLIP)) {
+        if (dx < -PIXEL(128)) dx = -PIXEL(128);
+        if (dx > -PIXEL(32)) dx = -PIXEL(32);
+      } else {
+        if (dx > PIXEL(128)) dx = PIXEL(128);
+        if (dx < PIXEL(32)) dx = PIXEL(32);
+      }
+      VELOCITY(p)->x = dx / Sqrt(1024);
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      s32 x;
+      if (--p->work[2] == 0) {
+        p->mode[2]++;
+      }
+      x = p->pos.x - PIXEL(26);
+      if (VELOCITY(p)->x > 0) x = p->pos.x + PIXEL(26);
+      if (!Collision_GetAttrAt(x, p->pos.y - PIXEL(16))) {
+        p->pos.x += VELOCITY(p)->x;
+      }
+      VELOCITY(p)->y += PIXEL(0.125);
+      if (VELOCITY(p)->y > PIXEL(7)) VELOCITY(p)->y = PIXEL(7);
+      p->pos.y += VELOCITY(p)->y;
+      UpdateSpriteAnimation(p);
+      Hitbox_SetDefs(&p->body, &sGlacierleHitboxDefs[sGlacierlePressJumpHitboxes[p->motion.cmdIdx]]);
+      break;
+    }
+    case 2: {
+      p->work[2] = 12;
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 3: {
+      if (--p->work[2] == 0) {
+        p->mode[1] = 6, p->mode[2] = 0;
+      }
+      UpdateSpriteAnimation(p);
+      Hitbox_SetDefs(&p->body, &sGlacierleHitboxDefs[sGlacierlePressJumpHitboxes[p->motion.cmdIdx]]);
+      break;
+    }
+  }
+}
+
+// カクタスプレスの頂点から着地するまで落ちる
+static void Glacierle_CactusPressFall(Glacierle* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      VELOCITY(p)->y = 0;
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      s32 n;
+      VELOCITY(p)->y += PIXEL(1) / 4;
+      if (VELOCITY(p)->y > PIXEL(7)) VELOCITY(p)->y = PIXEL(7);
+      p->pos.y += VELOCITY(p)->y;
+      n = Collision_PushOutUp(p->pos.x, p->pos.y);
+      if (n < 0) {
+        p->pos.y += n;
+        p->mode[1] = 7, p->mode[2] = 0;
+      }
+      UpdateSpriteAnimation(p);
+      break;
+    }
+  }
+}
+
+// カクタスプレスの着地, 地面を揺らして天井のつららを落とす
+static void Glacierle_CactusPressLand(Glacierle* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      PlaySound(SE_UNK_91);
+      p->stateFlags |= GLACIERLE_QUAKE;
+      p->quakeX = p->pos.x;
+      AppendQuake(3, &p->pos);
+      p->work[2] = 18;
+      SetSpriteAnimation(p, MOTION(CM178_GLACIERLE, 8));
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      UpdateSpriteAnimation(p);
+      Hitbox_SetDefs(&p->body, &sGlacierleHitboxDefs[sGlacierlePressLandHitboxes[p->motion.cmdIdx]]);
+      if (--p->work[2] == 0) {
+        p->mode[2]++;
+      }
+      break;
+    }
+    case 2: {
+      p->stateFlags &= ~GLACIERLE_QUAKE;
+      SetSpriteAnimation(p, MOTION(CM178_GLACIERLE, 9));
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 3: {
+      UpdateSpriteAnimation(p);
+      if (IsSpriteAnimEnd(p)) {
+        p->mode[1] = 0, p->mode[2] = 0;
+      }
+      break;
+    }
+  }
+}
+
+// ハンマーパンチの溜め, 腕を振りかぶってから打ち出す
+static void Glacierle_HammerPunchStart(Glacierle* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      p->work[2] = 30;
+      SetSpriteAnimation(p, MOTION(CM178_GLACIERLE, 18));
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      UpdateSpriteAnimation(p);
+      Hitbox_SetDefs(&p->body, &sGlacierleHitboxDefs[sGlacierleHammerPunchStartHitboxes[p->motion.cmdIdx]]);
+      if (--p->work[2] == 0) {
+        p->mode[2]++;
+      }
+      break;
+    }
+    case 2: {
+      Hitbox_SetDefs(&p->body, &sGlacierleHitboxDefs[123]);
+      SetSpriteAnimation(p, MOTION(CM178_GLACIERLE, 19));
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 3: {
+      UpdateSpriteAnimation(p);
+      if (p->motion.duration == 1) {
+        p->mode[1] = 9, p->mode[2] = 0;
+      }
+      break;
+    }
+  }
+}
+
+// 腕を前へ打ち出し, 壁に当たったら部屋を揺らして天井のつららを落とし, 少し待ってから引き戻しに移る
+static void Glacierle_HammerPunch(Glacierle* p) {
+  GlacierleAtkArm* hand;
+  switch (p->mode[2]) {
+    case 0: {
+      s32 base;
+      PlaySound(SE_GLACIERLE_HAMMER_PUNCH);
+      Hitbox_SetDefs(&p->body, &sGlacierleHitboxDefs[126]);
+      p->stateFlags &= ~GLACIERLE_ARMS_ON_BODY;
+      hand = createGlacierleAtkHand((Entity*)p);
+      p->owner = (Entity*)GlacierleArm_AddJoint(hand, (Entity*)p);
+      p->link = (Entity*)hand;
+      base = p->pos.x;
+      // FAKEMATCH(plus-minus-n)
+      hand->pos.x = base - PIXEL(47);
+      hand->pos.x += (p->flags & X_FLIP) ? PIXEL(47) * 2 : 0;
+      hand->pos.y = p->pos.y - PIXEL(41);
+      // FAKEMATCH(plus-minus-n)
+      VELOCITY(p)->x = -PIXEL(3);
+      VELOCITY(p)->x += (p->flags & X_FLIP) ? PIXEL(3) * 2 : 0;
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      s32 dx, x, y;
+      hand = (GlacierleAtkArm*)p->link;
+      hand->pos.x += VELOCITY(p)->x;
+      if ((*(u32*)pZero2->mode & 0xFFFF00) == GAMEMODE(0, ZERO_DAMAGED, 0, 0) && ((hand->body).status & BODY_STATUS_HIT)) {
+        PlaySound(SE_HANU_REFLECT);
+      }
+      dx = hand->pos.x - p->pos.x;
+      if ((dx >= -PIXEL(128)) && (dx <= PIXEL(128))) {
+        if (!(p->flags & X_FLIP)) {
+          if (hand->pos.x - PIXEL(26) < p->centerX - PIXEL(172)) {
+            p->stateFlags |= GLACIERLE_QUAKE;
+            p->quakeX = p->centerX - PIXEL(172);
+            AppendQuake(3, &p->pos);
+            p->mode[2]++;
+          }
+        } else {
+          if (hand->pos.x + PIXEL(26) > p->centerX + PIXEL(172)) {
+            p->stateFlags |= GLACIERLE_QUAKE;
+            p->quakeX = p->centerX + PIXEL(172);
+            AppendQuake(3, &p->pos);
+            p->mode[2]++;
+          }
+        }
+      } else {
+        p->mode[2]++;
+      }
+      x = p->pos.x;
+      x -= PIXEL(23);
+      if (p->flags & X_FLIP) x += PIXEL(46);
+      y = p->pos.y - PIXEL(41);
+      GlacierleArm_SetJointCount(hand, (Entity*)p, x, y);
+      GlacierleArm_Stretch(hand, x, y);
+      UpdateSpriteAnimation(p);
+      break;
+    }
+    case 2: {
+      p->work[2] = 32;
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 3: {
+      if (p->work[2] == 16) p->stateFlags &= ~GLACIERLE_QUAKE;
+      if (--p->work[2] == 0) {
+        p->mode[1] = 10, p->mode[2] = 0;
+      }
+      UpdateSpriteAnimation(p);
+      break;
+    }
+  }
+}
+
+// 伸ばした腕を鎖ごと巻き取って引き戻し, 戻りきったら待機に戻る
+static void Glacierle_HammerPunchPull(Glacierle* p) {
+  GlacierleAtkArm* hand;
+  Entity* e;
+  switch (p->mode[2]) {
+    case 0: {
+      p->work[2] = 1;
+      hand = (GlacierleAtkArm*)p->link;
+      hand->unk_b5 = FALSE;
+      UNK_COORD(hand)->x = GlacierleArm_GetJointLength(hand) + PIXEL(3);
+      SetSpriteAnimation(p, MOTION(CM178_GLACIERLE, 20));
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      if ((p->work[2] & 3) == 0) {
+        PlaySound(SE_UNK_8f);
+        p->work[2]++;
+      }
+      UpdateSpriteAnimation(p);
+      e = p->owner;
+      {
+        // FAKEMATCH(plus-minus-n)
+        e->pos.x = p->pos.x;
+        e->pos.x += sGlacierleShoulderOffsets[p->motion.cmdIdx][0];
+        e->pos.x -= (p->flags & X_FLIP) ? sGlacierleShoulderOffsets[p->motion.cmdIdx][0] * 2 : 0;
+        // FAKEMATCH(staged-store)
+        e->pos.y = p->pos.y;
+        e->pos.y += sGlacierleShoulderOffsets[p->motion.cmdIdx][1];
+      }
+      hand = (GlacierleAtkArm*)p->link;
+      if (UNK_COORD(hand)->x >= 0) {
+        UNK_COORD(hand)->x -= 32;
+      } else {
+        p->mode[2]++;
+      }
+      p->work[2] += GlacierleArm_UpdateRope(hand, TRUE);
+      {
+        // FAKEMATCH(plus-minus-n)
+        e->pos.x = p->pos.x;
+        e->pos.x += sGlacierleShoulderOffsets[p->motion.cmdIdx][0];
+        e->pos.x -= (p->flags & X_FLIP) ? sGlacierleShoulderOffsets[p->motion.cmdIdx][0] * 2 : 0;
+        // FAKEMATCH(staged-store)
+        e->pos.y = p->pos.y;
+        e->pos.y += sGlacierleShoulderOffsets[p->motion.cmdIdx][1];
+      }
+      break;
+    }
+    case 2: {
+      Hitbox_SetDefs(&p->body, &sGlacierleHitboxDefs[128]);
+      hand = (GlacierleAtkArm*)p->link;
+      while (hand->jointCount != 0) {
+        GlacierleArm_RemoveJoint(hand);
+      }
+      hand->flags &= ~DISPLAY;
+      hand->flags &= ~FLIPABLE;
+      EXIT_BODY(hand);
+      SET_ENEMY_ROUTINE(hand, ENTITY_DISAPPEAR);
+      p->stateFlags |= GLACIERLE_ARMS_ON_BODY;
+      SetSpriteAnimation(p, MOTION(CM178_GLACIERLE, 21));
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 3: {
+      UpdateSpriteAnimation(p);
+      if (IsSpriteAnimEnd(p)) {
+        p->mode[1] = 0, p->mode[2] = 0;
+      }
+      break;
+    }
+  }
+}
+
+// アイスレインのために天井近くまで跳び上がる
+static void Glacierle_IceRainJump(Glacierle* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      PlaySound(SE_GLACIERLE_JUMP);
+      SetSpriteAnimation(p, MOTION(CM178_GLACIERLE, 10));
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      UpdateSpriteAnimation(p);
+      Hitbox_SetDefs(&p->body, &sGlacierleHitboxDefs[sGlacierleIceRainJumpHitboxes[p->motion.cmdIdx]]);
+      if (IsSpriteAnimEnd(p)) {
+        p->mode[2]++;
+      }
+      break;
+    }
+    case 2: {
+      UNK_COORD(p)->y = Collision_FindCeilingY(p->pos.x, p->pos.y);
+      VELOCITY(p)->y = -PIXEL(4.5);
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 3: {
+      s32 y;
+      VELOCITY(p)->y += PIXEL(0.125);
+      p->pos.y += VELOCITY(p)->y;
+      y = UNK_COORD(p)->y + PIXEL(93);
+      if (p->pos.y < y) {
+        p->pos.y = y;
+        p->mode[1] = 12, p->mode[2] = 0;
+      }
+      UpdateSpriteAnimation(p);
+      break;
+    }
+  }
+}
+
+// 天井へ腕を伸ばして吸盤でぶら下がり, 「罰を受けよ!」と叫んでからアイスレインに移る
+static void Glacierle_IceRainHang(Glacierle* p) {
+  GlacierleAtkArm* sucker;
+  GlacierleAtkArm* hand;
+  switch (p->mode[2]) {
+    case 0: {
+      PlaySound(SE_UNK_93);
+      SetSpriteAnimation(p, MOTION(CM178_GLACIERLE, 11));
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      UpdateSpriteAnimation(p);
+      Hitbox_SetDefs(&p->body, &sGlacierleHitboxDefs[sGlacierleIceRainHangHitboxes[p->motion.cmdIdx]]);
+      if (p->motion.cmdIdx == 2 && p->motion.duration == 1) {
+        p->mode[2]++;
+      }
+      break;
+    }
+    case 2: {
+      p->stateFlags &= ~GLACIERLE_ARMS_ON_BODY;
+      hand = createGlacierleAtkHand((Entity*)p);
+      p->link = (Entity*)hand;
+      if (hand != NULL) {
+        GlacierleAtkArm* joint;
+        s32 x, base;
+        joint = GlacierleArm_AddJoint(hand, (Entity*)p);
+        GlacierleArm_AddJoint(hand, (Entity*)p);
+        GlacierleArm_AddJoint(hand, (Entity*)p);
+        GlacierleArm_AddJoint(hand, (Entity*)p);
+        if (joint != NULL) {
+          s32 base;
+          sucker = createGlacierleSucker(joint, (Entity*)p);
+          p->owner = (Entity*)sucker;
+          base = p->pos.x;
+          // FAKEMATCH(plus-minus-n)
+          sucker->pos.x = base + PIXEL(10);
+          sucker->pos.x -= (p->flags & X_FLIP) ? PIXEL(10) * 2 : 0;
+          sucker->pos.y = p->pos.y - PIXEL(45);
+        }
+        base = p->pos.x;
+        // FAKEMATCH(plus-minus-n)
+        hand->pos.x = base + PIXEL(10);
+        hand->pos.x -= (p->flags & X_FLIP) ? PIXEL(10) * 2 : 0;
+        base = p->pos.y;
+        hand->pos.y = base - PIXEL(2);
+        GlacierleArm_Stretch(hand, hand->pos.x, base - PIXEL(30));
+        hand->unk_b5 = FALSE;
+        UNK_COORD(hand)->x = PIXEL(7);
+      }
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 3: {
+      sucker = (GlacierleAtkArm*)p->owner;
+      GlacierleArm_PlaceNext(sucker, 64);
+      hand = (GlacierleAtkArm*)p->link;
+      GlacierleArm_UpdateRope(hand, FALSE);
+      UpdateSpriteAnimation(p);
+      Hitbox_SetDefs(&p->body, &sGlacierleHitboxDefs[sGlacierleIceRainHangHitboxes[p->motion.cmdIdx]]);
+      if (IsSpriteAnimEnd(p)) {
+        p->mode[2]++;
+      }
+      break;
+    }
+    case 4: {
+      PlaySound(SE_GLACIERLE_ICERAIN);
+      SetSpriteAnimation(p, MOTION(CM178_GLACIERLE, 12));
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 5: {
+      sucker = (GlacierleAtkArm*)p->owner;
+      GlacierleArm_PlaceNext(sucker, 64);
+      hand = (GlacierleAtkArm*)p->link;
+      GlacierleArm_UpdateRope(hand, FALSE);
+      UpdateSpriteAnimation(p);
+      if (IsSpriteAnimEnd(p)) {
+        p->mode[1] = 13, p->mode[2] = 0;
+      }
+      break;
+    }
+  }
+}
+
+// 天井からぶら下がって体を揺らしながら氷の破片を 2 つずつ 3 回投げ, 投げ終えたら手を離しに移る
+static void Glacierle_IceRain(Glacierle* p) {
+  GlacierleAtkArm* sucker;
+  GlacierleAtkArm* hand;
+  switch (p->mode[2]) {
+    case 0: {
+      hand = (GlacierleAtkArm*)p->link;
+      if (hand != NULL) {
+        GlacierleArm_AddJointSpeed(hand, (p->flags & X_FLIP) ? -PIXEL(2.5) : PIXEL(2.5), 0);
+      }
+      UNK_COORD(p)->x = 32;
+      UNK_COORD(p)->y = 0;
+      p->work[2] = 0;
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      sucker = (GlacierleAtkArm*)p->owner;
+      if (sucker != NULL) {
+        // FAKEMATCH(plus-minus-n)
+        sucker->pos.x = p->pos.x;
+        sucker->pos.x += sGlacierleSwingSuckerXs[p->work[2]];
+        sucker->pos.x -= (p->flags & X_FLIP) ? sGlacierleSwingSuckerXs[p->work[2]] * 2 : 0;
+        sucker->pos.y = p->pos.y - PIXEL(45);
+      }
+      p->work[3] = 0;
+      SetSpriteAnimation(p, sGlacierleSwingMotions[p->work[2]]);
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 2: {
+      s32 a;
+      sucker = (GlacierleAtkArm*)p->owner;
+      a = sGlacierleSwingAngles[p->work[2]];
+      a += (sGlacierleSwingAngles[(p->work[2] + 1) % 8] - a) * p->work[3] / sGlacierleSwingDurations[p->work[2]];
+      if (p->flags & X_FLIP) {
+        GlacierleArm_PlaceNext(sucker, 0x80 - a);
+      } else {
+        GlacierleArm_PlaceNext(sucker, a);
+      }
+      hand = (GlacierleAtkArm*)p->link;
+      GlacierleArm_UpdateRope(hand, FALSE);
+      if (++p->work[3] == sGlacierleSwingDurations[p->work[2]]) {
+        p->work[2]++;
+        p->work[2] %= 8;
+        p->mode[2] = 1;
+      }
+      if (UNK_COORD(p)->y == 3 && p->work[2] == 4 && p->mode[2] == 1) {
+        p->mode[1] = 14, p->mode[2] = 0;
+      }
+      UpdateSpriteAnimation(p);
+      break;
+    }
+  }
+
+  if (--UNK_COORD(p)->x == 0 && UNK_COORD(p)->y < 3) {
+    s32 dx, dy, x;
+    u32 xflip;
+    PlaySound(SE_ENEMY_BOMB);
+    UNK_COORD(p)->x = 32;
+    dx = sGlacierleIceShardSpeeds[UNK_COORD(p)->y][0];
+    xflip = (u8)(p->flags & X_FLIP);
+    if (xflip) dx = -dx;
+    dy = sGlacierleIceShardSpeeds[UNK_COORD(p)->y][1];
+    // FAKEMATCH(plus-minus-n)
+    x = p->pos.x + sGlacierleIceShardOffsets[UNK_COORD(p)->y][0];
+    if (xflip) x -= sGlacierleIceShardOffsets[UNK_COORD(p)->y][0] * 2;
+    CreateGlacierleIceShard(x, p->pos.y + sGlacierleIceShardOffsets[UNK_COORD(p)->y][1], dx, dy);
+    dx = Q8_MUL(dx, Q8(1.625));
+    dy = Q8_MUL(dy, Q8(1.375));
+    // FAKEMATCH(plus-minus-n)
+    x = p->pos.x + sGlacierleIceShardOffsets[UNK_COORD(p)->y][0];
+    if (p->flags & X_FLIP) x -= sGlacierleIceShardOffsets[UNK_COORD(p)->y][0] * 2;
+    CreateGlacierleIceShard(x, p->pos.y + sGlacierleIceShardOffsets[UNK_COORD(p)->y][1], dx, dy);
+    UNK_COORD(p)->y++;
+  }
+}
+
+// アイスレインを撃ち終えたら天井の腕を外して落ち, 着地したら待機に戻る
+static void Glacierle_IceRainDrop(Glacierle* p) {
+  GlacierleAtkArm* sucker;
+  GlacierleAtkArm* hand;
+  switch (p->mode[2]) {
+    case 0: {
+      SetSpriteAnimation(p, MOTION(CM178_GLACIERLE, 30));
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      sucker = (GlacierleAtkArm*)p->owner;
+      GlacierleArm_PlaceNext(sucker, 64);
+      hand = (GlacierleAtkArm*)p->link;
+      GlacierleArm_UpdateRope(hand, FALSE);
+      UpdateSpriteAnimation(p);
+      if (IsSpriteAnimEnd(p)) {
+        p->mode[2]++;
+      }
+      break;
+    }
+    case 2: {
+      hand = (GlacierleAtkArm*)p->link;
+      while (hand->jointCount != 0) {
+        GlacierleArm_RemoveJoint(hand);
+      }
+      sucker = (GlacierleAtkArm*)p->owner;
+      sucker->flags &= ~DISPLAY;
+      sucker->flags &= ~FLIPABLE;
+      EXIT_BODY(sucker);
+      SET_ENEMY_ROUTINE(sucker, ENTITY_DISAPPEAR);
+      hand->flags &= ~DISPLAY;
+      hand->flags &= ~FLIPABLE;
+      EXIT_BODY(hand);
+      SET_ENEMY_ROUTINE(hand, ENTITY_DISAPPEAR);
+      p->stateFlags |= GLACIERLE_ARMS_ON_BODY;
+      VELOCITY(p)->y = 0;
+      SetSpriteAnimation(p, MOTION(CM178_GLACIERLE, 17));
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 3: {
+      s32 n;
+      VELOCITY(p)->y += PIXEL(1) / 4;
+      if (VELOCITY(p)->y > PIXEL(7)) VELOCITY(p)->y = PIXEL(7);
+      p->pos.y += VELOCITY(p)->y;
+      UpdateSpriteAnimation(p);
+      Hitbox_SetDefs(&p->body, &sGlacierleHitboxDefs[sGlacierleIceRainDropHitboxes[p->motion.cmdIdx]]);
+      n = Collision_PushOutUp(p->pos.x, p->pos.y);
+      if (n < 0) {
+        p->pos.y += n;
+        p->mode[2]++;
+      }
+      break;
+    }
+    case 4: {
+      PlaySound(SE_UNK_91);
+      Hitbox_SetDefs(&p->body, &sGlacierleHitboxDefs[1]);
+      SetSpriteAnimation(p, MOTION(CM178_GLACIERLE, 9));
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 5: {
+      UpdateSpriteAnimation(p);
+      if (IsSpriteAnimEnd(p)) {
+        p->mode[1] = 0, p->mode[2] = 0;
+      }
+      break;
+    }
+  }
+}
+
+// アイスカーニバルの構え, 部屋の中央から離れていたら出さずに待機に戻る
+static void Glacierle_IceCarnivalStart(Glacierle* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      s32 dx = p->pos.x - p->centerX;
+      if (!((dx >= -PIXEL(60)) && (dx <= PIXEL(60)))) {
+        UpdateSpriteAnimation(p);
+        p->mode[1] = 0, p->mode[2] = 0;
+        p->repeatCount = 10;
+        break;
+      }
+      PlaySound(SE_GLACIERLE_EX_VOICE);
+      SetSpriteAnimation(p, MOTION(CM178_GLACIERLE, 22));
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      UpdateSpriteAnimation(p);
+      if (IsSpriteAnimEnd(p)) {
+        p->mode[1] = 16, p->mode[2] = 0;
+      }
+      Hitbox_SetDefs(&p->body, &sGlacierleHitboxDefs[sGlacierleIceCarnivalStartHitboxes[p->motion.cmdIdx]]);
+      break;
+    }
+  }
+}
+
+// 腕を伸ばして振り回しながら氷の破片を全方位にばらまき, 回転を緩めてから腕を戻す
+static void Glacierle_IceCarnival(Glacierle* p) {
+  GlacierleAtkArm* hand;
+  GlacierleAtkArm* sucker;
+  switch (p->mode[2]) {
+    case 0: {
+      Hitbox_SetDefs(&p->body, &sGlacierleHitboxDefs[13]);
+      p->work[2] = 0;
+      p->stateFlags &= ~GLACIERLE_ARMS_ON_BODY;
+      hand = createGlacierleAtkHand((Entity*)p);
+      p->link = (Entity*)hand;
+      if (hand != NULL) {
+        GlacierleAtkArm* joint;
+        s32 aimX;
+        joint = GlacierleArm_AddJoint(hand, (Entity*)p);
+        GlacierleArm_AddJoint(hand, (Entity*)p);
+        GlacierleArm_AddJoint(hand, (Entity*)p);
+        GlacierleArm_AddJoint(hand, (Entity*)p);
+        if (joint != NULL) {
+          sucker = createGlacierleSucker(joint, (Entity*)p);
+          p->owner = (Entity*)sucker;
+          // FAKEMATCH(plus-minus-n)
+          sucker->pos.x = p->pos.x + PIXEL(10);
+          sucker->pos.x -= (p->flags & X_FLIP) ? PIXEL(10) * 2 : 0;
+          sucker->pos.y = p->pos.y - PIXEL(37);
+        }
+        // FAKEMATCH(plus-minus-n)
+        hand->pos.x = p->pos.x + PIXEL(44);
+        hand->pos.x -= (p->flags & X_FLIP) ? PIXEL(44) * 2 : 0;
+        hand->pos.y = p->pos.y - PIXEL(55);
+        aimX = p->pos.x + PIXEL(17);
+        if (p->flags & X_FLIP) aimX = p->pos.x - PIXEL(17);
+        GlacierleArm_Stretch(hand, aimX, p->pos.y - PIXEL(44));
+        hand->unk_b5 = FALSE;
+        UNK_COORD(hand)->x = PIXEL(4);
+        p->work[2] = hand->angle + 0x80;
+        GlacierleArm_AddJointSpeed(hand, 0, 304);
+      }
+      p->work[3] = 32;
+      UNK_COORD(p)->x = 0;
+      SetSpriteAnimation(p, MOTION(CM178_GLACIERLE, 23));
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      hand = (GlacierleAtkArm*)p->link;
+      UNK_COORD(hand)->x = PIXEL(4);
+      UNK_COORD(hand)->x = SIN((UNK_COORD(p)->x << 8) / 530) * 5 + PIXEL(4);
+      if ((*(u32*)pZero2->mode & 0xFFFF00) == GAMEMODE(0, ZERO_DAMAGED, 0, 0) && ((hand->body).status & BODY_STATUS_HIT)) {
+        PlaySound(SE_HANU_REFLECT);
+      }
+      if (hand->jointCount <= 6 && --p->work[3] == 0) {
+        p->work[3] = 8;
+        GlacierleArm_AddJoint(hand, (Entity*)p);
+      }
+      sucker = (GlacierleAtkArm*)p->owner;
+      if (++UNK_COORD(p)->x > 2) {
+        if (p->flags & X_FLIP) {
+          p->work[2] -= 6;
+        } else {
+          p->work[2] += 6;
+        }
+      }
+      if (UNK_COORD(p)->x > 144) {
+        if (!(p->flags & X_FLIP) ? (p->work[2] == 28) : (p->work[2] == 100)) p->mode[2]++;
+      }
+      if (p->work[2] % 32 < 6) {
+        u8 a = hand->angle + 0x80;
+        s32 dx = Q8_MUL(COS(a), PIXEL(3.5));
+        s32 dy = Q8_MUL(SIN(a), PIXEL(3.5));
+        CreateGlacierleIceShard(hand->pos.x + dx, hand->pos.y + dy, dx, dy);
+      }
+      if (p->work[2] < 6) PlaySound(SE_GLACIERLE_EX);
+      GlacierleArm_PlaceNext(sucker, p->work[2]);
+      GlacierleArm_UpdateRope(hand, FALSE);
+      GlacierleArm_PlaceNext(sucker, p->work[2]);
+      UpdateSpriteAnimation(p);
+      break;
+    }
+    case 2: {
+      p->work[3] = 30;
+      UNK_COORD(p)->x = PIXEL(6);
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 3: {
+      hand = (GlacierleAtkArm*)p->link;
+      sucker = (GlacierleAtkArm*)p->owner;
+      if ((*(u32*)pZero2->mode & 0xFFFF00) == GAMEMODE(0, ZERO_DAMAGED, 0, 0) && ((hand->body).status & BODY_STATUS_HIT)) {
+        PlaySound(SE_HANU_REFLECT);
+      }
+      UNK_COORD(p)->x -= 100;
+      if (UNK_COORD(p)->x < PIXEL(3)) UNK_COORD(p)->x = PIXEL(3);
+      if (p->flags & X_FLIP) {
+        p->work[2] -= UNK_COORD(p)->x >> 8;
+      } else {
+        p->work[2] += UNK_COORD(p)->x >> 8;
+      }
+      GlacierleArm_PlaceNext(sucker, p->work[2]);
+      GlacierleArm_UpdateRope(hand, FALSE);
+      GlacierleArm_PlaceNext(sucker, p->work[2]);
+      if (--p->work[3] == 0) {
+        p->mode[1] = 17, p->mode[2] = 0;
+      }
+      UpdateSpriteAnimation(p);
+      break;
+    }
+  }
+}
+
+// 伸ばした腕を消して体に戻し, 待機に戻る
+static void Glacierle_RetractArm(Glacierle* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      GlacierleAtkArm* hand = (GlacierleAtkArm*)p->link;
+      Entity* e;
+      while (hand->jointCount != 0) {
+        GlacierleArm_RemoveJoint(hand);
+      }
+      e = p->owner;
+      e->flags &= ~DISPLAY;
+      e->flags &= ~FLIPABLE;
+      EXIT_BODY(e);
+      SET_ENEMY_ROUTINE(e, ENTITY_DISAPPEAR);
+      hand->flags &= ~DISPLAY;
+      hand->flags &= ~FLIPABLE;
+      EXIT_BODY(hand);
+      SET_ENEMY_ROUTINE(hand, ENTITY_DISAPPEAR);
+      p->stateFlags |= GLACIERLE_ARMS_ON_BODY;
+      SetSpriteAnimation(p, MOTION(CM178_GLACIERLE, 25));
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      UpdateSpriteAnimation(p);
+      if (IsSpriteAnimEnd(p)) {
+        p->mode[1] = 0, p->mode[2] = 0;
+      }
+      Hitbox_SetDefs(&p->body, &sGlacierleHitboxDefs[sGlacierleRetractArmHitboxes[p->motion.cmdIdx]]);
+      break;
+    }
+  }
+}
+
+// 斬撃で倒されたときに分かれた体の片割れ, 滑って止まり, 本体が消えると一緒に消える
+static void Glacierle_SlashedHalf(Glacierle* p) {
+  Glacierle* q = (Glacierle*)p->owner;
+  switch (p->mode[2]) {
+    case 0: {
+      p->flags2 |= WHITE_PAINTABLE;
+      p->invincibleID = q->uniqueID;
+      EXIT_BODY(p);
+      SET_FACING_2(p, (q->flags & X_FLIP) != 0);
+      if (q->stateFlags & GLACIERLE_ARMS_ON_BODY) {
+        SetSpriteAnimation(p, MOTION(CM178_GLACIERLE, 2));
+      } else {
+        SetSpriteAnimation(p, MOTION(CM178_GLACIERLE, 28));
+      }
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      p->pos.x += VELOCITY(p)->x;
+      VELOCITY(p)->x = Q8_MUL(VELOCITY(p)->x, p->work[3] ? Q8(0.961) : Q8(0.98));
+      _FUN_0801779c(p);
+      if (q->mode[0] == ENTITY_EXIT) {
+        p->flags &= ~DISPLAY;
+        p->flags &= ~FLIPABLE;
+        EXIT_BODY(p);
+        SET_BOSS_ROUTINE(p, ENTITY_DISAPPEAR);
+      }
+      break;
+    }
+  }
+}
+
+// 属性攻撃を受けてひるみ, 落ちながら少し止まる
+static void Glacierle_Stun(Glacierle* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      PlaySound(SE_GLACIERLE_STUN);
+      Hitbox_SetDefs(&p->body, &sGlacierleHitboxDefs[131]);
+      SetSpriteAnimation(p, MOTION(CM178_GLACIERLE, 4));
+      VELOCITY(p)->y = 0;
+      p->work[2] = 16;
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      s32 n;
+      VELOCITY(p)->y += PIXEL(0.125);
+      if (VELOCITY(p)->y > PIXEL(7)) VELOCITY(p)->y = PIXEL(7);
+      p->pos.y += VELOCITY(p)->y;
+      n = Collision_PushOutUp(p->pos.x, p->pos.y);
+      if (n < 0) {
+        p->pos.y += n;
+        VELOCITY(p)->y = 0;
+      }
+      if (--p->work[2] == 0) {
+        p->mode[1] = 0, p->mode[2] = 0;
+      }
+      UpdateSpriteAnimation(p);
+      break;
+    }
+  }
+}
+
+// リコイルロッドで吹き飛ばされ, 部屋の端で止まりながら落ちて着地したら待機に戻る
+static void Glacierle_KnockBackDamage(Glacierle* p) {
+  s32 n;
+  switch (p->mode[2]) {
+    case 0: {
+      s32 y;
+      PlaySound(SE_GLACIERLE_STUN);
+      SetSpriteAnimation(p, MOTION(CM178_GLACIERLE, 4));
+      VELOCITY(p)->x = p->pos.x - (p->hitFrom).x;
+      y = p->pos.y - PIXEL(48);
+      VELOCITY(p)->y = y - (p->hitFrom).y;
+      n = POW2(VELOCITY(p)->x >> 8);
+      n += POW2(VELOCITY(p)->y >> 8);
+      n = Sqrt(n) << 8;
+      // FAKEMATCH(staged-store)
+      VELOCITY(p)->x = (VELOCITY(p)->x << 8) / n;
+      VELOCITY(p)->y = (VELOCITY(p)->y << 8) / n;
+      VELOCITY(p)->x = Q8_MUL(VELOCITY(p)->x, Q8(2.5));
+      VELOCITY(p)->y = Q8_MUL(VELOCITY(p)->y, Q8(2.5));
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      p->pos.x += VELOCITY(p)->x;
+      if (p->pos.x > p->centerX + PIXEL(154)) {
+        p->pos.x = p->centerX + PIXEL(154);
+      } else if (p->pos.x < p->centerX - PIXEL(154)) {
+        p->pos.x = p->centerX - PIXEL(154);
+      }
+      VELOCITY(p)->y += PIXEL(0.125);
+      if (VELOCITY(p)->y > PIXEL(7)) VELOCITY(p)->y = PIXEL(7);
+      p->pos.y += VELOCITY(p)->y;
+      if (VELOCITY(p)->y > 0) {
+        n = Collision_PushOutUp(p->pos.x, p->pos.y);
+        if (n < 0) {
+          p->pos.y += n;
+          p->mode[1] = 0, p->mode[2] = 0;
+        }
+      } else {
+        n = Collision_PushOutDown(p->pos.x, p->pos.y - PIXEL(48));
+        if (n < 0) {
+          p->pos.y += n;
+        }
+      }
+      UpdateSpriteAnimation(p);
+      break;
+    }
+  }
+}
+
+// 倒されたときの演出, スクリプトの合図で爆発する
+static void Glacierle_Death0(Glacierle* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      EXIT_BODY(p);
+      if ((gStageRun.missionStatus & MISSION_STAY) && !(gStageRun.vm.active & VM_ACTIVE)) {
+        gStageRun.missionStatus &= ~MISSION_STAY;
+        gStageRun.missionStatus |= MISSION_SUCCESS;
+      }
+      p->work[2] = 80;
+      if (p->stateFlags & GLACIERLE_ARMS_ON_BODY) {
+        SetSpriteAnimation(p, MOTION(CM178_GLACIERLE, 4));
+      } else {
+        SetSpriteAnimation(p, MOTION(CM178_GLACIERLE, 29));
+      }
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      UpdateSpriteAnimation(p);
+      p->work[2]--;
+      if ((p->actor)->signals & BOSS_SIGNAL_DEATH) {
+        p->mode[2]++;
+      }
+      break;
+    }
+    case 2: {
+      p->link = CreateBossExplosion((Entity*)p, (Coords32*)&sGlacierleExplosionCoords[0]);
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 3: {
+      if ((p->link)->mode[0] >= 2) {
+        gStageRun.vm.active |= VM_FLAG1;
+        p->mode[2]++;
+      }
+      break;
+    }
+    case 4: {
+      break;
+    }
+  }
+}
+
+// 斬撃で倒されたときの演出, 体を分けて片割れ (SlashedHalf) を作り, 自分は逆向きに滑ってからスクリプトの合図で爆発する
+static void Glacierle_Death1(Glacierle* p) {
+  Coords32 c;
+  bool16 n;
+  switch (p->mode[2]) {
+    case 0: {
+      Glacierle* q;
+      s32 x;
+      PlaySound(SE_LIGHT);
+      n = p->attackedFromRight;
+      q = AllocEntityLast(gBossHeaderPtr);
+      if (q != NULL) {
+        INIT_BOSS_ROUTINE(q, BOSS_GLACIERLE);
+        q->pos.x = p->pos.x;
+        q->pos.y = p->pos.y;
+        // FAKEMATCH(plus-minus-n)
+        VELOCITY(q)->x = PIXEL(1);
+        VELOCITY(q)->x -= n * PIXEL(2);
+        q->owner = (Entity*)p;
+        q->work[0] = 1;
+        q->work[3] = ((p->flags >> 4) % 2) ^ n;
+      }
+      SetSpriteAnimation(p, MOTION(CM178_GLACIERLE, 3));
+      EXIT_BODY(p);
+      if ((gStageRun.missionStatus & MISSION_STAY) && !(gStageRun.vm.active & VM_ACTIVE)) {
+        gStageRun.missionStatus &= ~MISSION_STAY;
+        gStageRun.missionStatus |= MISSION_SUCCESS;
+      }
+      // FAKEMATCH(plus-minus-n)
+      VELOCITY(p)->x = PIXEL(1);
+      VELOCITY(p)->x -= n * PIXEL(2);
+      x = p->pos.x + PIXEL(8);
+      c.x = x - PIXEL(n * 16);
+      c.y = p->pos.y - PIXEL(40);
+      CreateScaledBattleVFX(BATTLE_VFX_OIL, &c, Q8(2), n);
+      p->work[2] = 50;
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      u8 right;
+      p->pos.x += VELOCITY(p)->x;
+      // FAKEMATCH(is-behind-temp): 後ろから被弾したか
+      right = p->attackedFromRight;
+      if (IS_BEHIND(p, right)) {
+        VELOCITY(p)->x = Q8_MUL(Q8(0.98), VELOCITY(p)->x);
+      } else {
+        VELOCITY(p)->x = Q8_MUL(Q8(0.961), VELOCITY(p)->x);
+      }
+      p->work[2]--;
+      if ((p->actor)->signals & BOSS_SIGNAL_DEATH) {
+        p->mode[2]++;
+      }
+      UpdateSpriteAnimation(p);
+      break;
+    }
+    case 2: {
+      p->link = CreateBossExplosion((Entity*)p, (Coords32*)&sGlacierleExplosionCoords[1]);
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 3: {
+      if ((p->link)->mode[0] >= 2) {
+        gStageRun.vm.active |= VM_FLAG1;
+        p->mode[2]++;
+      }
+      break;
+    }
+    case 4: {
+      break;
+    }
+  }
+}
+
+static const HitboxDef sGlacierleHitboxDefs[135] = {
     [0] = {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      LAYER(0xFFFFFFFF),
-      hitzone : 0,
-      hardness : HARDNESS_B3,
-      remaining : 0,
-      range : {PIXEL(0), PIXEL(0), PIXEL(8), PIXEL(8)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ENEMY,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 0,
+           hardness : HARDNESS_B3,
+           remaining : 0,
+           range : {PIXEL(0), PIXEL(0), PIXEL(8), PIXEL(8)},
+           },
     [1] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      remaining : 2,
-      layer : 0x00000001,
-      range : {PIXEL(1), -PIXEL(22), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           remaining : 2,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(1), -PIXEL(22), PIXEL(34), PIXEL(47)},
+           },
     [2] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      atkType : 0x00,
-      element : 0x00,
-      nature : BODY_NATURE_B2,
-      comboLv : 0,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {PIXEL(20), -PIXEL(7), PIXEL(18), PIXEL(19)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           attr : {atk : {flags : ATKFLAG_BLOCK}},
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(20), -PIXEL(7), PIXEL(18), PIXEL(19)},
+           },
     [3] = {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      LAYER(0xFFFFFFFF),
-      hitzone : 8,
-      hardness : HARDNESS_B3,
-      remaining : 0,
-      range : {PIXEL(1), -PIXEL(22), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 8,
+           hardness : HARDNESS_B3,
+           remaining : 0,
+           range : {PIXEL(1), -PIXEL(22), PIXEL(34), PIXEL(47)},
+           },
     [4] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      remaining : 2,
-      layer : 0x00000001,
-      range : {PIXEL(6), -PIXEL(22), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           remaining : 2,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(6), -PIXEL(22), PIXEL(34), PIXEL(47)},
+           },
     [5] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      atkType : 0x00,
-      element : 0x00,
-      nature : 0x04,
-      comboLv : 0,
-      hitzone : 0,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {PIXEL(30), -PIXEL(7), PIXEL(18), PIXEL(19)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           attr : {atk : {flags : ATKFLAG_BLOCK}},
+           hitzone : 0,
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(30), -PIXEL(7), PIXEL(18), PIXEL(19)},
+           },
     [6] = {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      LAYER(0xFFFFFFFF),
-      hitzone : 8,
-      hardness : HARDNESS_B3,
-      remaining : 0,
-      range : {PIXEL(6), -PIXEL(22), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 8,
+           hardness : HARDNESS_B3,
+           remaining : 0,
+           range : {PIXEL(6), -PIXEL(22), PIXEL(34), PIXEL(47)},
+           },
     [7] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      remaining : 2,
-      layer : 0x00000001,
-      range : {-PIXEL(1), -PIXEL(24), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           remaining : 2,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {-PIXEL(1), -PIXEL(24), PIXEL(34), PIXEL(47)},
+           },
     [8] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      atkType : 0x00,
-      element : 0x00,
-      nature : 0x04,
-      comboLv : 0,
-      hitzone : 0,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {PIXEL(42), -PIXEL(34), PIXEL(18), PIXEL(19)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           attr : {atk : {flags : ATKFLAG_BLOCK}},
+           hitzone : 0,
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(42), -PIXEL(34), PIXEL(18), PIXEL(19)},
+           },
     [9] = {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      LAYER(0xFFFFFFFF),
-      hitzone : 8,
-      hardness : HARDNESS_B3,
-      remaining : 0,
-      range : {-PIXEL(1), -PIXEL(24), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 8,
+           hardness : HARDNESS_B3,
+           remaining : 0,
+           range : {-PIXEL(1), -PIXEL(24), PIXEL(34), PIXEL(47)},
+           },
     [10] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      remaining : 2,
-      layer : 0x00000001,
-      range : {-PIXEL(1), -PIXEL(24), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           remaining : 2,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {-PIXEL(1), -PIXEL(24), PIXEL(34), PIXEL(47)},
+           },
     [11] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      atkType : 0x00,
-      element : 0x00,
-      nature : 0x04,
-      comboLv : 0,
-      hitzone : 0,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {PIXEL(38), -PIXEL(58), PIXEL(18), PIXEL(19)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           attr : {atk : {flags : ATKFLAG_BLOCK}},
+           hitzone : 0,
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(38), -PIXEL(58), PIXEL(18), PIXEL(19)},
+           },
     [12] = {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      LAYER(0xFFFFFFFF),
-      hitzone : 8,
-      hardness : HARDNESS_B3,
-      remaining : 0,
-      range : {-PIXEL(1), -PIXEL(24), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 8,
+           hardness : HARDNESS_B3,
+           remaining : 0,
+           range : {-PIXEL(1), -PIXEL(24), PIXEL(34), PIXEL(47)},
+           },
     [13] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {-PIXEL(1), -PIXEL(24), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {-PIXEL(1), -PIXEL(24), PIXEL(34), PIXEL(47)},
+           },
     [14] = {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      LAYER(0xFFFFFFFF),
-      hitzone : 8,
-      hardness : HARDNESS_B3,
-      remaining : 0,
-      range : {-PIXEL(1), -PIXEL(24), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 8,
+           hardness : HARDNESS_B3,
+           remaining : 0,
+           range : {-PIXEL(1), -PIXEL(24), PIXEL(34), PIXEL(47)},
+           },
     [15] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      remaining : 2,
-      layer : 0x00000001,
-      range : {-PIXEL(1), -PIXEL(24), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           remaining : 2,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {-PIXEL(1), -PIXEL(24), PIXEL(34), PIXEL(47)},
+           },
     [16] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      atkType : 0x00,
-      element : 0x00,
-      nature : 0x04,
-      comboLv : 0,
-      hitzone : 0,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {-PIXEL(38), -PIXEL(37), PIXEL(18), PIXEL(19)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           attr : {atk : {flags : ATKFLAG_BLOCK}},
+           hitzone : 0,
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {-PIXEL(38), -PIXEL(37), PIXEL(18), PIXEL(19)},
+           },
     [17] = {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      LAYER(0xFFFFFFFF),
-      hitzone : 8,
-      hardness : HARDNESS_B3,
-      remaining : 0,
-      range : {-PIXEL(1), -PIXEL(24), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 8,
+           hardness : HARDNESS_B3,
+           remaining : 0,
+           range : {-PIXEL(1), -PIXEL(24), PIXEL(34), PIXEL(47)},
+           },
     [18] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      remaining : 2,
-      layer : 0x00000001,
-      range : {PIXEL(7), -PIXEL(22), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           remaining : 2,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(7), -PIXEL(22), PIXEL(34), PIXEL(47)},
+           },
     [19] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      atkType : 0x00,
-      element : 0x00,
-      nature : 0x04,
-      comboLv : 0,
-      hitzone : 0,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {-PIXEL(28), -PIXEL(31), PIXEL(18), PIXEL(19)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           attr : {atk : {flags : ATKFLAG_BLOCK}},
+           hitzone : 0,
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {-PIXEL(28), -PIXEL(31), PIXEL(18), PIXEL(19)},
+           },
     [20] = {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      LAYER(0xFFFFFFFF),
-      hitzone : 8,
-      hardness : HARDNESS_B3,
-      remaining : 0,
-      range : {PIXEL(7), -PIXEL(22), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 8,
+           hardness : HARDNESS_B3,
+           remaining : 0,
+           range : {PIXEL(7), -PIXEL(22), PIXEL(34), PIXEL(47)},
+           },
     [21] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      remaining : 2,
-      layer : 0x00000001,
-      range : {PIXEL(7), -PIXEL(22), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           remaining : 2,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(7), -PIXEL(22), PIXEL(34), PIXEL(47)},
+           },
     [22] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      atkType : 0x00,
-      element : 0x00,
-      nature : 0x04,
-      comboLv : 0,
-      hitzone : 0,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {-PIXEL(14), -PIXEL(12), PIXEL(18), PIXEL(19)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           attr : {atk : {flags : ATKFLAG_BLOCK}},
+           hitzone : 0,
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {-PIXEL(14), -PIXEL(12), PIXEL(18), PIXEL(19)},
+           },
     [23] = {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      LAYER(0xFFFFFFFF),
-      hitzone : 8,
-      hardness : HARDNESS_B3,
-      remaining : 0,
-      range : {PIXEL(7), -PIXEL(22), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 8,
+           hardness : HARDNESS_B3,
+           remaining : 0,
+           range : {PIXEL(7), -PIXEL(22), PIXEL(34), PIXEL(47)},
+           },
     [24] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      remaining : 2,
-      layer : 0x00000001,
-      range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           remaining : 2,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
+           },
     [25] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      atkType : 0x00,
-      element : 0x00,
-      nature : 0x04,
-      comboLv : 0,
-      hitzone : 0,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {PIXEL(14), -PIXEL(7), PIXEL(18), PIXEL(19)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           attr : {atk : {flags : ATKFLAG_BLOCK}},
+           hitzone : 0,
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(14), -PIXEL(7), PIXEL(18), PIXEL(19)},
+           },
     [26] = {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      LAYER(0xFFFFFFFF),
-      hitzone : 8,
-      hardness : HARDNESS_B3,
-      remaining : 0,
-      range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 8,
+           hardness : HARDNESS_B3,
+           remaining : 0,
+           range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
+           },
     [27] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      remaining : 2,
-      layer : 0x00000001,
-      range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           remaining : 2,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
+           },
     [28] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      atkType : 0x00,
-      element : 0x00,
-      nature : 0x04,
-      comboLv : 0,
-      hitzone : 0,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {PIXEL(19), -PIXEL(8), PIXEL(18), PIXEL(19)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           attr : {atk : {flags : ATKFLAG_BLOCK}},
+           hitzone : 0,
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(19), -PIXEL(8), PIXEL(18), PIXEL(19)},
+           },
     [29] = {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      LAYER(0xFFFFFFFF),
-      hitzone : 8,
-      hardness : HARDNESS_B3,
-      remaining : 0,
-      range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 8,
+           hardness : HARDNESS_B3,
+           remaining : 0,
+           range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
+           },
     [30] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      remaining : 2,
-      layer : 0x00000001,
-      range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           remaining : 2,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
+           },
     [31] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      atkType : 0x00,
-      element : 0x00,
-      nature : 0x04,
-      comboLv : 0,
-      hitzone : 0,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {PIXEL(27), -PIXEL(7), PIXEL(18), PIXEL(19)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           attr : {atk : {flags : ATKFLAG_BLOCK}},
+           hitzone : 0,
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(27), -PIXEL(7), PIXEL(18), PIXEL(19)},
+           },
     [32] = {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      LAYER(0xFFFFFFFF),
-      hitzone : 8,
-      hardness : HARDNESS_B3,
-      remaining : 0,
-      range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 8,
+           hardness : HARDNESS_B3,
+           remaining : 0,
+           range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
+           },
     [33] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      remaining : 3,
-      layer : 0x00000001,
-      range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           remaining : 3,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
+           },
     [34] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      atkType : 0x00,
-      element : 0x00,
-      nature : 0x04,
-      comboLv : 0,
-      hitzone : 0,
-      remaining : 4,
-      layer : 0x00000001,
-      range : {PIXEL(35), -PIXEL(9), PIXEL(18), PIXEL(19)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           attr : {atk : {flags : ATKFLAG_BLOCK}},
+           hitzone : 0,
+           remaining : 4,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(35), -PIXEL(9), PIXEL(18), PIXEL(19)},
+           },
     [35] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      atkType : 0x00,
-      element : 0x00,
-      nature : 0x04,
-      comboLv : 0,
-      hitzone : 0,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {-PIXEL(35), -PIXEL(9), PIXEL(18), PIXEL(19)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           attr : {atk : {flags : ATKFLAG_BLOCK}},
+           hitzone : 0,
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {-PIXEL(35), -PIXEL(9), PIXEL(18), PIXEL(19)},
+           },
     [36] = {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      LAYER(0xFFFFFFFF),
-      hitzone : 8,
-      hardness : HARDNESS_B3,
-      remaining : 0,
-      range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 8,
+           hardness : HARDNESS_B3,
+           remaining : 0,
+           range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
+           },
     [37] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      remaining : 2,
-      layer : 0x00000001,
-      range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           remaining : 2,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
+           },
     [38] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      atkType : 0x00,
-      element : 0x00,
-      nature : 0x04,
-      comboLv : 0,
-      hitzone : 0,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {-PIXEL(27), -PIXEL(7), PIXEL(18), PIXEL(19)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           attr : {atk : {flags : ATKFLAG_BLOCK}},
+           hitzone : 0,
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {-PIXEL(27), -PIXEL(7), PIXEL(18), PIXEL(19)},
+           },
     [39] = {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      LAYER(0xFFFFFFFF),
-      hitzone : 8,
-      hardness : HARDNESS_B3,
-      remaining : 0,
-      range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 8,
+           hardness : HARDNESS_B3,
+           remaining : 0,
+           range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
+           },
     [40] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      remaining : 2,
-      layer : 0x00000001,
-      range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           remaining : 2,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
+           },
     [41] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      atkType : 0x00,
-      element : 0x00,
-      nature : 0x04,
-      comboLv : 0,
-      hitzone : 0,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {-PIXEL(19), -PIXEL(11), PIXEL(18), PIXEL(19)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           attr : {atk : {flags : ATKFLAG_BLOCK}},
+           hitzone : 0,
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {-PIXEL(19), -PIXEL(11), PIXEL(18), PIXEL(19)},
+           },
     [42] = {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      LAYER(0xFFFFFFFF),
-      hitzone : 8,
-      hardness : HARDNESS_B3,
-      remaining : 0,
-      range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 8,
+           hardness : HARDNESS_B3,
+           remaining : 0,
+           range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
+           },
     [43] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      remaining : 2,
-      layer : 0x00000001,
-      range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           remaining : 2,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
+           },
     [44] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      atkType : 0x00,
-      element : 0x00,
-      nature : 0x04,
-      comboLv : 0,
-      hitzone : 0,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {-PIXEL(32), -PIXEL(21), PIXEL(18), PIXEL(19)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           attr : {atk : {flags : ATKFLAG_BLOCK}},
+           hitzone : 0,
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {-PIXEL(32), -PIXEL(21), PIXEL(18), PIXEL(19)},
+           },
     [45] = {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      LAYER(0xFFFFFFFF),
-      hitzone : 8,
-      hardness : HARDNESS_B3,
-      remaining : 0,
-      range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 8,
+           hardness : HARDNESS_B3,
+           remaining : 0,
+           range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
+           },
     [46] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      remaining : 2,
-      layer : 0x00000001,
-      range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           remaining : 2,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
+           },
     [47] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      atkType : 0x00,
-      element : 0x00,
-      nature : 0x04,
-      comboLv : 0,
-      hitzone : 0,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {-PIXEL(3), -PIXEL(11), PIXEL(18), PIXEL(19)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           attr : {atk : {flags : ATKFLAG_BLOCK}},
+           hitzone : 0,
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {-PIXEL(3), -PIXEL(11), PIXEL(18), PIXEL(19)},
+           },
     [48] = {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      LAYER(0xFFFFFFFF),
-      hitzone : 8,
-      hardness : HARDNESS_B3,
-      remaining : 0,
-      range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 8,
+           hardness : HARDNESS_B3,
+           remaining : 0,
+           range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
+           },
     [49] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      remaining : 3,
-      layer : 0x00000001,
-      range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           remaining : 3,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
+           },
     [50] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      atkType : 0x00,
-      element : 0x00,
-      nature : 0x04,
-      comboLv : 0,
-      hitzone : 0,
-      remaining : 2,
-      layer : 0x00000001,
-      range : {PIXEL(17), -PIXEL(14), PIXEL(18), PIXEL(19)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           attr : {atk : {flags : ATKFLAG_BLOCK}},
+           hitzone : 0,
+           remaining : 2,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(17), -PIXEL(14), PIXEL(18), PIXEL(19)},
+           },
     [51] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      atkType : 0x00,
-      element : 0x00,
-      nature : 0x04,
-      comboLv : 0,
-      hitzone : 0,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {-PIXEL(20), -PIXEL(13), PIXEL(18), PIXEL(19)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           attr : {atk : {flags : ATKFLAG_BLOCK}},
+           hitzone : 0,
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {-PIXEL(20), -PIXEL(13), PIXEL(18), PIXEL(19)},
+           },
     [52] = {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      LAYER(0xFFFFFFFF),
-      hitzone : 8,
-      hardness : HARDNESS_B3,
-      remaining : 0,
-      range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 8,
+           hardness : HARDNESS_B3,
+           remaining : 0,
+           range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
+           },
     [53] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      remaining : 3,
-      layer : 0x00000001,
-      range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           remaining : 3,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
+           },
     [54] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      atkType : 0x00,
-      element : 0x00,
-      nature : 0x04,
-      comboLv : 0,
-      hitzone : 0,
-      remaining : 2,
-      layer : 0x00000001,
-      range : {-PIXEL(28), -PIXEL(14), PIXEL(18), PIXEL(19)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           attr : {atk : {flags : ATKFLAG_BLOCK}},
+           hitzone : 0,
+           remaining : 2,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {-PIXEL(28), -PIXEL(14), PIXEL(18), PIXEL(19)},
+           },
     [55] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      atkType : 0x00,
-      element : 0x00,
-      nature : 0x04,
-      comboLv : 0,
-      hitzone : 0,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {PIXEL(40), -PIXEL(22), PIXEL(18), PIXEL(19)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           attr : {atk : {flags : ATKFLAG_BLOCK}},
+           hitzone : 0,
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(40), -PIXEL(22), PIXEL(18), PIXEL(19)},
+           },
     [56] = {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      LAYER(0xFFFFFFFF),
-      hitzone : 8,
-      hardness : HARDNESS_B3,
-      remaining : 0,
-      range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 8,
+           hardness : HARDNESS_B3,
+           remaining : 0,
+           range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
+           },
     [57] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      remaining : 3,
-      layer : 0x00000001,
-      range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           remaining : 3,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
+           },
     [58] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      atkType : 0x00,
-      element : 0x00,
-      nature : 0x04,
-      comboLv : 0,
-      hitzone : 0,
-      remaining : 2,
-      layer : 0x00000001,
-      range : {-PIXEL(42), -PIXEL(26), PIXEL(18), PIXEL(19)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           attr : {atk : {flags : ATKFLAG_BLOCK}},
+           hitzone : 0,
+           remaining : 2,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {-PIXEL(42), -PIXEL(26), PIXEL(18), PIXEL(19)},
+           },
     [59] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      atkType : 0x00,
-      element : 0x00,
-      nature : 0x04,
-      comboLv : 0,
-      hitzone : 0,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {PIXEL(34), -PIXEL(19), PIXEL(18), PIXEL(19)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           attr : {atk : {flags : ATKFLAG_BLOCK}},
+           hitzone : 0,
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(34), -PIXEL(19), PIXEL(18), PIXEL(19)},
+           },
     [60] = {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      LAYER(0xFFFFFFFF),
-      hitzone : 8,
-      hardness : HARDNESS_B3,
-      remaining : 0,
-      range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 8,
+           hardness : HARDNESS_B3,
+           remaining : 0,
+           range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
+           },
     [61] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      remaining : 3,
-      layer : 0x00000001,
-      range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           remaining : 3,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
+           },
     [62] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      atkType : 0x00,
-      element : 0x00,
-      nature : 0x04,
-      comboLv : 0,
-      hitzone : 0,
-      remaining : 2,
-      layer : 0x00000001,
-      range : {-PIXEL(30), -PIXEL(14), PIXEL(18), PIXEL(19)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           attr : {atk : {flags : ATKFLAG_BLOCK}},
+           hitzone : 0,
+           remaining : 2,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {-PIXEL(30), -PIXEL(14), PIXEL(18), PIXEL(19)},
+           },
     [63] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      atkType : 0x00,
-      element : 0x00,
-      nature : 0x04,
-      comboLv : 0,
-      hitzone : 0,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {PIXEL(31), -PIXEL(14), PIXEL(18), PIXEL(19)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           attr : {atk : {flags : ATKFLAG_BLOCK}},
+           hitzone : 0,
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(31), -PIXEL(14), PIXEL(18), PIXEL(19)},
+           },
     [64] = {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      LAYER(0xFFFFFFFF),
-      hitzone : 8,
-      hardness : HARDNESS_B3,
-      remaining : 0,
-      range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 8,
+           hardness : HARDNESS_B3,
+           remaining : 0,
+           range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
+           },
     [65] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      remaining : 2,
-      layer : 0x00000001,
-      range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           remaining : 2,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
+           },
     [66] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      atkType : 0x00,
-      element : 0x00,
-      nature : 0x04,
-      comboLv : 0,
-      hitzone : 0,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {-PIXEL(3), -PIXEL(10), PIXEL(18), PIXEL(19)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           attr : {atk : {flags : ATKFLAG_BLOCK}},
+           hitzone : 0,
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {-PIXEL(3), -PIXEL(10), PIXEL(18), PIXEL(19)},
+           },
     [67] = {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      LAYER(0xFFFFFFFF),
-      hitzone : 8,
-      hardness : HARDNESS_B3,
-      remaining : 0,
-      range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 8,
+           hardness : HARDNESS_B3,
+           remaining : 0,
+           range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
+           },
     [68] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      remaining : 2,
-      layer : 0x00000001,
-      range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           remaining : 2,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
+           },
     [69] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      atkType : 0x00,
-      element : 0x00,
-      nature : 0x04,
-      comboLv : 0,
-      hitzone : 0,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {PIXEL(11), -PIXEL(5), PIXEL(18), PIXEL(19)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           attr : {atk : {flags : ATKFLAG_BLOCK}},
+           hitzone : 0,
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(11), -PIXEL(5), PIXEL(18), PIXEL(19)},
+           },
     [70] = {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      LAYER(0xFFFFFFFF),
-      hitzone : 8,
-      hardness : HARDNESS_B3,
-      remaining : 0,
-      range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 8,
+           hardness : HARDNESS_B3,
+           remaining : 0,
+           range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
+           },
     [71] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      remaining : 2,
-      layer : 0x00000001,
-      range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           remaining : 2,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
+           },
     [72] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      atkType : 0x00,
-      element : 0x00,
-      nature : 0x04,
-      comboLv : 0,
-      hitzone : 0,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {PIXEL(38), -PIXEL(12), PIXEL(18), PIXEL(19)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           attr : {atk : {flags : ATKFLAG_BLOCK}},
+           hitzone : 0,
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(38), -PIXEL(12), PIXEL(18), PIXEL(19)},
+           },
     [73] = {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      LAYER(0xFFFFFFFF),
-      hitzone : 8,
-      hardness : HARDNESS_B3,
-      remaining : 0,
-      range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 8,
+           hardness : HARDNESS_B3,
+           remaining : 0,
+           range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
+           },
     [74] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      remaining : 2,
-      layer : 0x00000001,
-      range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           remaining : 2,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
+           },
     [75] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      atkType : 0x00,
-      element : 0x00,
-      nature : 0x04,
-      comboLv : 0,
-      hitzone : 0,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {PIXEL(39), -PIXEL(17), PIXEL(18), PIXEL(19)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           attr : {atk : {flags : ATKFLAG_BLOCK}},
+           hitzone : 0,
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(39), -PIXEL(17), PIXEL(18), PIXEL(19)},
+           },
     [76] = {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      LAYER(0xFFFFFFFF),
-      hitzone : 8,
-      hardness : HARDNESS_B3,
-      remaining : 0,
-      range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 8,
+           hardness : HARDNESS_B3,
+           remaining : 0,
+           range : {PIXEL(0), -PIXEL(22), PIXEL(34), PIXEL(47)},
+           },
     [77] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      remaining : 3,
-      layer : 0x00000001,
-      range : {PIXEL(0), -PIXEL(28), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           remaining : 3,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(0), -PIXEL(28), PIXEL(34), PIXEL(47)},
+           },
     [78] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      atkType : 0x00,
-      element : 0x00,
-      nature : 0x04,
-      comboLv : 0,
-      hitzone : 0,
-      remaining : 2,
-      layer : 0x00000001,
-      range : {-PIXEL(37), -PIXEL(49), PIXEL(18), PIXEL(19)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           attr : {atk : {flags : ATKFLAG_BLOCK}},
+           hitzone : 0,
+           remaining : 2,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {-PIXEL(37), -PIXEL(49), PIXEL(18), PIXEL(19)},
+           },
     [79] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      atkType : 0x00,
-      element : 0x00,
-      nature : 0x04,
-      comboLv : 0,
-      hitzone : 0,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {-PIXEL(15), -PIXEL(49), PIXEL(18), PIXEL(19)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           attr : {atk : {flags : ATKFLAG_BLOCK}},
+           hitzone : 0,
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {-PIXEL(15), -PIXEL(49), PIXEL(18), PIXEL(19)},
+           },
     [80] = {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      LAYER(0xFFFFFFFF),
-      hitzone : 8,
-      hardness : HARDNESS_B3,
-      remaining : 0,
-      range : {PIXEL(0), -PIXEL(28), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 8,
+           hardness : HARDNESS_B3,
+           remaining : 0,
+           range : {PIXEL(0), -PIXEL(28), PIXEL(34), PIXEL(47)},
+           },
     [81] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      remaining : 3,
-      layer : 0x00000001,
-      range : {PIXEL(0), -PIXEL(33), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           remaining : 3,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(0), -PIXEL(33), PIXEL(34), PIXEL(47)},
+           },
     [82] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      atkType : 0x00,
-      element : 0x00,
-      nature : 0x04,
-      comboLv : 0,
-      hitzone : 0,
-      remaining : 2,
-      layer : 0x00000001,
-      range : {-PIXEL(35), -PIXEL(74), PIXEL(18), PIXEL(19)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           attr : {atk : {flags : ATKFLAG_BLOCK}},
+           hitzone : 0,
+           remaining : 2,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {-PIXEL(35), -PIXEL(74), PIXEL(18), PIXEL(19)},
+           },
     [83] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      atkType : 0x00,
-      element : 0x00,
-      nature : 0x04,
-      comboLv : 0,
-      hitzone : 0,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {-PIXEL(4), -PIXEL(74), PIXEL(18), PIXEL(19)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           attr : {atk : {flags : ATKFLAG_BLOCK}},
+           hitzone : 0,
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {-PIXEL(4), -PIXEL(74), PIXEL(18), PIXEL(19)},
+           },
     [84] = {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      LAYER(0xFFFFFFFF),
-      hitzone : 8,
-      hardness : HARDNESS_B3,
-      remaining : 0,
-      range : {PIXEL(0), -PIXEL(33), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 8,
+           hardness : HARDNESS_B3,
+           remaining : 0,
+           range : {PIXEL(0), -PIXEL(33), PIXEL(34), PIXEL(47)},
+           },
     [85] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      remaining : 3,
-      layer : 0x00000001,
-      range : {PIXEL(0), -PIXEL(33), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           remaining : 3,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(0), -PIXEL(33), PIXEL(34), PIXEL(47)},
+           },
     [86] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      atkType : 0x00,
-      element : 0x00,
-      nature : 0x04,
-      comboLv : 0,
-      hitzone : 0,
-      remaining : 2,
-      layer : 0x00000001,
-      range : {-PIXEL(23), -PIXEL(70), PIXEL(18), PIXEL(19)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           attr : {atk : {flags : ATKFLAG_BLOCK}},
+           hitzone : 0,
+           remaining : 2,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {-PIXEL(23), -PIXEL(70), PIXEL(18), PIXEL(19)},
+           },
     [87] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      atkType : 0x00,
-      element : 0x00,
-      nature : 0x04,
-      comboLv : 0,
-      hitzone : 0,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {PIXEL(19), -PIXEL(70), PIXEL(18), PIXEL(19)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           attr : {atk : {flags : ATKFLAG_BLOCK}},
+           hitzone : 0,
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(19), -PIXEL(70), PIXEL(18), PIXEL(19)},
+           },
     [88] = {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      LAYER(0xFFFFFFFF),
-      hitzone : 8,
-      hardness : HARDNESS_B3,
-      remaining : 0,
-      range : {PIXEL(0), -PIXEL(33), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 8,
+           hardness : HARDNESS_B3,
+           remaining : 0,
+           range : {PIXEL(0), -PIXEL(33), PIXEL(34), PIXEL(47)},
+           },
     [89] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      remaining : 3,
-      layer : 0x00000001,
-      range : {-PIXEL(4), -PIXEL(21), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           remaining : 3,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {-PIXEL(4), -PIXEL(21), PIXEL(34), PIXEL(47)},
+           },
     [90] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      atkType : 0x00,
-      element : 0x00,
-      nature : 0x04,
-      comboLv : 0,
-      hitzone : 0,
-      remaining : 2,
-      layer : 0x00000001,
-      range : {-PIXEL(32), -PIXEL(14), PIXEL(18), PIXEL(19)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           attr : {atk : {flags : ATKFLAG_BLOCK}},
+           hitzone : 0,
+           remaining : 2,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {-PIXEL(32), -PIXEL(14), PIXEL(18), PIXEL(19)},
+           },
     [91] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      atkType : 0x00,
-      element : 0x00,
-      nature : 0x04,
-      comboLv : 0,
-      hitzone : 0,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {PIXEL(15), -PIXEL(11), PIXEL(18), PIXEL(19)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           attr : {atk : {flags : ATKFLAG_BLOCK}},
+           hitzone : 0,
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(15), -PIXEL(11), PIXEL(18), PIXEL(19)},
+           },
     [92] = {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      LAYER(0xFFFFFFFF),
-      hitzone : 8,
-      hardness : HARDNESS_B3,
-      remaining : 0,
-      range : {-PIXEL(4), -PIXEL(21), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 8,
+           hardness : HARDNESS_B3,
+           remaining : 0,
+           range : {-PIXEL(4), -PIXEL(21), PIXEL(34), PIXEL(47)},
+           },
     [93] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      remaining : 3,
-      layer : 0x00000001,
-      range : {-PIXEL(2), -PIXEL(31), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           remaining : 3,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {-PIXEL(2), -PIXEL(31), PIXEL(34), PIXEL(47)},
+           },
     [94] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      atkType : 0x00,
-      element : 0x00,
-      nature : 0x04,
-      comboLv : 0,
-      hitzone : 0,
-      remaining : 2,
-      layer : 0x00000001,
-      range : {-PIXEL(38), -PIXEL(46), PIXEL(18), PIXEL(19)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           attr : {atk : {flags : ATKFLAG_BLOCK}},
+           hitzone : 0,
+           remaining : 2,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {-PIXEL(38), -PIXEL(46), PIXEL(18), PIXEL(19)},
+           },
     [95] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      atkType : 0x00,
-      element : 0x00,
-      nature : 0x04,
-      comboLv : 0,
-      hitzone : 0,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {PIXEL(22), -PIXEL(19), PIXEL(18), PIXEL(19)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           attr : {atk : {flags : ATKFLAG_BLOCK}},
+           hitzone : 0,
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(22), -PIXEL(19), PIXEL(18), PIXEL(19)},
+           },
     [96] = {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      LAYER(0xFFFFFFFF),
-      hitzone : 8,
-      hardness : HARDNESS_B3,
-      remaining : 0,
-      range : {-PIXEL(2), -PIXEL(31), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 8,
+           hardness : HARDNESS_B3,
+           remaining : 0,
+           range : {-PIXEL(2), -PIXEL(31), PIXEL(34), PIXEL(47)},
+           },
     [97] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      remaining : 3,
-      layer : 0x00000001,
-      range : {-PIXEL(2), -PIXEL(31), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           remaining : 3,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {-PIXEL(2), -PIXEL(31), PIXEL(34), PIXEL(47)},
+           },
     [98] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      atkType : 0x00,
-      element : 0x00,
-      nature : 0x04,
-      comboLv : 0,
-      hitzone : 0,
-      remaining : 2,
-      layer : 0x00000001,
-      range : {-PIXEL(27), -PIXEL(46), PIXEL(18), PIXEL(19)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           attr : {atk : {flags : ATKFLAG_BLOCK}},
+           hitzone : 0,
+           remaining : 2,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {-PIXEL(27), -PIXEL(46), PIXEL(18), PIXEL(19)},
+           },
     [99] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      atkType : 0x00,
-      element : 0x00,
-      nature : 0x04,
-      comboLv : 0,
-      hitzone : 0,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {PIXEL(14), -PIXEL(20), PIXEL(18), PIXEL(19)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           attr : {atk : {flags : ATKFLAG_BLOCK}},
+           hitzone : 0,
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(14), -PIXEL(20), PIXEL(18), PIXEL(19)},
+           },
     [100] = {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      LAYER(0xFFFFFFFF),
-      hitzone : 8,
-      hardness : HARDNESS_B3,
-      remaining : 0,
-      range : {-PIXEL(2), -PIXEL(31), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 8,
+           hardness : HARDNESS_B3,
+           remaining : 0,
+           range : {-PIXEL(2), -PIXEL(31), PIXEL(34), PIXEL(47)},
+           },
     [101] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      remaining : 3,
-      layer : 0x00000001,
-      range : {-PIXEL(2), -PIXEL(30), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           remaining : 3,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {-PIXEL(2), -PIXEL(30), PIXEL(34), PIXEL(47)},
+           },
     [102] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      atkType : 0x00,
-      element : 0x00,
-      nature : 0x04,
-      comboLv : 0,
-      hitzone : 0,
-      remaining : 2,
-      layer : 0x00000001,
-      range : {-PIXEL(7), -PIXEL(90), PIXEL(18), PIXEL(19)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           attr : {atk : {flags : ATKFLAG_BLOCK}},
+           hitzone : 0,
+           remaining : 2,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {-PIXEL(7), -PIXEL(90), PIXEL(18), PIXEL(19)},
+           },
     [103] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      atkType : 0x00,
-      element : 0x00,
-      nature : 0x04,
-      comboLv : 0,
-      hitzone : 0,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {PIXEL(20), -PIXEL(8), PIXEL(18), PIXEL(19)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           attr : {atk : {flags : ATKFLAG_BLOCK}},
+           hitzone : 0,
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(20), -PIXEL(8), PIXEL(18), PIXEL(19)},
+           },
     [104] = {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      LAYER(0xFFFFFFFF),
-      hitzone : 8,
-      hardness : HARDNESS_B3,
-      remaining : 0,
-      range : {-PIXEL(2), -PIXEL(30), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 8,
+           hardness : HARDNESS_B3,
+           remaining : 0,
+           range : {-PIXEL(2), -PIXEL(30), PIXEL(34), PIXEL(47)},
+           },
     [105] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      remaining : 2,
-      layer : 0x00000001,
-      range : {-PIXEL(2), -PIXEL(30), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           remaining : 2,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {-PIXEL(2), -PIXEL(30), PIXEL(34), PIXEL(47)},
+           },
     [106] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      atkType : 0x00,
-      element : 0x00,
-      nature : 0x04,
-      comboLv : 0,
-      hitzone : 0,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {-PIXEL(7), -PIXEL(90), PIXEL(18), PIXEL(19)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           attr : {atk : {flags : ATKFLAG_BLOCK}},
+           hitzone : 0,
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {-PIXEL(7), -PIXEL(90), PIXEL(18), PIXEL(19)},
+           },
     [107] = {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      LAYER(0xFFFFFFFF),
-      hitzone : 8,
-      hardness : HARDNESS_B3,
-      remaining : 0,
-      range : {-PIXEL(2), -PIXEL(30), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 8,
+           hardness : HARDNESS_B3,
+           remaining : 0,
+           range : {-PIXEL(2), -PIXEL(30), PIXEL(34), PIXEL(47)},
+           },
     [108] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      remaining : 3,
-      layer : 0x00000001,
-      range : {-PIXEL(2), -PIXEL(30), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           remaining : 3,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {-PIXEL(2), -PIXEL(30), PIXEL(34), PIXEL(47)},
+           },
     [109] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      atkType : 0x00,
-      element : 0x00,
-      nature : 0x04,
-      comboLv : 0,
-      hitzone : 0,
-      remaining : 2,
-      layer : 0x00000001,
-      range : {-PIXEL(26), -PIXEL(67), PIXEL(18), PIXEL(19)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           attr : {atk : {flags : ATKFLAG_BLOCK}},
+           hitzone : 0,
+           remaining : 2,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {-PIXEL(26), -PIXEL(67), PIXEL(18), PIXEL(19)},
+           },
     [110] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      atkType : 0x00,
-      element : 0x00,
-      nature : 0x04,
-      comboLv : 0,
-      hitzone : 0,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {PIXEL(12), -PIXEL(21), PIXEL(18), PIXEL(19)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           attr : {atk : {flags : ATKFLAG_BLOCK}},
+           hitzone : 0,
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(12), -PIXEL(21), PIXEL(18), PIXEL(19)},
+           },
     [111] = {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      LAYER(0xFFFFFFFF),
-      hitzone : 8,
-      hardness : HARDNESS_B3,
-      remaining : 0,
-      range : {-PIXEL(2), -PIXEL(30), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 8,
+           hardness : HARDNESS_B3,
+           remaining : 0,
+           range : {-PIXEL(2), -PIXEL(30), PIXEL(34), PIXEL(47)},
+           },
     [112] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      remaining : 2,
-      layer : 0x00000001,
-      range : {-PIXEL(2), -PIXEL(22), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           remaining : 2,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {-PIXEL(2), -PIXEL(22), PIXEL(34), PIXEL(47)},
+           },
     [113] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      atkType : 0x00,
-      element : 0x00,
-      nature : 0x04,
-      comboLv : 0,
-      hitzone : 0,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {PIXEL(26), -PIXEL(9), PIXEL(18), PIXEL(19)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           attr : {atk : {flags : ATKFLAG_BLOCK}},
+           hitzone : 0,
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(26), -PIXEL(9), PIXEL(18), PIXEL(19)},
+           },
     [114] = {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      LAYER(0xFFFFFFFF),
-      hitzone : 8,
-      hardness : HARDNESS_B3,
-      remaining : 0,
-      range : {-PIXEL(2), -PIXEL(22), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 8,
+           hardness : HARDNESS_B3,
+           remaining : 0,
+           range : {-PIXEL(2), -PIXEL(22), PIXEL(34), PIXEL(47)},
+           },
     [115] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      remaining : 3,
-      layer : 0x00000001,
-      range : {PIXEL(3), -PIXEL(22), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           remaining : 3,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(3), -PIXEL(22), PIXEL(34), PIXEL(47)},
+           },
     [116] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      atkType : 0x00,
-      element : 0x00,
-      nature : 0x04,
-      comboLv : 0,
-      hitzone : 0,
-      remaining : 2,
-      layer : 0x00000001,
-      range : {-PIXEL(34), -PIXEL(31), PIXEL(18), PIXEL(19)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           attr : {atk : {flags : ATKFLAG_BLOCK}},
+           hitzone : 0,
+           remaining : 2,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {-PIXEL(34), -PIXEL(31), PIXEL(18), PIXEL(19)},
+           },
     [117] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      atkType : 0x00,
-      element : 0x00,
-      nature : 0x04,
-      comboLv : 0,
-      hitzone : 0,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {PIXEL(57), -PIXEL(37), PIXEL(18), PIXEL(19)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           attr : {atk : {flags : ATKFLAG_BLOCK}},
+           hitzone : 0,
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(57), -PIXEL(37), PIXEL(18), PIXEL(19)},
+           },
     [118] = {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      LAYER(0xFFFFFFFF),
-      hitzone : 8,
-      hardness : HARDNESS_B3,
-      remaining : 0,
-      range : {PIXEL(3), -PIXEL(22), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 8,
+           hardness : HARDNESS_B3,
+           remaining : 0,
+           range : {PIXEL(3), -PIXEL(22), PIXEL(34), PIXEL(47)},
+           },
     [119] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      remaining : 3,
-      layer : 0x00000001,
-      range : {PIXEL(3), -PIXEL(22), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           remaining : 3,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(3), -PIXEL(22), PIXEL(34), PIXEL(47)},
+           },
     [120] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      atkType : 0x00,
-      element : 0x00,
-      nature : 0x04,
-      comboLv : 0,
-      hitzone : 0,
-      remaining : 2,
-      layer : 0x00000001,
-      range : {-PIXEL(19), -PIXEL(49), PIXEL(18), PIXEL(19)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           attr : {atk : {flags : ATKFLAG_BLOCK}},
+           hitzone : 0,
+           remaining : 2,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {-PIXEL(19), -PIXEL(49), PIXEL(18), PIXEL(19)},
+           },
     [121] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      atkType : 0x00,
-      element : 0x00,
-      nature : 0x04,
-      comboLv : 0,
-      hitzone : 0,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {PIXEL(50), -PIXEL(64), PIXEL(18), PIXEL(19)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           attr : {atk : {flags : ATKFLAG_BLOCK}},
+           hitzone : 0,
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(50), -PIXEL(64), PIXEL(18), PIXEL(19)},
+           },
     [122] = {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      LAYER(0xFFFFFFFF),
-      hitzone : 8,
-      hardness : HARDNESS_B3,
-      remaining : 0,
-      range : {PIXEL(3), -PIXEL(22), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 8,
+           hardness : HARDNESS_B3,
+           remaining : 0,
+           range : {PIXEL(3), -PIXEL(22), PIXEL(34), PIXEL(47)},
+           },
     [123] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      remaining : 2,
-      layer : 0x00000001,
-      range : {PIXEL(3), -PIXEL(22), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           remaining : 2,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(3), -PIXEL(22), PIXEL(34), PIXEL(47)},
+           },
     [124] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      atkType : 0x00,
-      element : 0x00,
-      nature : 0x04,
-      comboLv : 0,
-      hitzone : 0,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {PIXEL(4), -PIXEL(41), PIXEL(18), PIXEL(19)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           attr : {atk : {flags : ATKFLAG_BLOCK}},
+           hitzone : 0,
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(4), -PIXEL(41), PIXEL(18), PIXEL(19)},
+           },
     [125] = {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      LAYER(0xFFFFFFFF),
-      hitzone : 8,
-      hardness : HARDNESS_B3,
-      remaining : 0,
-      range : {PIXEL(3), -PIXEL(22), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 8,
+           hardness : HARDNESS_B3,
+           remaining : 0,
+           range : {PIXEL(3), -PIXEL(22), PIXEL(34), PIXEL(47)},
+           },
     [126] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {PIXEL(3), -PIXEL(22), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(3), -PIXEL(22), PIXEL(34), PIXEL(47)},
+           },
     [127] = {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      LAYER(0xFFFFFFFF),
-      hitzone : 8,
-      hardness : HARDNESS_B3,
-      remaining : 0,
-      range : {PIXEL(3), -PIXEL(22), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 8,
+           hardness : HARDNESS_B3,
+           remaining : 0,
+           range : {PIXEL(3), -PIXEL(22), PIXEL(34), PIXEL(47)},
+           },
     [128] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      remaining : 2,
-      layer : 0x00000001,
-      range : {PIXEL(3), -PIXEL(22), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           remaining : 2,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(3), -PIXEL(22), PIXEL(34), PIXEL(47)},
+           },
     [129] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      atkType : 0x00,
-      element : 0x00,
-      nature : 0x04,
-      comboLv : 0,
-      hitzone : 0,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {PIXEL(10), -PIXEL(10), PIXEL(18), PIXEL(19)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           attr : {atk : {flags : ATKFLAG_BLOCK}},
+           hitzone : 0,
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(10), -PIXEL(10), PIXEL(18), PIXEL(19)},
+           },
     [130] = {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      LAYER(0xFFFFFFFF),
-      hitzone : 8,
-      hardness : HARDNESS_B3,
-      remaining : 0,
-      range : {PIXEL(3), -PIXEL(22), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 8,
+           hardness : HARDNESS_B3,
+           remaining : 0,
+           range : {PIXEL(3), -PIXEL(22), PIXEL(34), PIXEL(47)},
+           },
     [131] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      remaining : 3,
-      layer : 0x00000001,
-      range : {PIXEL(3), -PIXEL(22), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           remaining : 3,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(3), -PIXEL(22), PIXEL(34), PIXEL(47)},
+           },
     [132] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      atkType : 0x00,
-      element : 0x00,
-      nature : 0x04,
-      comboLv : 0,
-      hitzone : 0,
-      remaining : 2,
-      layer : 0x00000001,
-      range : {-PIXEL(26), -PIXEL(46), PIXEL(18), PIXEL(19)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           attr : {atk : {flags : ATKFLAG_BLOCK}},
+           hitzone : 0,
+           remaining : 2,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {-PIXEL(26), -PIXEL(46), PIXEL(18), PIXEL(19)},
+           },
     [133] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      damage : 3,
-      atkType : 0x00,
-      element : 0x00,
-      nature : 0x04,
-      comboLv : 0,
-      hitzone : 0,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {PIXEL(48), -PIXEL(50), PIXEL(18), PIXEL(19)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           damage : 3,
+           attr : {atk : {flags : ATKFLAG_BLOCK}},
+           hitzone : 0,
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(48), -PIXEL(50), PIXEL(18), PIXEL(19)},
+           },
     [134] = {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      special : CS_BOSS,
-      LAYER(0xFFFFFFFF),
-      hitzone : 8,
-      hardness : HARDNESS_B3,
-      remaining : 0,
-      range : {PIXEL(3), -PIXEL(22), PIXEL(34), PIXEL(47)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ENEMY,
+           role : ROLE_BOSS,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 8,
+           hardness : HARDNESS_B3,
+           remaining : 0,
+           range : {PIXEL(3), -PIXEL(22), PIXEL(34), PIXEL(47)},
+           },
+};  // 0x08363DCC
+
+static const Coords32 sGlacierleElementCoord = {PIXEL(0), -PIXEL(16)};
+
+// ゼロとの距離 (近い, 中くらい, 遠い) ごとの技の候補
+static const u8 sGlacierleModes[3][16] = {
+    {3, 3, 4, 4, 4, 4, 8, 8, 8, 8,  11, 11, 15, 15, 15, 15},
+    {3, 3, 3, 4, 4, 4, 4, 8, 8, 11, 11, 11, 11, 15, 15, 15},
+    {3, 3, 3, 3, 3, 3, 4, 4, 4, 4,  4,  4,  11, 11, 15, 15},
 };
 
-// --------------------------------------------
+static const u8 sGlacierleInitModes[2] = {1, 18};
+static const u8 sGlacierleTurnHitboxes[3] = {30, 33, 37};
+static const u8 sGlacierleWalkHitboxes[8] = {40, 43, 46, 49, 53, 57, 61, 65};
+static const u8 sGlacierlePressStartHitboxes[3] = {68, 71, 74};
+static const u8 sGlacierlePressJumpHitboxes[3] = {77, 81, 85};
+static const u8 sGlacierlePressLandHitboxes[3] = {89, 1, 1};
+static const u8 sGlacierleHammerPunchStartHitboxes[4] = {112, 115, 119, 119};
 
-static const Coords32 sElementCoord = {PIXEL(0), -PIXEL(16)};
-
-static const u8 sGlacierleModes[48] = {
-    3, 3, 4, 4, 4, 4, 8, 8, 8, 8, 11, 11, 15, 15, 15, 15, 3, 3, 3, 4, 4, 4, 4, 8, 8, 11, 11, 11, 11, 15, 15, 15, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 11, 11, 15, 15,
+// ハンマーパンチを引き戻すときの, 体から見た腕の付け根の位置 (cmdIdx ごと)
+// ハンマーパンチを引き戻すときの腕の付け根の位置 (体から見た x, y), cmdIdx ごと
+static const s16 ALIGNED(2) sGlacierleShoulderOffsets[2][2] = {
+    {-PIXEL(9), -PIXEL(40)},
+    {PIXEL(8),  -PIXEL(33)},
 };
 
-static const u8 u8_ARRAY_08364aac[2] = {1, 18};
-static const u8 u8_ARRAY_08364aae[3] = {30, 33, 37};
-static const u8 u8_ARRAY_08364ab1[8] = {40, 43, 46, 49, 53, 57, 61, 65};
-static const u8 u8_ARRAY_08364ab9[3] = {68, 71, 74};
-static const u8 u8_ARRAY_08364abc[3] = {77, 81, 85};
-static const u8 u8_ARRAY_08364abf[3] = {89, 1, 1};
-static const u8 u8_ARRAY_08364ac2[4] = {112, 115, 119, 119};
+static const u8 sGlacierleIceRainJumpHitboxes[5] = {68, 71, 74, 93, 97};
+static const u8 sGlacierleIceRainHangHitboxes[5] = {101, 101, 101, 105, 0};
 
-static const Coords16 ALIGNED(2) Coord16_ARRAY_08364ac6[2] = {
-    {-0x900, -0x2800},
-    {0x800, -0x2100},
+static const MotionID sGlacierleSwingMotions[8] = {
+    MOTION(CM178_GLACIERLE, 27),
+    MOTION(CM178_GLACIERLE, 13),
+    MOTION(CM178_GLACIERLE, 14),
+    MOTION(CM178_GLACIERLE, 13),
+    MOTION(CM178_GLACIERLE, 27),
+    MOTION(CM178_GLACIERLE, 15),
+    MOTION(CM178_GLACIERLE, 16),
+    MOTION(CM178_GLACIERLE, 15),
+};  // 0x08364AD8
+
+// アイスレインで揺れる 8 段階ごとのフレーム数
+static const u8 sGlacierleSwingDurations[8] = {4, 8, 24, 8, 4, 8, 24, 8};
+// 揺れの段階ごとの, 体から見た天井の吸盤の x
+static const s16 sGlacierleSwingSuckerXs[8] = {PIXEL(8), PIXEL(6), PIXEL(4), PIXEL(6), PIXEL(8), PIXEL(10), PIXEL(12), PIXEL(10)};
+// 揺れの段階ごとの腕の角度, 段階の間はこの角度を補間する
+static const u8 sGlacierleSwingAngles[8] = {64, 44, 24, 42, 64, 76, 88, 76};
+// アイスレインで投げる氷の破片の速さ (x, y), 投げた回数ごと
+static const s16 sGlacierleIceShardSpeeds[3][2] = {
+    {-PIXEL(1.75), -PIXEL(1.75)},
+    {-PIXEL(2.75), -PIXEL(1.5) },
+    {-PIXEL(2),    -PIXEL(1.75)},
 };
-
-static const u8 u8_ARRAY_08364ace[5] = {68, 71, 74, 93, 97};
-static const u8 u8_ARRAY_08364ad3[5] = {101, 101, 101, 105, 0};
-
-// clang-format off
-// 0x08364ad8
-static const motion_t sMotions[8] = {
-    MOTION(DM178_GLACIERLE, 0x1B),
-    MOTION(DM178_GLACIERLE, 0x0D),
-    MOTION(DM178_GLACIERLE, 0x0E),
-    MOTION(DM178_GLACIERLE, 0x0D),
-    MOTION(DM178_GLACIERLE, 0x1B),
-    MOTION(DM178_GLACIERLE, 0x0F),
-    MOTION(DM178_GLACIERLE, 0x10),
-    MOTION(DM178_GLACIERLE, 0x0F),
+// 氷の破片を出す位置 (体から見た x, y), 投げた回数ごと
+static const s16 sGlacierleIceShardOffsets[3][2] = {
+    {-PIXEL(11), -PIXEL(33)},
+    {-PIXEL(12), -PIXEL(31)},
+    {-PIXEL(13), -PIXEL(20)},
 };
-// clang-format on
+static const u8 sGlacierleIceRainDropHitboxes[2] = {101, 108};
+static const u8 sGlacierleIceCarnivalStartHitboxes[4] = {4, 7, 10, 10};
+static const u8 sGlacierleRetractArmHitboxes[5] = {15, 18, 21, 24, 27};
 
-static const u8 u8_ARRAY_08364ae8[8] = {4, 8, 24, 8, 4, 8, 24, 8};
-static const s16 s16_ARRAY_08364af0[8] = {0x0800, 0x0600, 0x0400, 0x0600, 0x0800, 0x0A00, 0x0C00, 0x0A00};
-static const u8 u8_ARRAY_08364b00[8] = {64, 44, 24, 42, 64, 76, 88, 76};
-static const s16 s16_ARRAY_08364b08[6] = {-0x01C0, -0x01C0, -0x02C0, -0x0180, -0x0200, -0x01C0};
-static const s16 s16_ARRAY_08364b14[6] = {-0x0B00, -0x2100, -0x0C00, -0x1F00, -0x0D00, -0x1400};
-static const u8 u8_ARRAY_08364b20[2] = {101, 108};
-static const u8 u8_ARRAY_08364b22[4] = {4, 7, 10, 10};
-static const u8 u8_ARRAY_08364b26[5] = {15, 18, 21, 24, 27};
-
-// 0x08364b2c
-static const Coords32 sExplosionCoords[2] = {
+static const Coords32 sGlacierleExplosionCoords[2] = {
     {PIXEL(0), -PIXEL(35)},
     {PIXEL(0), -PIXEL(35)},
-};
+};  // 0x08364B2C

@@ -1,175 +1,160 @@
-#include "collision.h"
 #include "entity.h"
+#include "entity_pool.h"
 #include "global.h"
+#include "hitbox.h"
+#include "progress.h"
 #include "projectile.h"
-#include "story.h"
+#include "sound.h"
+#include "tile.h"
+#include "vfx/battle.h"
+#include "world.h"
 
-static const struct Collision sCollisions[2];
+typedef struct ShotcounterBullet {
+  HITBOX_ENTITY_HDR;  // 0x00
+  u8 unk_b4[8];       // 0xB4
+  bool8 xflip;        // 0xBC
+  u8 unk_bd[7];       // 0xBD
+} ShotcounterBullet;
+static_assert(sizeof(ShotcounterBullet) == sizeof(Projectile));
 
-static void ShotcounterBullet_Init(struct Projectile* p);
-static void ShotcounterBullet_Update(struct Projectile* p);
-void ShotcounterBullet_Die(struct Projectile* p);
+typedef void (*ShotcounterBulletFunc)(ShotcounterBullet*);
 
-// clang-format off
+static const HitboxDef sShotcounterBulletHitboxDefs[2];
+
+static void ShotcounterBullet_Init(ShotcounterBullet* p);
+static void ShotcounterBullet_Update(ShotcounterBullet* p);
+static void ShotcounterBullet_Die(ShotcounterBullet* p);
+
 const ProjectileRoutine gShotcounterBulletRoutine = {
-    [ENTITY_INIT] =      ShotcounterBullet_Init,
-    [ENTITY_UPDATE] =    ShotcounterBullet_Update,
-    [ENTITY_DIE] =       ShotcounterBullet_Die,
+    [ENTITY_INIT] = (void*)ShotcounterBullet_Init,
+    [ENTITY_UPDATE] = (void*)ShotcounterBullet_Update,
+    [ENTITY_DIE] = (void*)ShotcounterBullet_Die,
     [ENTITY_DISAPPEAR] = (void*)DeleteProjectile,
-    [ENTITY_EXIT] =      (ProjectileFunc)DeleteEntity,
+    [ENTITY_EXIT] = (void*)DeleteEntity,
 };
-// clang-format on
 
-struct Projectile* CreateShotcounterBullet(Coords32* c, Coords32* d, u8 r2, u8 r3) {
-  struct Projectile* p = (struct Projectile*)AllocEntityLast(gProjectileHeaderPtr);
+ShotcounterBullet* CreateShotcounterBullet(Coords32* c, Coords32* d, bool8 xflip, u8 collides) {
+  ShotcounterBullet* p = AllocEntityLast(gProjectileHeaderPtr);
   if (p != NULL) {
-    INIT_PROJECTILE_ROUTINE(p, PROJECTILE_SHOTCOUNTER_BULLET);
-    (p->s).work[0] = r2;
-    (p->s).work[1] = r3;
-    (p->s).coord.x = c->x;
-    (p->s).coord.y = c->y;
-    (p->s).d.x = d->x;
-    (p->s).d.y = d->y;
+    INIT_PROJECTILE_ROUTINE(p, PROJ_SHOTCOUNTER_BULLET);
+    p->work[0] = xflip;
+    p->work[1] = collides;
+    p->pos.x = c->x;
+    p->pos.y = c->y;
+    VELOCITY(p)->x = d->x;
+    VELOCITY(p)->y = d->y;
   }
   return p;
 }
 
-NAKED static void ShotcounterBullet_Init(struct Projectile* p) {
-  asm(".syntax unified\n\
-	push {r4, r5, r6, r7, lr}\n\
-	adds r6, r0, #0\n\
-	bl InitNonAffineMotion\n\
-	ldrb r1, [r6, #0xa]\n\
-	movs r0, #1\n\
-	movs r5, #0\n\
-	orrs r0, r1\n\
-	movs r1, #2\n\
-	orrs r0, r1\n\
-	movs r7, #0\n\
-	movs r1, #4\n\
-	orrs r0, r1\n\
-	strb r0, [r6, #0xa]\n\
-	adds r4, r6, #0\n\
-	adds r4, #0x74\n\
-	ldr r1, _0809CDA8 @ =sCollisions\n\
-	adds r2, r6, #0\n\
-	adds r2, #0x54\n\
-	adds r0, r4, #0\n\
-	movs r3, #1\n\
-	bl InitBody\n\
-	str r6, [r4, #0x2c]\n\
-	str r5, [r4, #0x24]\n\
-	ldrb r3, [r6, #0x10]\n\
-	cmp r3, #0\n\
-	bne _0809CDAC\n\
-	ldrb r1, [r6, #0xa]\n\
-	movs r0, #0xef\n\
-	ands r0, r1\n\
-	strb r0, [r6, #0xa]\n\
-	adds r0, r6, #0\n\
-	adds r0, #0x4c\n\
-	strb r3, [r0]\n\
-	adds r2, r6, #0\n\
-	adds r2, #0x4a\n\
-	ldrb r1, [r2]\n\
-	movs r0, #0x11\n\
-	rsbs r0, r0, #0\n\
-	ands r0, r1\n\
-	strb r0, [r2]\n\
-	b _0809CDCE\n\
-	.align 2, 0\n\
-_0809CDA8: .4byte sCollisions\n\
-_0809CDAC:\n\
-	movs r3, #1\n\
-	ldrb r0, [r6, #0xa]\n\
-	movs r1, #0x10\n\
-	orrs r0, r1\n\
-	strb r0, [r6, #0xa]\n\
-	adds r0, r6, #0\n\
-	adds r0, #0x4c\n\
-	strb r3, [r0]\n\
-	adds r4, r6, #0\n\
-	adds r4, #0x4a\n\
-	movs r2, #0x10\n\
-	ldrb r1, [r4]\n\
-	movs r0, #0x11\n\
-	rsbs r0, r0, #0\n\
-	ands r0, r1\n\
-	orrs r0, r2\n\
-	strb r0, [r4]\n\
-_0809CDCE:\n\
-	adds r0, r6, #0\n\
-	adds r0, #0xbc\n\
-	strb r3, [r0]\n\
-	movs r0, #0xff\n\
-	strb r0, [r6, #0x12]\n\
-	ldr r1, _0809CE00 @ =gProjectileFnTable\n\
-	ldrb r0, [r6, #9]\n\
-	lsls r0, r0, #2\n\
-	adds r0, r0, r1\n\
-	movs r1, #1\n\
-	str r1, [r6, #0xc]\n\
-	ldr r0, [r0]\n\
-	ldr r0, [r0, #4]\n\
-	str r0, [r6, #0x14]\n\
-	movs r0, #0\n\
-	strb r1, [r6, #0xd]\n\
-	strb r0, [r6, #0xe]\n\
-	strb r0, [r6, #0xf]\n\
-	adds r0, r6, #0\n\
-	bl ShotcounterBullet_Update\n\
-	pop {r4, r5, r6, r7}\n\
-	pop {r0}\n\
-	bx r0\n\
-	.align 2, 0\n\
-_0809CE00: .4byte gProjectileFnTable\n\
-   .syntax divided\n");
+static void ShotcounterBullet_Init(ShotcounterBullet* p) {
+  EnableSpriteAnimation_Normal(p);
+  p->flags |= DISPLAY;
+  p->flags |= FLIPABLE;
+  INIT_BODY(p, &sShotcounterBulletHitboxDefs[0], 1, NULL);
+  if (p->work[0] == 0) {
+    SET_FACING(p, FALSE);
+    p->xflip = FALSE;
+  } else {
+    SET_FACING(p, TRUE);
+    p->xflip = TRUE;
+  }
+  p->work[2] = 255;
+  SET_PROJECTILE_ROUTINE(p, ENTITY_UPDATE);
+  p->mode[1] = 1;
+  p->mode[2] = 0;
+  p->mode[3] = 0;
+  ShotcounterBullet_Update(p);
 }
 
-// --------------------------------------------
+static void ShotcounterBullet_Mode0(ShotcounterBullet* p);
+static void ShotcounterBullet_Mode1(ShotcounterBullet* p);
+static void ShotcounterBullet_Mode2(ShotcounterBullet* p);
 
-void nop_0809ceac(struct Projectile* p);
-void FUN_0809ceb0(struct Projectile* p);
-void FUN_0809cf98(struct Projectile* p);
-
-static void ShotcounterBullet_Update(struct Projectile* p) {
-  static const ProjectileFunc sUpdates[] = {
-      nop_0809ceac,
-      FUN_0809ceb0,
-      FUN_0809cf98,
+static void ShotcounterBullet_Update(ShotcounterBullet* p) {
+  static const ShotcounterBulletFunc sShotcounterBulletModes[] = {
+      ShotcounterBullet_Mode0,
+      ShotcounterBullet_Mode1,
+      ShotcounterBullet_Mode2,
   };
   if (IS_METTAUR) {
-    (p->s).flags &= ~DISPLAY;
+    p->flags &= ~DISPLAY;
     EXIT_BODY(p);
     SET_PROJECTILE_ROUTINE(p, ENTITY_DIE);
     ShotcounterBullet_Die(p);
     return;
   }
-  (sUpdates[(p->s).mode[1]])(p);
+  (sShotcounterBulletModes[p->mode[1]])(p);
 }
 
-INCASM("asm/projectile/shotcounter_bullet.inc");
+static void ShotcounterBullet_Die(ShotcounterBullet* p) {
+  p->flags &= ~DISPLAY;
+  EXIT_BODY(p);
+  SET_PROJECTILE_ROUTINE(p, ENTITY_EXIT);
+}
 
-static const struct Collision sCollisions[2] = {
+static void ShotcounterBullet_Mode0(ShotcounterBullet* p) {}
+
+// 弾をまっすぐ飛ばし, 撃たれるか時間切れか地形に当たると煙を出して消える
+static void ShotcounterBullet_Mode1(ShotcounterBullet* p) {
+  u32* status = &(p->body).status;
+  if (*status & BODY_STATUS_DEAD) {
+    EXIT_BODY(p);
+    PlaySound(SE_UNK_35);
+    CreateBattleVFX(BATTLE_VFX_EXPLOSION_S, &p->pos);
+    SET_PROJECTILE_ROUTINE(p, ENTITY_DIE);
+  } else if (*status & BODY_STATUS_HIT) {
+    EXIT_BODY(p);
+    PlaySound(SE_UNK_35);
+    CreateBattleVFX(BATTLE_VFX_EXPLOSION_S, &p->pos);
+    SET_PROJECTILE_ROUTINE(p, ENTITY_DIE);
+  } else if (--p->work[2] == 0) {
+    CreateBattleVFX(BATTLE_VFX_PUFF, &p->pos);
+    SET_PROJECTILE_ROUTINE(p, ENTITY_DIE);
+  } else {
+    if (p->work[1] == 1) {
+      TileAttr attr = Collision_GetAttrAt(p->pos.x, p->pos.y);
+      if ((attr != 0) && !(attr & TATTR_SOFT_PLATFORM)) {
+        CreateBattleVFX(BATTLE_VFX_PUFF, &p->pos);
+        SET_PROJECTILE_ROUTINE(p, ENTITY_DIE);
+        return;
+      }
+    }
+    switch (p->mode[2]) {
+      case 0: {
+        SetSpriteAnimation(p, MOTION(OM004_SHOTCOUNTER, 8));
+        p->mode[2]++;
+        FALLTHROUGH;
+      }
+      case 1: {
+        p->pos.x += VELOCITY(p)->x;
+        p->pos.y += VELOCITY(p)->y;
+        UpdateSpriteAnimation(p);
+        break;
+      }
+    }
+  }
+}
+
+static void ShotcounterBullet_Mode2(ShotcounterBullet* p) {}
+
+static const HitboxDef sShotcounterBulletHitboxDefs[2] = {
     {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      damage : 3,
-      atkType : 0x00,
-      element : 0x00,
-      nature : BODY_NATURE_B7,
-      comboLv : 0x00,
-      hitzone : 0x00,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {0x0000, 0x0000, 0x0800, 0x0800},
-    },
+     kind : HITBOX_ATTACK,
+     faction : FACTION_ENEMY,
+     damage : 3,
+     attr : {atk : {flags : ATKFLAG_IGNORE_GUARD}},
+     hitzone : 0x00,
+     remaining : 1,
+     layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+     range : {PIXEL(0), PIXEL(0), PIXEL(8), PIXEL(8)},
+     },
     {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      LAYER(0xFFFFFFFF),
-      hitzone : 0x01,
-      remaining : 0,
-      range : {0x0000, 0x0000, 0x0800, 0x0800},
-    },
+     kind : HITBOX_HURT,
+     faction : FACTION_ENEMY,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 0x01,
+     remaining : 0,
+     range : {PIXEL(0), PIXEL(0), PIXEL(8), PIXEL(8)},
+     },
 };

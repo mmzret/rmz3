@@ -1,16 +1,6 @@
 #ifndef __INCLUDE_TILESET_ANIMS_H__
 #define __INCLUDE_TILESET_ANIMS_H__
 
-#if MODERN
-#define gTilesetAnimsOffset (&gStageTilesetOffsets[18])
-#else
-#define _gStageTilesetOffsets 0x087044B0
-#define gTilesetAnimsOffset ((u32*)(_gStageTilesetOffsets + (18 * 4)))
-#endif
-
-// gTilesetAnims
-#define _gTilesetAnims ((const ColorGraphic*)SELF_REL_PTR(gTilesetAnimsOffset))
-
 // gTilesetAnims's index
 #define ANIM_LAVA0 0                     // 0..4
 #define ANIM_SPIKE_SCREW 5               // 5..8
@@ -25,7 +15,7 @@
 #define ANIM_MUSHROOM3 51                // 51..55
 #define ANIM_WOOD56 56                   // 56, 57
 #define ANIM_CMD_TELEPORTER_EMISSION 58  // 58..65, ベースの司令室真ん中でふわふわしてる謎の玉みたいなやつ
-#define ANIM_FROSTLINE_PIPELINE 66       // 66..71, 氷の前線基地の終盤にある、パイプラインの結合部みたいなところ
+#define ANIM_ICE_BASE_PIPELINE 66        // 66..71, 氷の前線基地の終盤にある、パイプラインの結合部みたいなところ
 #define ANIM_ELEC_LEAKAGE 72             // 72..77, 水没した図書館の切断された電線からの漏電
 #define ANIM_ELECARC 78                  // 78..82
 #define ANIM_ELECCAGE 83                 // 83..87, Volteel Biblio "Electric Cage" (水没した図書館)
@@ -44,15 +34,8 @@
 #define ANIM_BUILDING_SMOKE 148          // 148..152, ミサイルが着弾した後のビルの煙(オメガがダークエルフを取り込むところの背景), tileset: MissileTileset6
 #define ANIM_GELEVATOR_PF 153            // 153..157, "巨大エレベーター"の巨大エレベーター(tileset: ElevatorTileset2)
 #define ANIM_ANATRE_SPHERE 158           // 158..160, アナトレーの森のおめめ, tileset: ForestTileset2
-#define ANIM_OCEAN_AQUARIUM 161          // 161..168, 海上のハイウェイ基地後半の背景の水槽みたいなやつ, tileset: WatersideTileset2
-#define ANIM_PROPELLER_PUMP 169          // 169..171, 海上のハイウェイ基地の中ボス部屋のプロペラみたいなやつ, tileset: WatersideTileset2
+#define ANIM_OCEAN_AQUARIUM 161          // 161..168, 海上のハイウェイ跡地の後半の背景の水槽みたいなやつ, tileset: WatersideTileset2
+#define ANIM_PROPELLER_PUMP 169          // 169..171, 海上のハイウェイ跡地の中ボス部屋のプロペラみたいなやつ, tileset: WatersideTileset2
 #define ANIM_ELECCAGE2 172               // 172..176, Volteel Biblio "Electric Cage" (ボスラッシュ部屋) tileset: WeilLaboTileset2
-
-// animID: ANIM_xxx, idx: どのアニメーションフレームかを指定する, 結果として、gTilesetAnims[animID+idx] がロードされる
-#define LOAD_ANIM_TILES(animID, idx)                                                  \
-  {                                                                                   \
-    RequestGraphicTransfer(&(_gTilesetAnims[(animID) + (idx)].g), BG_CHAR_OFFSET(1)); \
-    LoadPalette(&(_gTilesetAnims[(animID) + (idx)].pal), 0);                          \
-  }
 
 #endif  // __INCLUDE_TILESET_ANIMS_H__

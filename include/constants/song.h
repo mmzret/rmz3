@@ -1,12 +1,12 @@
-#ifndef GUARD_RMZ3_CONST_SONG_H
-#define GUARD_RMZ3_CONST_SONG_H
+#ifndef __INCLUDE_CONSTANTS_SONG_H__
+#define __INCLUDE_CONSTANTS_SONG_H__
 
-#define MUS_DUMMY 0      /* 無音 */
-#define SE_CURSOR 1      /* 選択肢とかでカーソル移動時の音 */
-#define SE_YES 2         /* 決定音 */
-#define SE_NO 3          /* キャンセル音 */
-#define SE_NOT_ALLOWED 4 /* エスケープとかできない時になるような禁止を意味するビープ音 */
-#define SE_UNK_05 5
+#define MUS_DUMMY 0       /* 無音 */
+#define SE_CURSOR 1       /* 選択肢とかでカーソル移動時の音 */
+#define SE_YES 2          /* 決定音 */
+#define SE_NO 3           /* キャンセル音 */
+#define SE_NOT_ALLOWED 4  /* エスケープとかできない時になるような禁止を意味するビープ音 */
+#define SE_TOGGLE 5       /* 切り替えのカチッという音 (アタックモード タイプC の武器の切り替え, シエルのミニゲームのアミダの横棒) */
 #define SE_NOTIFICATION 6 /* EXスキル取得とかの通知音 */
 #define SE_WALK 7         /* 歩行音 */
 #define SE_DASH_1 8
@@ -42,8 +42,8 @@
 #define SE_TIME_ELF_HURRY 38 /* ストパーラ系が残り時間少なくなった時 */
 #define SE_UNK_27 39         /* バーストショット候補1 */
 #define SE_ELF_UPGRADE 40    /* エルフを成長させたときの音 */
-#define SE_ZAKO_STUN 41      /* 雑魚的にバスター(豆)を当てた時の音 */
-#define SE_ZAKO_EXPLODE 42   /* 雑魚敵が爆発する音 */
+#define SE_ENEMY_DAMAGE 41   /* 雑魚的にバスター(豆)を当てた時の音 */
+#define SE_ENEMY_EXPLODE 42  /* 雑魚敵が爆発する音 */
 #define SE_BLOCKED 43        /* ガード判定のあるところとかに攻撃した時の音 */
 #define SE_ENEMY_SHOT 44     /* 雑魚敵が豆打ってくる時の音 */
 #define SE_ENEMY_BOMB 45     /* プロペラキャノンが爆弾落とす時とか */
@@ -99,7 +99,7 @@
 #define SE_DEATHTANZ_EX 95          /* ﾖｹﾝﾅﾖ! */
 #define SE_DEATHTANZ_STUN 96        /* ｷﾞｪw */
 #define SE_DEATHTANZ_DEATH 97       /* ﾃﾞｭﾊw */
-#define SE_UNK_62 98
+#define SE_VIRUS_DELETION 98        /* ウイルスが消滅する音 */
 #define SE_UNK_63 99
 #define SE_UNK_64 100
 #define SE_CHILDRE_VOICE_1 101 /* ｯﾊﾊ! */
@@ -154,14 +154,14 @@
 #define SE_GLACIERLE_EX 150       /* 腕を振り回してる時のSE */
 #define SE_GLACIERLE_STUN 151
 #define SE_GLACIERLE_DEATH 152
-#define SE_TENSOU_VOICE 153 /* ﾃﾝｿｳ! */
-#define SE_TENSOU 154       /* レジスタンスベースの転送 */
-#define SE_TENSOU_BACK 155  /* 帰還の転送や、他キャラのテレポート */
-#define SE_STAGE_DOOR 156   /* ベース内の扉の開く音 */
-#define SE_UNK_9d 157       /* ベース内の扉の閉まる音 */
-#define SE_UNK_9e 158
-#define SE_UNK_9f 159
-#define SE_ELEVATOR 160 /* エレベータの移動音 */
+#define SE_TENSOU_VOICE 153     /* ﾃﾝｿｳ! */
+#define SE_TENSOU 154           /* レジスタンスベースの転送 */
+#define SE_TENSOU_BACK 155      /* 帰還の転送や、他キャラのテレポート */
+#define SE_STAGE_DOOR 156       /* ベース内の扉の開く音 */
+#define SE_STAGE_DOOR_CLOSE 157 /* ベース内の扉の閉まる音 */
+#define SE_DOOR_2D_OPEN 158     /* 2Dドアの開く音 */
+#define SE_DOOR_2D_CLOSE 159    /* 2Dドアの閉まる音 */
+#define SE_ELEVATOR 160         /* エレベータの移動音 */
 
 #define BGM_GUARDER_ROOM 161     /*  ガーダールーム */
 #define BGM_RECAP 162            /* ネオ・アルカディアマーチ */
@@ -176,7 +176,7 @@
 #define BGM_VOLCANO 171          /* ボルケノ */
 #define BGM_WATERCITY 172        /* ウォーター・シティ */
 #define BGM_REBORN_FACTORY 173   /* リボーン・メカニクス */
-#define BGM_OLD_LIFE_SPACE 174   /* オールド・ライフ・スペース */
+#define BGM_OLD_RESIDENTIAL 174  /* オールド・ライフ・スペース */
 #define BGM_FINALCOUNTDOWN 175   /* ファイナルカウントダウン */
 #define BGM_ENDLESS_BATTLE3 176  /* 果てしなき戦いへ3 */
 #define BGM_FOREST 177           /* サンド・トライアングル2 */
@@ -276,8 +276,8 @@
 #define SE_RBASE_TYPING 270   /* オペレータの出す音 */
 #define SE_RBASE_PRE_DOOR 271 /* ドアが開く前の音 */
 #define SE_UNK_110 272
-#define SE_UNK_111 273 /* ドアが開く？ */
-#define SE_UNK_112 274
+#define SE_UNK_111 273         /* ドアが開く？ */
+#define SE_CYBERSPACE_WARP 274 /* サイバー空間に出入りするときのトンネルの音 */
 #define SE_UNK_113 275
 #define SE_BABY_ELF_LAUGH 276   /* ｱﾊｯ */
 #define SE_BABY_ELF_LAUGH_2 277 /* ｱﾊﾊｯ */
@@ -314,15 +314,15 @@
 #define SE_OMEGA_ZX_LASER 308        /* トリプルレーザー */
 #define SE_OMEGA_ZX_BUSTER_2 309     /* エクシードバスター(発射中) */
 #define BGM_EXTRA 310                /* ラボ-システマ・シエル */
-#define SE_UNK_137 311
-#define SE_UNK_138 312
-#define SE_UNK_139 313 /* コンピューター？ */
+#define SE_MINIGAME_SCORE 311        /* ミニゲームでスコアが増えた */
+#define SE_MINIGAME_HISCORE 312      /* ミニゲームでハイスコアを初めて超えた */
+#define SE_UNK_139 313               /* コンピューター？ */
 #define SE_UNK_13a 314
 #define SE_OMEGAZERO_DAMAGE_13b 315 /* 0xf2と同じボイス？ */
 #define SE_CIEL_ZERO_CALL 316       /* ｾﾞﾛ...ｾﾞﾛ... */
 #define SE_ORIGINAL_X_APPEAR 317    /* エックスがホログラムになるときの音 */
 #define SE_UNK_13e 318
-#define SE_UNK_13f 319
+#define SE_RUMBLE 319    /* 地響き, 画面の揺れと一緒に鳴らす (近くなら SE_ROCK_FALL) */
 #define SE_ROCK_FALL 320 /* 落石音 */
 #define SE_UNK_141 321
 #define SE_UNK_142 322
@@ -344,4 +344,4 @@
 
 #define SONG_COUNT SE_UNK_14f + 1
 
-#endif  // GUARD_RMZ3_CONST_SONG_H
+#endif  // __INCLUDE_CONSTANTS_SONG_H__

@@ -18,113 +18,99 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 // THE SOFTWARE.
 
+#include "source_file.hpp"
+
 #include <new>
-#include "source_file.h"
 
+SourceFileType GetFileType(std::string& path) {
+  std::size_t pos = path.find_last_of('.');
 
-SourceFileType GetFileType(std::string& path)
-{
-    std::size_t pos = path.find_last_of('.');
+  if (pos == std::string::npos) FATAL_ERROR("no file extension in path \"%s\"\n", path.c_str());
 
-    if (pos == std::string::npos)
-        FATAL_ERROR("no file extension in path \"%s\"\n", path.c_str());
+  std::string extension = path.substr(pos + 1);
 
-    std::string extension = path.substr(pos + 1);
-
-    if (extension == "c")
-        return SourceFileType::Cpp;
-    else if (extension == "s")
-        return SourceFileType::Asm;
-    else if (extension == "h")
-        return SourceFileType::Header;
-    else if (extension == "inc")
-        return SourceFileType::Inc;
-    else
-        FATAL_ERROR("Unrecognized extension \"%s\"\n", extension.c_str());
-    
-    // Unreachable
+  if (extension == "c")
     return SourceFileType::Cpp;
+  else if (extension == "s" || extension == "sx")  // .sx は cpp を通すアセンブリ, #include も .include も AsmFile が拾う
+    return SourceFileType::Asm;
+  else if (extension == "h")
+    return SourceFileType::Header;
+  else if (extension == "inc")
+    return SourceFileType::Inc;
+  else
+    FATAL_ERROR("Unrecognized extension \"%s\"\n", extension.c_str());
+
+  // Unreachable
+  return SourceFileType::Cpp;
 }
 
-std::string GetDir(std::string& path)
-{
-    std::size_t slash = path.rfind('/');
+std::string GetDir(std::string& path) {
+  std::size_t slash = path.rfind('/');
 
-    if (slash != std::string::npos)
-        return path.substr(0, slash + 1);
-    else
-        return std::string("");
+  if (slash != std::string::npos)
+    return path.substr(0, slash + 1);
+  else
+    return std::string("");
 }
 
-SourceFile::SourceFile(std::string path)
-{
-    m_file_type = GetFileType(path);
+SourceFile::SourceFile(std::string path) {
+  m_file_type = GetFileType(path);
 
-    m_src_dir = GetDir(path);
+  m_src_dir = GetDir(path);
 
-    if (m_file_type == SourceFileType::Cpp
-            || m_file_type == SourceFileType::Header)
-    {
-        new (&m_source_file.c_file) CFile(path);
-        m_source_file.c_file.FindIncbins();
+  if (m_file_type == SourceFileType::Cpp || m_file_type == SourceFileType::Header) {
+    new (&m_source_file.c_file) CFile(path);
+    m_source_file.c_file.FindIncDirectives();
+  } else {
+    AsmFile file(path);
+    std::set<std::string> incbins;
+    std::set<std::string> includes;
+
+    IncDirectiveType incDirectiveType;
+    std::string outputPath;
+
+    while ((incDirectiveType = file.ReadUntilIncDirective(outputPath)) != IncDirectiveType::None) {
+      if (incDirectiveType == IncDirectiveType::Include)
+        includes.insert(outputPath);
+      else
+        incbins.insert(outputPath);
     }
-    else
-    {
-        AsmFile file(path);
-        std::set<std::string> incbins;
-        std::set<std::string> includes;
 
-        IncDirectiveType incDirectiveType;
-        std::string outputPath;
-
-        while ((incDirectiveType = file.ReadUntilIncDirective(outputPath)) != IncDirectiveType::None)
-        {
-            if (incDirectiveType == IncDirectiveType::Include)
-                includes.insert(outputPath);
-            else
-                incbins.insert(outputPath);
-        }
-        
-        new (&m_source_file.asm_wrapper) SourceFile::InnerUnion::AsmWrapper{incbins, includes};
-    }
+    new (&m_source_file.asm_wrapper) SourceFile::InnerUnion::AsmWrapper{incbins, includes};
+  }
 }
 
-SourceFileType SourceFile::FileType()
-{
-    return m_file_type;
+SourceFileType SourceFile::FileType() { return m_file_type; }
+
+SourceFile::~SourceFile() {
+  if (m_file_type == SourceFileType::Cpp || m_file_type == SourceFileType::Header) {
+    m_source_file.c_file.~CFile();
+  } else {
+    m_source_file.asm_wrapper.asm_incbins.~set();
+    m_source_file.asm_wrapper.asm_includes.~set();
+    m_source_file.asm_wrapper.asm_inccodes.~set();
+  }
 }
 
-SourceFile::~SourceFile()
-{
-    if (m_file_type == SourceFileType::Cpp || m_file_type == SourceFileType::Header)
-    {
-        m_source_file.c_file.~CFile();
-    }
-    else
-    {
-        m_source_file.asm_wrapper.asm_incbins.~set();
-        m_source_file.asm_wrapper.asm_includes.~set();
-    }
+const std::set<std::string>& SourceFile::GetIncbins() {
+  if (m_file_type == SourceFileType::Cpp || m_file_type == SourceFileType::Header)
+    return m_source_file.c_file.GetIncbins();
+  else
+    return m_source_file.asm_wrapper.asm_incbins;
 }
 
-const std::set<std::string>& SourceFile::GetIncbins()
-{
-    if (m_file_type == SourceFileType::Cpp || m_file_type == SourceFileType::Header)
-        return m_source_file.c_file.GetIncbins();
-    else
-        return m_source_file.asm_wrapper.asm_incbins;
+const std::set<std::string>& SourceFile::GetIncludes() {
+  if (m_file_type == SourceFileType::Cpp || m_file_type == SourceFileType::Header)
+    return m_source_file.c_file.GetIncludes();
+  else
+    return m_source_file.asm_wrapper.asm_includes;
 }
 
-const std::set<std::string>& SourceFile::GetIncludes()
-{
-    if (m_file_type == SourceFileType::Cpp || m_file_type == SourceFileType::Header)
-        return m_source_file.c_file.GetIncludes();
-    else
-        return m_source_file.asm_wrapper.asm_includes;
+const std::set<std::string>& SourceFile::GetInccodes() {
+  if (m_file_type == SourceFileType::Cpp || m_file_type == SourceFileType::Header)
+    return m_source_file.c_file.GetInccodes();
+  else
+    return m_source_file.asm_wrapper.asm_inccodes;
 }
 
-std::string& SourceFile::GetSrcDir()
-{
-    return m_src_dir;
-}
-
+std::string& SourceFile::GetSrcDir() { return m_src_dir; }

@@ -1,101 +1,113 @@
 #include "result.h"
 
+#include "bg.h"
+#include "blend.h"
+#include "cyberelf_collection.h"
+#include "entity_system.h"
 #include "game.h"
+#include "gfx.h"
 #include "global.h"
+#include "graphics/bg.h"
+#include "graphics/object.h"
+#include "memory.h"
+#include "msg_window.h"
+#include "palette.h"
 #include "palette_animation.h"
+#include "player.h"
+#include "player/zero.h"
+#include "progress.h"
 #include "score.h"
 #include "sprite.h"
 #include "stagerun.h"
-#include "story.h"
-#include "text_window.h"
+#include "strings.h"
+#include "text.h"
 #include "widget.h"
-#include "zero.h"
+#include "widget/cursor_square.h"
+#include "window.h"
 
 #define STAGE_CHIP_NONE 0
 #define STAGE_CHIP_HEAD 1
 #define STAGE_CHIP_BODY 2
 #define STAGE_CHIP_FOOT 3
 
-extern const u8 u8_ARRAY_083863d0[24];
-extern const u8 u8_ARRAY_083863e8[40];
+extern const u8 gCodenamePrefixTiles[12][2];
+extern const u8 gCodenameSuffixTiles[20][2];
 
 static const u8 sStageChipTypes[STAGE_COUNT];
 static const u8 sStageChipIDs[STAGE_COUNT];
-static const TextID sUnlockEquipTextIDs[STAGE_COUNT];
+static const MsgID sUnlockEquipMsgIDs[STAGE_COUNT];
 static const u32 sStageRewardExSkills[STAGE_COUNT];
-static const TextID sUnlockExSkillTextIDs[STAGE_COUNT];
+static const MsgID sUnlockExSkillMsgIDs[STAGE_COUNT];
 
-static void printNumOnResultScreen(s32 n, u8 x8, u8 y8);
-static void PrintResultRank(u8 rank);
-static void PrintCodeName1(struct ResultState* p);
-static void PrintCodeName2(struct ResultState* p);
-static bool32 CountUpResultScore(s32 score, s16 step, u8 se_interval, u8 x8, u8 y8);
+static void ResultScreen_PrintNumber(s32 n, u8 x8, u8 y8);
+static void ResultScreen_PrintRank(u8 rank);
+static void ResultScreen_PrintCodenameFirst(ResultState* p);
+static void ResultScreen_PrintCodenameSecond(ResultState* p);
+static bool32 ResultScreen_CountUpScore(s32 score, s16 step, u8 se_interval, u8 x8, u8 y8);
 
 static void ResultScreen_InitWidget(void);
 static void ResultScreen_UpdateAndRenderWidget(void);
 
-bool8 IsAllElfUnlocked(Player* _);
-bool8 IsElfBreeder(Player* _);
-bool8 allSecretDiskFound(void);
+bool8 SecretDisk_AllFound(void);
 void CalcMissionScore(void);
-u8 CalcElfPenalty(Player* p);
 
-void CreateDiskIcon(Coords32* c, u8 n, u8 r2);
+void CreateDiskIcon(Coords32* pos, DiskIDu8 id, u8 r2);
 
-// 0x08023f00
-void ResultScreen_Init(struct ResultState* p) {
+void ResultScreen_Init(ResultState* p) {
   u8 i;
-  Coords32 c;
+  Coords32 pos;
 
   ResultScreen_InitWidget();
   gWindowRegBuffer.dispcnt = 0;
   gWindowRegBuffer.winin[2] = 0xFF;
-  gBlendRegBuffer.bldclt = 0;
-  LOAD_STATIC_GRAPHIC(SM014_CHIPICON);
-  LOAD_STATIC_GRAPHIC(SM127_DISABLED_DISK);
-  c.y = PIXEL(114);
+  gBlendRegBuffer.bldcnt = 0;
+  LOAD_OBJECT_GRAPHIC(OM014_CHIPICON);
+  LOAD_OBJECT_GRAPHIC(OM127_DISABLED_DISK);
+  pos.y = PIXEL(114);
   for (i = 0; i < gStageDiskManager.stageDiskCount; i++) {
-    c.x = i * PIXEL(16) + PIXEL(48);
-    CreateDiskIcon(&c, gStageDiskManager.stageDiskIDs[i], 0);
+    pos.x = i * PIXEL(16) + PIXEL(48);
+    CreateDiskIcon(&pos, gStageDiskManager.stageDiskIDs[i], 0);
   }
-  p->mode[0] = p->mode[1] = p->mode[2] = p->mode[3] = 0;
-  p->frame = p->unk_06 = p->unk_08 = p->unk_0a = 0;
+  p->state.u8[0] = p->state.u8[1] = p->state.u8[2] = p->state.u8[3] = 0;
+  p->frame = p->subCount = p->unk_08 = p->unk_0a = 0;
   p->unk_0c = 0;
 }
 
-static bool32 printPlayerAllScore(struct ResultState* p);
-static bool32 getStageRewardChip(struct ResultState* p);
-static bool32 getStageRewardExSkill(struct ResultState* p);
-static bool32 FUN_080248f0(struct ResultState* p);
+static bool32 ResultScreen_PrintScores(ResultState*);
+static bool32 ResultScreen_GetRewardChip(ResultState*);
+static bool32 ResultScreen_GetRewardExSkill(ResultState*);
+static bool32 ResultScreen_AnalyzeDisks(ResultState*);
 
 /**
  * @brief リザルト画面のときに毎フレーム実行される
  * @return まだリザルト画面かどうか (TRUE: まだリザルト画面, FALSE: リザルト画面が終了)
- * @note 0x0802400c
+ * @note 0x0802400C
  */
-NON_MATCH bool32 ResultScreen_Update(struct ResultState* p) {
-#if MODERN
-  switch (p->mode[0]) {
+// 残差は MUS_NONE の -1 だけ, 原典は gScore.elfPenalty += CyberElf_CalcPenalty() の加算と書き込みの間で r7 に -1 を作り, 後の BGM の比較と代入で使い回す (スケジューラはないので, 原典はその位置で -1 を作る式を評価している)
+// 1 つ目の LoadGraphic の引数を CHAR_BASE(1) にして残りは解消, Tier A (BGM まわりの書き方) は未
+NON_MATCH bool32 ResultScreen_Update(ResultState* p) {
+#ifdef NONMATCHING_C
+  switch (p->state.u8[0]) {
     case 0: {
       p->rank = (gScore.total)->rank;
-      if (IsAllElfUnlocked(gGameState.z2)) {
-        (gScore.total)->allElfCompleted = TRUE;
-        if (IsElfBreeder(gGameState.z2)) (gScore.total)->allCyberElfBreeded = TRUE;
+      if (CyberElf_AreAllUnlocked(gGameState.z2)) {
+        (gScore.total)->allElvesCollected = TRUE;
+        if (CyberElf_AreAllGrown(gGameState.z2)) (gScore.total)->allElvesBred = TRUE;
       }
-      if (allSecretDiskFound()) (gScore.total)->allSecretDiskFound = TRUE;
-      gScore.elfPenalty += CalcElfPenalty(gGameState.z2);
+      if (SecretDisk_AllFound()) (gScore.total)->allDisksFound = TRUE;
+      gScore.elfPenalty += CyberElf_CalcPenalty(gGameState.z2);
       CalcMissionScore();
-      BGCNT16(1) = BGCNT_CHARBASE(1) | BGCNT_SCREENBASE(2);  // 0x204
-      RESET_BGOFS(1);
+      SHADOW_BGCNT(1) = BGCNT_CHARBASE(1) | BGCNT_SCREENBASE(2);  // 0x204
+      SET_SHADOW_BGOFS(1, 0, 0);
       gVideoRegBuffer.dispcnt &= ~DISPCNT_BG_ALL_ON;
       gVideoRegBuffer.dispcnt |= (DISPCNT_BG0_ON | DISPCNT_BG1_ON | DISPCNT_OBJ_ON);
-      LoadGraphic(&gGraphic_MiscMenu, BG_CHAR_OFFSET(1));
+      LoadGraphic(&gGraphic_MiscMenu, CHAR_BASE(1));
       LoadPalette(&gPalette_MiscMenu, 0);
       LoadGraphic(BG_GRAPHIC(BG_CODENAME), CHAR_BASE(1));
       LoadPalette(BG_PALETTE(BG_CODENAME), 0);
-      CopyBgMap(SCREEN_ADDR(1), SELF_REL_PTR(&gBgMapOffsets[100]), 0, 0);
+      Menu_CopyBgMap(SCREEN_ADDR(1), SELF_REL_PTR(&gBgMapOffsets[BG_RESULT]), 0, 0);
       PauseAllPaletteAnimations();
-      StartPaletteAnimation(64, 0);
+      StartPaletteAnimation(PANIM_64, 0);
       gWindowRegBuffer.dispcnt &= ~DISPCNT_WIN1_ON;
       if (gStageRun.vm.bgm != BGM_RESULT) {
         if (gStageRun.vm.bgm != MUS_NONE) {
@@ -105,71 +117,71 @@ NON_MATCH bool32 ResultScreen_Update(struct ResultState* p) {
         PlayBGM(BGM_RESULT);
         gStageRun.vm.bgm = BGM_RESULT;
       }
-      gStageRun.vm.transition = TRANSITION_Z | TRANSITION_REVERSE;
-      p->mode[0]++;
+      gStageRun.vm.transition = TRANSITION_Z | TRANSITION_IN;
+      p->state.u8[0]++;
       FALLTHROUGH;
     }
     case 1: {
-      StepPaletteAnimation(64);
+      StepPaletteAnimation(PANIM_64);
       if (gStageRun.vm.transition == TRANSITION_NONE) {
         gPaletteManager.buf[0] = RGB_BLACK;
-        p->mode[1] = 0;
-        p->mode[0]++;
+        p->state.u8[1] = 0;
+        p->state.u8[0]++;
       }
       break;
     }
     case 2: {
-      StepPaletteAnimation(64);
-      if (printPlayerAllScore(p) != TRUE) {
-        p->mode[1] = 0;
-        p->mode[0]++;
+      StepPaletteAnimation(PANIM_64);
+      if (ResultScreen_PrintScores(p) != TRUE) {
+        p->state.u8[1] = 0;
+        p->state.u8[0]++;
       }
       break;
     }
     case 3: {
-      StepPaletteAnimation(64);
-      if (getStageRewardChip(p) != TRUE) {
-        p->mode[1] = 0;
-        p->mode[0]++;
+      StepPaletteAnimation(PANIM_64);
+      if (ResultScreen_GetRewardChip(p) != TRUE) {
+        p->state.u8[1] = 0;
+        p->state.u8[0]++;
       }
       break;
     }
     case 4: {
-      StepPaletteAnimation(64);
-      if (getStageRewardExSkill(p) != TRUE) {
-        p->mode[1] = 0;
-        p->mode[0]++;
+      StepPaletteAnimation(PANIM_64);
+      if (ResultScreen_GetRewardExSkill(p) != TRUE) {
+        p->state.u8[1] = 0;
+        p->state.u8[0]++;
       }
       break;
     }
     case 5: {
-      StepPaletteAnimation(64);
-      if (FUN_080248f0(p) != TRUE) {
-        p->mode[1] = 0;
-        p->mode[0]++;
+      StepPaletteAnimation(PANIM_64);
+      if (ResultScreen_AnalyzeDisks(p) != TRUE) {
+        p->state.u8[1] = 0;
+        p->state.u8[0]++;
       }
       break;
     }
     case 6: {
-      StepPaletteAnimation(64);
+      StepPaletteAnimation(PANIM_64);
       if (gStageRun.vm.bgm != MUS_NONE) {
         FadeOutBGM(gStageRun.vm.bgm & 0xFFFF);
         gStageRun.vm.bgm = MUS_NONE;
       }
-      gStageRun.vm.transition = TRANSITION_Z | TRANSITION_BLACKOUT;
-      p->mode[0]++;
+      gStageRun.vm.transition = TRANSITION_Z | TRANSITION_OUT;
+      p->state.u8[0]++;
       break;
     }
     case 7: {
-      StepPaletteAnimation(64);
+      StepPaletteAnimation(PANIM_64);
       if (gStageRun.vm.transition != TRANSITION_NONE) {
         break;
       }
       gVideoRegBuffer.dispcnt &= ~(DISPCNT_OBJ_ON | DISPCNT_BG1_ON);  // &= 0xEDFF
-      RemovePaletteAnimation(64);
+      RemovePaletteAnimation(PANIM_64);
       ResumeAllPaletteAnimations();
       p->frame = 60;
-      p->mode[0]++;
+      p->state.u8[0]++;
       FALLTHROUGH;
     }
     case 8: {
@@ -186,607 +198,189 @@ NON_MATCH bool32 ResultScreen_Update(struct ResultState* p) {
   ResultScreen_UpdateAndRenderWidget();
   return TRUE;
 #else
-  INCCODE("asm/wip/ResultScreen_Update.inc");
+  INCFUNC("asm/func/ResultScreen_Update.inc");
 #endif
 }
 
-NAKED static bool32 printPlayerAllScore(struct ResultState* p) {
-  asm(".syntax unified\n\
-	push {r4, r5, r6, lr}\n\
-	sub sp, #4\n\
-	adds r5, r0, #0\n\
-	movs r6, #0\n\
-	ldr r0, _0802431C @ =gJoypad\n\
-	ldrh r1, [r0]\n\
-	movs r0, #0xb\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	beq _0802430A\n\
-	movs r6, #1\n\
-	ldr r0, _08024320 @ =0x00004E21\n\
-	strh r0, [r5, #4]\n\
-_0802430A:\n\
-	ldrb r0, [r5, #1]\n\
-	cmp r0, #0x17\n\
-	bls _08024312\n\
-	b _08024774\n\
-_08024312:\n\
-	lsls r0, r0, #2\n\
-	ldr r1, _08024324 @ =_08024328\n\
-	adds r0, r0, r1\n\
-	ldr r0, [r0]\n\
-	mov pc, r0\n\
-	.align 2, 0\n\
-_0802431C: .4byte gJoypad\n\
-_08024320: .4byte 0x00004E21\n\
-_08024324: .4byte _08024328\n\
-_08024328: @ jump table\n\
-	.4byte _08024388 @ case 0\n\
-	.4byte _080243AE @ case 1\n\
-	.4byte _080243C8 @ case 2\n\
-	.4byte _080243F2 @ case 3\n\
-	.4byte _0802444A @ case 4\n\
-	.4byte _08024464 @ case 5\n\
-	.4byte _0802448C @ case 6\n\
-	.4byte _080244BC @ case 7\n\
-	.4byte _080244D6 @ case 8\n\
-	.4byte _08024500 @ case 9\n\
-	.4byte _08024530 @ case 10\n\
-	.4byte _0802454A @ case 11\n\
-	.4byte _08024574 @ case 12\n\
-	.4byte _080245A4 @ case 13\n\
-	.4byte _080245BE @ case 14\n\
-	.4byte _080245E8 @ case 15\n\
-	.4byte _0802461C @ case 16\n\
-	.4byte _08024636 @ case 17\n\
-	.4byte _08024664 @ case 18\n\
-	.4byte _0802467E @ case 19\n\
-	.4byte _080246AA @ case 20\n\
-	.4byte _080246C2 @ case 21\n\
-	.4byte _080246F4 @ case 22\n\
-	.4byte _0802471C @ case 23\n\
-_08024388:\n\
-	ldr r0, _08024724 @ =gScore\n\
-	movs r1, #7\n\
-	ldrsb r1, [r0, r1]\n\
-	lsls r0, r1, #2\n\
-	adds r0, r0, r1\n\
-	movs r1, #0x10\n\
-	movs r2, #2\n\
-	bl printNumOnResultScreen\n\
-	cmp r6, #0\n\
-	bne _080243A4\n\
-	movs r0, #0x34\n\
-	bl PlaySound\n\
-_080243A4:\n\
-	movs r0, #0\n\
-	strh r0, [r5, #4]\n\
-	ldrb r0, [r5, #1]\n\
-	adds r0, #1\n\
-	strb r0, [r5, #1]\n\
-_080243AE:\n\
-	ldrh r0, [r5, #4]\n\
-	adds r0, #1\n\
-	strh r0, [r5, #4]\n\
-	lsls r0, r0, #0x10\n\
-	asrs r0, r0, #0x10\n\
-	cmp r0, #7\n\
-	bgt _080243BE\n\
-	b _08024774\n\
-_080243BE:\n\
-	movs r0, #0\n\
-	strh r0, [r5, #4]\n\
-	ldrb r0, [r5, #1]\n\
-	adds r0, #1\n\
-	strb r0, [r5, #1]\n\
-_080243C8:\n\
-	ldrh r0, [r5, #4]\n\
-	adds r0, #1\n\
-	strh r0, [r5, #4]\n\
-	ldr r0, _08024724 @ =gScore\n\
-	ldrb r0, [r0, #0x16]\n\
-	movs r2, #4\n\
-	ldrsh r1, [r5, r2]\n\
-	movs r2, #2\n\
-	str r2, [sp]\n\
-	movs r2, #3\n\
-	movs r3, #0x18\n\
-	bl CountUpResultScore\n\
-	cmp r0, #1\n\
-	bne _080243E8\n\
-	b _08024774\n\
-_080243E8:\n\
-	movs r0, #0\n\
-	strh r0, [r5, #4]\n\
-	ldrb r0, [r5, #1]\n\
-	adds r0, #1\n\
-	strb r0, [r5, #1]\n\
-_080243F2:\n\
-	ldrh r0, [r5, #4]\n\
-	adds r0, #1\n\
-	strh r0, [r5, #4]\n\
-	lsls r0, r0, #0x10\n\
-	asrs r0, r0, #0x10\n\
-	cmp r0, #0xe\n\
-	bgt _08024402\n\
-	b _08024774\n\
-_08024402:\n\
-	ldr r4, _08024724 @ =gScore\n\
-	ldr r0, [r4, #8]\n\
-	movs r1, #0xe1\n\
-	lsls r1, r1, #4\n\
-	bl __udivsi3\n\
-	movs r1, #0xe\n\
-	movs r2, #3\n\
-	bl printNumOnResultScreen\n\
-	ldr r0, [r4, #8]\n\
-	movs r1, #0x3c\n\
-	bl __udivsi3\n\
-	movs r1, #0x3c\n\
-	bl __umodsi3\n\
-	movs r1, #0x11\n\
-	movs r2, #3\n\
-	bl printNumOnResultScreen\n\
-	movs r0, #0\n\
-	movs r1, #0x10\n\
-	movs r2, #3\n\
-	bl printNumOnResultScreen\n\
-	cmp r6, #0\n\
-	bne _08024440\n\
-	movs r0, #0x34\n\
-	bl PlaySound\n\
-_08024440:\n\
-	movs r0, #0\n\
-	strh r0, [r5, #4]\n\
-	ldrb r0, [r5, #1]\n\
-	adds r0, #1\n\
-	strb r0, [r5, #1]\n\
-_0802444A:\n\
-	ldrh r0, [r5, #4]\n\
-	adds r0, #1\n\
-	strh r0, [r5, #4]\n\
-	lsls r0, r0, #0x10\n\
-	asrs r0, r0, #0x10\n\
-	cmp r0, #7\n\
-	bgt _0802445A\n\
-	b _08024774\n\
-_0802445A:\n\
-	movs r0, #0\n\
-	strh r0, [r5, #4]\n\
-	ldrb r0, [r5, #1]\n\
-	adds r0, #1\n\
-	strb r0, [r5, #1]\n\
-_08024464:\n\
-	ldrh r0, [r5, #4]\n\
-	adds r0, #1\n\
-	strh r0, [r5, #4]\n\
-	ldr r0, _08024724 @ =gScore\n\
-	ldrb r0, [r0, #0x17]\n\
-	movs r2, #4\n\
-	ldrsh r1, [r5, r2]\n\
-	movs r2, #3\n\
-	str r2, [sp]\n\
-	movs r3, #0x18\n\
-	bl CountUpResultScore\n\
-	cmp r0, #1\n\
-	bne _08024482\n\
-	b _08024774\n\
-_08024482:\n\
-	movs r0, #0\n\
-	strh r0, [r5, #4]\n\
-	ldrb r0, [r5, #1]\n\
-	adds r0, #1\n\
-	strb r0, [r5, #1]\n\
-_0802448C:\n\
-	ldrh r0, [r5, #4]\n\
-	adds r0, #1\n\
-	strh r0, [r5, #4]\n\
-	lsls r0, r0, #0x10\n\
-	asrs r0, r0, #0x10\n\
-	cmp r0, #0xe\n\
-	bgt _0802449C\n\
-	b _08024774\n\
-_0802449C:\n\
-	ldr r0, _08024724 @ =gScore\n\
-	ldrh r0, [r0, #0xc]\n\
-	movs r1, #0x11\n\
-	movs r2, #4\n\
-	bl printNumOnResultScreen\n\
-	cmp r6, #0\n\
-	bne _080244B2\n\
-	movs r0, #0x34\n\
-	bl PlaySound\n\
-_080244B2:\n\
-	movs r0, #0\n\
-	strh r0, [r5, #4]\n\
-	ldrb r0, [r5, #1]\n\
-	adds r0, #1\n\
-	strb r0, [r5, #1]\n\
-_080244BC:\n\
-	ldrh r0, [r5, #4]\n\
-	adds r0, #1\n\
-	strh r0, [r5, #4]\n\
-	lsls r0, r0, #0x10\n\
-	asrs r0, r0, #0x10\n\
-	cmp r0, #7\n\
-	bgt _080244CC\n\
-	b _08024774\n\
-_080244CC:\n\
-	movs r0, #0\n\
-	strh r0, [r5, #4]\n\
-	ldrb r0, [r5, #1]\n\
-	adds r0, #1\n\
-	strb r0, [r5, #1]\n\
-_080244D6:\n\
-	ldrh r0, [r5, #4]\n\
-	adds r0, #1\n\
-	strh r0, [r5, #4]\n\
-	ldr r0, _08024724 @ =gScore\n\
-	ldrb r0, [r0, #0x18]\n\
-	movs r2, #4\n\
-	ldrsh r1, [r5, r2]\n\
-	movs r2, #4\n\
-	str r2, [sp]\n\
-	movs r2, #3\n\
-	movs r3, #0x18\n\
-	bl CountUpResultScore\n\
-	cmp r0, #1\n\
-	bne _080244F6\n\
-	b _08024774\n\
-_080244F6:\n\
-	movs r0, #0\n\
-	strh r0, [r5, #4]\n\
-	ldrb r0, [r5, #1]\n\
-	adds r0, #1\n\
-	strb r0, [r5, #1]\n\
-_08024500:\n\
-	ldrh r0, [r5, #4]\n\
-	adds r0, #1\n\
-	strh r0, [r5, #4]\n\
-	lsls r0, r0, #0x10\n\
-	asrs r0, r0, #0x10\n\
-	cmp r0, #0xe\n\
-	bgt _08024510\n\
-	b _08024774\n\
-_08024510:\n\
-	ldr r0, _08024724 @ =gScore\n\
-	ldrh r0, [r0, #0xe]\n\
-	movs r1, #0x11\n\
-	movs r2, #5\n\
-	bl printNumOnResultScreen\n\
-	cmp r6, #0\n\
-	bne _08024526\n\
-	movs r0, #0x34\n\
-	bl PlaySound\n\
-_08024526:\n\
-	movs r0, #0\n\
-	strh r0, [r5, #4]\n\
-	ldrb r0, [r5, #1]\n\
-	adds r0, #1\n\
-	strb r0, [r5, #1]\n\
-_08024530:\n\
-	ldrh r0, [r5, #4]\n\
-	adds r0, #1\n\
-	strh r0, [r5, #4]\n\
-	lsls r0, r0, #0x10\n\
-	asrs r0, r0, #0x10\n\
-	cmp r0, #7\n\
-	bgt _08024540\n\
-	b _08024774\n\
-_08024540:\n\
-	movs r0, #0\n\
-	strh r0, [r5, #4]\n\
-	ldrb r0, [r5, #1]\n\
-	adds r0, #1\n\
-	strb r0, [r5, #1]\n\
-_0802454A:\n\
-	ldrh r0, [r5, #4]\n\
-	adds r0, #1\n\
-	strh r0, [r5, #4]\n\
-	ldr r0, _08024724 @ =gScore\n\
-	ldrb r0, [r0, #0x19]\n\
-	movs r2, #4\n\
-	ldrsh r1, [r5, r2]\n\
-	movs r2, #5\n\
-	str r2, [sp]\n\
-	movs r2, #3\n\
-	movs r3, #0x18\n\
-	bl CountUpResultScore\n\
-	cmp r0, #1\n\
-	bne _0802456A\n\
-	b _08024774\n\
-_0802456A:\n\
-	movs r0, #0\n\
-	strh r0, [r5, #4]\n\
-	ldrb r0, [r5, #1]\n\
-	adds r0, #1\n\
-	strb r0, [r5, #1]\n\
-_08024574:\n\
-	ldrh r0, [r5, #4]\n\
-	adds r0, #1\n\
-	strh r0, [r5, #4]\n\
-	lsls r0, r0, #0x10\n\
-	asrs r0, r0, #0x10\n\
-	cmp r0, #0xe\n\
-	bgt _08024584\n\
-	b _08024774\n\
-_08024584:\n\
-	ldr r0, _08024724 @ =gScore\n\
-	ldrh r0, [r0, #0x14]\n\
-	movs r1, #0x11\n\
-	movs r2, #6\n\
-	bl printNumOnResultScreen\n\
-	cmp r6, #0\n\
-	bne _0802459A\n\
-	movs r0, #0x34\n\
-	bl PlaySound\n\
-_0802459A:\n\
-	movs r0, #0\n\
-	strh r0, [r5, #4]\n\
-	ldrb r0, [r5, #1]\n\
-	adds r0, #1\n\
-	strb r0, [r5, #1]\n\
-_080245A4:\n\
-	ldrh r0, [r5, #4]\n\
-	adds r0, #1\n\
-	strh r0, [r5, #4]\n\
-	lsls r0, r0, #0x10\n\
-	asrs r0, r0, #0x10\n\
-	cmp r0, #7\n\
-	bgt _080245B4\n\
-	b _08024774\n\
-_080245B4:\n\
-	movs r0, #0\n\
-	strh r0, [r5, #4]\n\
-	ldrb r0, [r5, #1]\n\
-	adds r0, #1\n\
-	strb r0, [r5, #1]\n\
-_080245BE:\n\
-	ldrh r0, [r5, #4]\n\
-	adds r0, #1\n\
-	strh r0, [r5, #4]\n\
-	ldr r0, _08024724 @ =gScore\n\
-	ldrb r0, [r0, #0x1a]\n\
-	movs r2, #4\n\
-	ldrsh r1, [r5, r2]\n\
-	movs r2, #6\n\
-	str r2, [sp]\n\
-	movs r2, #3\n\
-	movs r3, #0x18\n\
-	bl CountUpResultScore\n\
-	cmp r0, #1\n\
-	bne _080245DE\n\
-	b _08024774\n\
-_080245DE:\n\
-	movs r0, #0\n\
-	strh r0, [r5, #4]\n\
-	ldrb r0, [r5, #1]\n\
-	adds r0, #1\n\
-	strb r0, [r5, #1]\n\
-_080245E8:\n\
-	ldrh r0, [r5, #4]\n\
-	adds r0, #1\n\
-	strh r0, [r5, #4]\n\
-	lsls r0, r0, #0x10\n\
-	asrs r0, r0, #0x10\n\
-	cmp r0, #0xe\n\
-	bgt _080245F8\n\
-	b _08024774\n\
-_080245F8:\n\
-	ldr r0, _08024724 @ =gScore\n\
-	ldr r0, [r0]\n\
-	adds r0, #0x4c\n\
-	ldrb r0, [r0]\n\
-	movs r1, #0x11\n\
-	movs r2, #7\n\
-	bl printNumOnResultScreen\n\
-	cmp r6, #0\n\
-	bne _08024612\n\
-	movs r0, #0x34\n\
-	bl PlaySound\n\
-_08024612:\n\
-	movs r0, #0\n\
-	strh r0, [r5, #4]\n\
-	ldrb r0, [r5, #1]\n\
-	adds r0, #1\n\
-	strb r0, [r5, #1]\n\
-_0802461C:\n\
-	ldrh r0, [r5, #4]\n\
-	adds r0, #1\n\
-	strh r0, [r5, #4]\n\
-	lsls r0, r0, #0x10\n\
-	asrs r0, r0, #0x10\n\
-	cmp r0, #7\n\
-	bgt _0802462C\n\
-	b _08024774\n\
-_0802462C:\n\
-	movs r0, #0\n\
-	strh r0, [r5, #4]\n\
-	ldrb r0, [r5, #1]\n\
-	adds r0, #1\n\
-	strb r0, [r5, #1]\n\
-_08024636:\n\
-	ldrh r0, [r5, #4]\n\
-	adds r0, #1\n\
-	strh r0, [r5, #4]\n\
-	ldr r0, _08024724 @ =gScore\n\
-	ldrb r0, [r0, #0x1b]\n\
-	lsls r0, r0, #0x18\n\
-	asrs r0, r0, #0x18\n\
-	movs r2, #4\n\
-	ldrsh r1, [r5, r2]\n\
-	movs r2, #7\n\
-	str r2, [sp]\n\
-	movs r2, #3\n\
-	movs r3, #0x18\n\
-	bl CountUpResultScore\n\
-	cmp r0, #1\n\
-	bne _0802465A\n\
-	b _08024774\n\
-_0802465A:\n\
-	movs r0, #0\n\
-	strh r0, [r5, #4]\n\
-	ldrb r0, [r5, #1]\n\
-	adds r0, #1\n\
-	strb r0, [r5, #1]\n\
-_08024664:\n\
-	ldrh r0, [r5, #4]\n\
-	adds r0, #1\n\
-	strh r0, [r5, #4]\n\
-	lsls r0, r0, #0x10\n\
-	asrs r0, r0, #0x10\n\
-	cmp r0, #0xe\n\
-	bgt _08024674\n\
-	b _08024774\n\
-_08024674:\n\
-	movs r0, #0\n\
-	strh r0, [r5, #4]\n\
-	ldrb r0, [r5, #1]\n\
-	adds r0, #1\n\
-	strb r0, [r5, #1]\n\
-_0802467E:\n\
-	ldrh r0, [r5, #4]\n\
-	adds r0, #1\n\
-	strh r0, [r5, #4]\n\
-	ldr r0, _08024724 @ =gScore\n\
-	ldrb r0, [r0, #5]\n\
-	lsls r0, r0, #0x18\n\
-	asrs r0, r0, #0x18\n\
-	movs r2, #4\n\
-	ldrsh r1, [r5, r2]\n\
-	movs r2, #9\n\
-	str r2, [sp]\n\
-	movs r2, #3\n\
-	movs r3, #0x18\n\
-	bl CountUpResultScore\n\
-	cmp r0, #1\n\
-	beq _08024774\n\
-	movs r0, #0\n\
-	strh r0, [r5, #4]\n\
-	ldrb r0, [r5, #1]\n\
-	adds r0, #1\n\
-	strb r0, [r5, #1]\n\
-_080246AA:\n\
-	ldrh r0, [r5, #4]\n\
-	adds r0, #1\n\
-	strh r0, [r5, #4]\n\
-	lsls r0, r0, #0x10\n\
-	asrs r0, r0, #0x10\n\
-	cmp r0, #0xe\n\
-	ble _08024774\n\
-	movs r0, #0\n\
-	strh r0, [r5, #4]\n\
-	ldrb r0, [r5, #1]\n\
-	adds r0, #1\n\
-	strb r0, [r5, #1]\n\
-_080246C2:\n\
-	ldrh r0, [r5, #4]\n\
-	adds r0, #1\n\
-	strh r0, [r5, #4]\n\
-	ldr r0, _08024724 @ =gScore\n\
-	ldr r1, [r0]\n\
-	movs r2, #0xa\n\
-	ldrsh r0, [r1, r2]\n\
-	ldrb r1, [r1, #0x10]\n\
-	bl __divsi3\n\
-	movs r2, #4\n\
-	ldrsh r1, [r5, r2]\n\
-	movs r2, #0xa\n\
-	str r2, [sp]\n\
-	movs r2, #3\n\
-	movs r3, #0x18\n\
-	bl CountUpResultScore\n\
-	cmp r0, #1\n\
-	beq _08024774\n\
-	movs r0, #0\n\
-	strh r0, [r5, #4]\n\
-	ldrb r0, [r5, #1]\n\
-	adds r0, #1\n\
-	strb r0, [r5, #1]\n\
-_080246F4:\n\
-	ldrh r0, [r5, #4]\n\
-	adds r0, #1\n\
-	strh r0, [r5, #4]\n\
-	lsls r0, r0, #0x10\n\
-	asrs r0, r0, #0x10\n\
-	cmp r0, #0x1d\n\
-	ble _08024774\n\
-	ldr r0, _08024724 @ =gScore\n\
-	ldr r0, [r0]\n\
-	ldrb r0, [r0, #1]\n\
-	bl PrintResultRank\n\
-	movs r0, #0x1d\n\
-	bl PlaySound\n\
-	movs r0, #0\n\
-	strh r0, [r5, #6]\n\
-	ldrb r0, [r5, #1]\n\
-	adds r0, #1\n\
-	strb r0, [r5, #1]\n\
-_0802471C:\n\
-	ldrh r0, [r5, #6]\n\
-	adds r0, #1\n\
-	strh r0, [r5, #6]\n\
-	b _08024728\n\
-	.align 2, 0\n\
-_08024724: .4byte gScore\n\
-_08024728:\n\
-	lsls r0, r0, #0x10\n\
-	asrs r0, r0, #0x10\n\
-	cmp r0, #0x3b\n\
-	ble _08024774\n\
-	ldr r0, _08024744 @ =gStageRun\n\
-	ldrh r0, [r0]\n\
-	cmp r0, #0x10\n\
-	beq _0802474C\n\
-	ldr r0, _08024748 @ =gScore\n\
-	ldr r1, [r0]\n\
-	ldrb r0, [r1, #4]\n\
-	strb r0, [r5, #0x18]\n\
-	ldrb r0, [r1, #2]\n\
-	b _08024756\n\
-	.align 2, 0\n\
-_08024744: .4byte gStageRun\n\
-_08024748: .4byte gScore\n\
-_0802474C:\n\
-	ldr r0, _08024770 @ =gScore\n\
-	ldr r1, [r0]\n\
-	ldrb r0, [r1, #9]\n\
-	strb r0, [r5, #0x18]\n\
-	ldrb r0, [r1, #8]\n\
-_08024756:\n\
-	strb r0, [r5, #0x19]\n\
-	adds r0, r5, #0\n\
-	bl PrintCodeName1\n\
-	adds r0, r5, #0\n\
-	bl PrintCodeName2\n\
-	movs r0, #0xc7\n\
-	bl PlaySound\n\
-	movs r0, #0\n\
-	b _08024776\n\
-	.align 2, 0\n\
-_08024770: .4byte gScore\n\
-_08024774:\n\
-	movs r0, #1\n\
-_08024776:\n\
-	add sp, #4\n\
-	pop {r4, r5, r6}\n\
-	pop {r1}\n\
-	bx r1\n\
- .syntax divided\n");
+// リザルト画面のスコアを項目ごとに数え上げて出し, 最後にランクと称号を出す
+static bool32 ResultScreen_PrintScores(ResultState* p) {
+  bool32 skip = FALSE;
+
+  // A, B, START で待ちを飛ばして一気に出す
+  if (gInput[0].held & (A_BUTTON | B_BUTTON | START_BUTTON)) {
+    skip = TRUE;
+    p->frame = 20001;
+  }
+
+  switch (p->state.u8[1]) {
+    case 0: {
+      ResultScreen_PrintNumber(gScore.missionPoint * 5, 16, 2);
+      if (!skip) PlaySound(SE_RESULT);
+      p->frame = 0;
+      p->state.u8[1]++;
+    }
+    case 1: {
+      if (++p->frame <= 7) break;
+      p->frame = 0;
+      p->state.u8[1]++;
+    }
+    case 2: {
+      p->frame++;
+      if (ResultScreen_CountUpScore(gScore.eachScore[0], p->frame, 3, 24, 2) == TRUE) break;
+      p->frame = 0;
+      p->state.u8[1]++;
+    }
+    case 3: {
+      if (++p->frame <= 14) break;
+      ResultScreen_PrintNumber(gScore.clearTime / 3600, 14, 3);
+      ResultScreen_PrintNumber(gScore.clearTime / 60 % 60, 17, 3);
+      ResultScreen_PrintNumber(0, 16, 3);
+      if (!skip) PlaySound(SE_RESULT);
+      p->frame = 0;
+      p->state.u8[1]++;
+    }
+    case 4: {
+      if (++p->frame <= 7) break;
+      p->frame = 0;
+      p->state.u8[1]++;
+    }
+    case 5: {
+      p->frame++;
+      if (ResultScreen_CountUpScore(gScore.eachScore[1], p->frame, 3, 24, 3) == TRUE) break;
+      p->frame = 0;
+      p->state.u8[1]++;
+    }
+    case 6: {
+      if (++p->frame <= 14) break;
+      ResultScreen_PrintNumber(gScore.enemyCount, 17, 4);
+      if (!skip) PlaySound(SE_RESULT);
+      p->frame = 0;
+      p->state.u8[1]++;
+    }
+    case 7: {
+      if (++p->frame <= 7) break;
+      p->frame = 0;
+      p->state.u8[1]++;
+    }
+    case 8: {
+      p->frame++;
+      if (ResultScreen_CountUpScore(gScore.eachScore[2], p->frame, 3, 24, 4) == TRUE) break;
+      p->frame = 0;
+      p->state.u8[1]++;
+    }
+    case 9: {
+      if (++p->frame <= 14) break;
+      ResultScreen_PrintNumber(gScore.totalDamage, 17, 5);
+      if (!skip) PlaySound(SE_RESULT);
+      p->frame = 0;
+      p->state.u8[1]++;
+    }
+    case 10: {
+      if (++p->frame <= 7) break;
+      p->frame = 0;
+      p->state.u8[1]++;
+    }
+    case 11: {
+      p->frame++;
+      if (ResultScreen_CountUpScore(gScore.eachScore[3], p->frame, 3, 24, 5) == TRUE) break;
+      p->frame = 0;
+      p->state.u8[1]++;
+    }
+    case 12: {
+      if (++p->frame <= 14) break;
+      ResultScreen_PrintNumber(gScore.retryCount, 17, 6);
+      if (!skip) PlaySound(SE_RESULT);
+      p->frame = 0;
+      p->state.u8[1]++;
+    }
+    case 13: {
+      if (++p->frame <= 7) break;
+      p->frame = 0;
+      p->state.u8[1]++;
+    }
+    case 14: {
+      p->frame++;
+      if (ResultScreen_CountUpScore(gScore.eachScore[4], p->frame, 3, 24, 6) == TRUE) break;
+      p->frame = 0;
+      p->state.u8[1]++;
+    }
+    case 15: {
+      if (++p->frame <= 14) break;
+      ResultScreen_PrintNumber((gScore.total)->fusionCount, 17, 7);
+      if (!skip) PlaySound(SE_RESULT);
+      p->frame = 0;
+      p->state.u8[1]++;
+    }
+    case 16: {
+      if (++p->frame <= 7) break;
+      p->frame = 0;
+      p->state.u8[1]++;
+    }
+    case 17: {
+      p->frame++;
+      if (ResultScreen_CountUpScore((s8)gScore.eachScore[5], p->frame, 3, 24, 7) == TRUE) break;
+      p->frame = 0;
+      p->state.u8[1]++;
+    }
+    case 18: {
+      if (++p->frame <= 14) break;
+      p->frame = 0;
+      p->state.u8[1]++;
+    }
+    case 19: {
+      p->frame++;
+      if (ResultScreen_CountUpScore(gScore.resultScore, p->frame, 3, 24, 9) == TRUE) break;
+      p->frame = 0;
+      p->state.u8[1]++;
+    }
+    case 20: {
+      if (++p->frame <= 14) break;
+      p->frame = 0;
+      p->state.u8[1]++;
+    }
+    case 21: {
+      p->frame++;
+      if (ResultScreen_CountUpScore((gScore.total)->scoreSum / (gScore.total)->clearCount, p->frame, 3, 24, 10) == TRUE) break;
+      p->frame = 0;
+      p->state.u8[1]++;
+    }
+    case 22: {
+      if (++p->frame <= 29) break;
+      ResultScreen_PrintRank((gScore.total)->rank);
+      PlaySound(SE_CUTSCENE);
+      p->subCount = 0;
+      p->state.u8[1]++;
+    }
+    case 23: {
+      if (++p->subCount <= 59) break;
+      if (gStageRun.id != ST_WEILS_LABO) {
+        p->codenamePrefix = (gScore.total)->codenamePrefix;
+        p->codenameSuffix = (gScore.total)->codenameSuffix;
+      } else {
+        p->codenamePrefix = (gScore.total)->clearCodenamePrefix;
+        p->codenameSuffix = (gScore.total)->clearCodenameSuffix;
+      }
+      ResultScreen_PrintCodenameFirst(p);
+      ResultScreen_PrintCodenameSecond(p);
+      PlaySound(SE_UNK_c7);
+      return FALSE;
+    }
+  }
+  return TRUE;
 }
 
-#define PLAYER_STATE(z) (&((z)->unk_b4))
+#define PLAYER_STATE(z) (&ZERO_B4D(z))
 
 /**
  * @brief ステージ報酬のチップを獲得する
  * @return TRUE: get new chip, FALSE: already have chip or no chip
  * @note 0x08024780
  */
-static bool32 getStageRewardChip(struct ResultState* p) {
-  struct GameState* g = &gGameState;
-  struct Zero* player = g->z2;
+static bool32 ResultScreen_GetRewardChip(ResultState* p) {
+  GameState* g = &gGameState;
+  Player* player = g->z2;
 
-  if (p->mode[1] == 0) {
+  if (p->state.u8[1] == 0) {
     if (sStageChipTypes[gStageRun.id] != STAGE_CHIP_NONE) {
       switch (sStageChipTypes[gStageRun.id]) {
         case STAGE_CHIP_HEAD: {
@@ -817,37 +411,37 @@ static bool32 getStageRewardChip(struct ResultState* p) {
           break;
         }
       }
-      PrintResultInline(sUnlockEquipTextIDs[gStageRun.id], 0);
-      p->mode[1]++;
+      MsgWin_ShowResult(sUnlockEquipMsgIDs[gStageRun.id], 0);
+      p->state.u8[1]++;
     }
   }
 
-  if (((&gTextWindow.text)->mode) != 0) {
+  if (IS_MSG_OPEN()) {
     return TRUE;
   }
   return FALSE;
 }
 
-static bool32 getStageRewardExSkill(struct ResultState* p) {
-  struct GameState* g = &gGameState;
-  struct Zero* player = g->z2;
+static bool32 ResultScreen_GetRewardExSkill(ResultState* p) {
+  GameState* g = &gGameState;
+  Player* player = g->z2;
 
-  if ((PLAYER_STATE(player)->status).menuZeroColor == MZC_HARD) return FALSE;
+  if ((PLAYER_STATE(player)->status).playerGameMode == GAMEMODE_HARD) return FALSE;
 
-  if (p->mode[1] == 0) {
+  if (p->state.u8[1] == 0) {
     u32 id = sStageRewardExSkills[gStageRun.id];
     if ((id != EXSKILL_ID_NONE) && (p->rank >= RANK_A)) {
       if (((PLAYER_STATE(player)->status).unlockedExSkill & (1 << id)) >> id) {
         return FALSE;
       }
       (PLAYER_STATE(player)->status).unlockedExSkill |= (1 << id);
-      PrintResultInline(sUnlockExSkillTextIDs[gStageRun.id], 0);
+      MsgWin_ShowResult(sUnlockExSkillMsgIDs[gStageRun.id], 0);
       p->unk_0c = 1;
     }
-    p->mode[1]++;
+    p->state.u8[1]++;
   }
 
-  if (((&gTextWindow.text)->mode) != 0) {
+  if (IS_MSG_OPEN()) {
     return TRUE;
   }
   return FALSE;
@@ -855,522 +449,223 @@ static bool32 getStageRewardExSkill(struct ResultState* p) {
 
 #undef PLAYER_STATE
 
-// 0x080248f0
-NAKED static bool32 FUN_080248f0(struct ResultState* p) {
-  asm(".syntax unified\n\
-	push {r4, r5, lr}\n\
-	adds r4, r0, #0\n\
-	ldrb r5, [r4, #1]\n\
-	cmp r5, #0\n\
-	bne _0802491A\n\
-	movs r1, #0\n\
-	movs r2, #0\n\
-	bl CreateSquareCursor\n\
-	str r0, [r4, #0x14]\n\
-	adds r0, #0x74\n\
-	movs r1, #0x18\n\
-	strh r1, [r0]\n\
-	ldr r0, [r4, #0x14]\n\
-	adds r0, #0x76\n\
-	movs r1, #0x72\n\
-	strh r1, [r0]\n\
-	strh r5, [r4, #6]\n\
-	ldrb r0, [r4, #1]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #1]\n\
-_0802491A:\n\
-	ldr r0, _0802494C @ =gTextWindow+8\n\
-	ldrh r0, [r0, #2]\n\
-	cmp r0, #0\n\
-	beq _08024924\n\
-	b _08024A64\n\
-_08024924:\n\
-	movs r5, #0\n\
-	ldrh r2, [r4, #6]\n\
-	strh r2, [r4, #4]\n\
-	ldr r0, _08024950 @ =gStageDiskManager\n\
-	ldrb r1, [r0, #0xe]\n\
-	adds r3, r0, #0\n\
-	cmp r1, #0\n\
-	beq _0802497C\n\
-	ldr r0, _08024954 @ =gJoypad\n\
-	ldrh r1, [r0, #6]\n\
-	movs r0, #0x20\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	beq _0802495C\n\
-	lsls r0, r2, #0x10\n\
-	cmp r0, #0\n\
-	beq _08024958\n\
-	subs r0, r2, #1\n\
-	b _0802495A\n\
-	.align 2, 0\n\
-_0802494C: .4byte gTextWindow+8\n\
-_08024950: .4byte gStageDiskManager\n\
-_08024954: .4byte gJoypad\n\
-_08024958:\n\
-	ldrb r0, [r3, #0xe]\n\
-_0802495A:\n\
-	strh r0, [r4, #6]\n\
-_0802495C:\n\
-	ldr r0, _080249DC @ =gJoypad\n\
-	ldrh r1, [r0, #6]\n\
-	movs r0, #0x10\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	beq _0802497C\n\
-	ldrh r0, [r4, #6]\n\
-	adds r0, #1\n\
-	strh r0, [r4, #6]\n\
-	movs r1, #6\n\
-	ldrsh r0, [r4, r1]\n\
-	ldrb r3, [r3, #0xe]\n\
-	cmp r0, r3\n\
-	ble _0802497C\n\
-	movs r0, #0\n\
-	strh r0, [r4, #6]\n\
-_0802497C:\n\
-	movs r2, #4\n\
-	ldrsh r1, [r4, r2]\n\
-	movs r2, #6\n\
-	ldrsh r0, [r4, r2]\n\
-	cmp r1, r0\n\
-	beq _0802498E\n\
-	movs r0, #1\n\
-	bl PlaySound\n\
-_0802498E:\n\
-	movs r1, #6\n\
-	ldrsh r0, [r4, r1]\n\
-	cmp r0, #0\n\
-	beq _08024A0E\n\
-	ldr r0, _080249DC @ =gJoypad\n\
-	ldrh r2, [r0, #4]\n\
-	movs r3, #1\n\
-	adds r1, r3, #0\n\
-	ands r1, r2\n\
-	cmp r1, #0\n\
-	beq _080249F4\n\
-	ldr r1, _080249E0 @ =gStageDiskManager\n\
-	movs r2, #6\n\
-	ldrsh r0, [r4, r2]\n\
-	adds r0, r1, r0\n\
-	ldrb r2, [r0, #3]\n\
-	ldr r0, [r1]\n\
-	lsrs r1, r2, #2\n\
-	adds r0, r0, r1\n\
-	ldrb r1, [r0]\n\
-	movs r0, #3\n\
-	ands r0, r2\n\
-	adds r0, #4\n\
-	asrs r1, r0\n\
-	ands r1, r3\n\
-	cmp r1, #0\n\
-	bne _080249EC\n\
-	ldr r0, _080249E4 @ =gGameState\n\
-	adds r1, r2, #0\n\
-	movs r2, #1\n\
-	bl OpenSecretDisk\n\
-	lsls r0, r0, #0x10\n\
-	lsrs r5, r0, #0x10\n\
-	cmp r5, #0\n\
-	bne _080249FE\n\
-	ldr r5, _080249E8 @ =0x00000101\n\
-	b _080249FE\n\
-	.align 2, 0\n\
-_080249DC: .4byte gJoypad\n\
-_080249E0: .4byte gStageDiskManager\n\
-_080249E4: .4byte gGameState\n\
-_080249E8: .4byte 0x00000101\n\
-_080249EC:\n\
-	movs r0, #4\n\
-	bl PlaySound\n\
-	b _080249FE\n\
-_080249F4:\n\
-	movs r0, #0xa\n\
-	ands r0, r2\n\
-	cmp r0, #0\n\
-	beq _080249FE\n\
-	strh r1, [r4, #6]\n\
-_080249FE:\n\
-	ldr r1, [r4, #0x14]\n\
-	movs r2, #6\n\
-	ldrsh r0, [r4, r2]\n\
-	lsls r0, r0, #4\n\
-	adds r0, #0x20\n\
-	adds r1, #0x74\n\
-	strh r0, [r1]\n\
-	b _08024A2C\n\
-_08024A0E:\n\
-	ldr r0, [r4, #0x14]\n\
-	adds r0, #0x74\n\
-	movs r1, #0x18\n\
-	strh r1, [r0]\n\
-	ldr r0, _08024A28 @ =gJoypad\n\
-	ldrh r1, [r0, #4]\n\
-	movs r0, #0xb\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	beq _08024A2C\n\
-	movs r0, #0\n\
-	b _08024A66\n\
-	.align 2, 0\n\
-_08024A28: .4byte gJoypad\n\
-_08024A2C:\n\
-	cmp r5, #0\n\
-	beq _08024A4E\n\
-	ldr r0, _08024A40 @ =0x00000101\n\
-	cmp r5, r0\n\
-	bne _08024A44\n\
-	adds r0, r5, #0\n\
-	movs r1, #1\n\
-	bl PrintResultInline\n\
-	b _08024A64\n\
-	.align 2, 0\n\
-_08024A40: .4byte 0x00000101\n\
-_08024A44:\n\
-	adds r0, r5, #0\n\
-	movs r1, #0\n\
-	bl PrintResultInline\n\
-	b _08024A64\n\
-_08024A4E:\n\
-	ldr r0, _08024A6C @ =StringOfsTable\n\
-	movs r1, #0xee\n\
-	lsls r1, r1, #2\n\
-	adds r0, r0, r1\n\
-	ldrh r0, [r0]\n\
-	ldr r1, _08024A70 @ =gStringData\n\
-	adds r0, r0, r1\n\
-	movs r1, #1\n\
-	movs r2, #0x12\n\
-	bl PrintString\n\
-_08024A64:\n\
-	movs r0, #1\n\
-_08024A66:\n\
-	pop {r4, r5}\n\
-	pop {r1}\n\
-	bx r1\n\
-	.align 2, 0\n\
-_08024A6C: .4byte StringOfsTable\n\
-_08024A70: .4byte gStringData\n\
- .syntax divided\n");
+// 0x080248F0
+// そのステージで拾ったシークレットディスクを一覧から選んでその場で解析させる
+static bool32 ResultScreen_AnalyzeDisks(ResultState* p) {
+  u16 result;
+
+  if (p->state.u8[1] == 0) {
+    p->cursor = (SquareCursorWidget*)CreateSquareCursor((GameState*)p, FALSE, 0);
+    p->cursor->px = 24;
+    p->cursor->py = 114;
+    p->subCount = 0;
+    p->state.u8[1]++;
+  }
+
+  if (IS_MSG_OPEN()) {
+    return TRUE;
+  }
+
+  result = 0;
+  p->frame = p->subCount;
+  if (gStageDiskManager.stageDiskCount != 0) {
+    if (gInput[0].repeat & DPAD_LEFT) {
+      if (p->subCount != 0) {
+        p->subCount--;
+      } else {
+        p->subCount = gStageDiskManager.stageDiskCount;
+      }
+    }
+    if (gInput[0].repeat & DPAD_RIGHT) {
+      p->subCount++;
+      if (p->subCount > gStageDiskManager.stageDiskCount) p->subCount = 0;
+    }
+  }
+  if (p->frame != p->subCount) PlaySound(SE_CURSOR);
+
+  if (p->subCount != 0) {
+    if (gInput[0].pressed & A_BUTTON) {
+      u8 id = gStageDiskManager.stageDiskIDs[p->subCount - 1];
+      if (!(IS_DISK_ANALYZED(gStageDiskManager.disk, id))) {
+        result = SecretDisk_Open(&gGameState, id, TRUE);
+        if (result == 0) result = 0x101;
+      } else {
+        PlaySound(SE_NOT_ALLOWED);
+      }
+    } else if (gInput[0].pressed & (B_BUTTON | START_BUTTON)) {
+      p->subCount = 0;
+    }
+    p->cursor->px = p->subCount * 16 + 32;
+  } else {
+    p->cursor->px = 24;
+    if (gInput[0].pressed & (A_BUTTON | B_BUTTON | START_BUTTON)) {
+      return FALSE;
+    }
+  }
+
+  if (result != 0) {
+    if (result == 0x101) {
+      MsgWin_ShowResult(result, TRUE);
+    } else {
+      MsgWin_ShowResult(result, FALSE);
+    }
+  } else {
+    TextPrinter_Print(STRING(STR_DISK_ANALYSIS_GUIDE), 1, 18);
+  }
+  return TRUE;
 }
 
 /*
   リザルト画面用の数値描画関数
   数値nを(8*x px, 8*y px)に描画
 */
-NAKED static void printNumOnResultScreen(s32 n, u8 x8, u8 y8) {
-  asm(".syntax unified\n\
-	push {r4, r5, r6, r7, lr}\n\
-	mov r7, sl\n\
-	mov r6, sb\n\
-	mov r5, r8\n\
-	push {r5, r6, r7}\n\
-	sub sp, #0x10\n\
-	mov sb, r0\n\
-	lsls r1, r1, #0x18\n\
-	lsrs r1, r1, #0x18\n\
-	str r1, [sp]\n\
-	lsls r2, r2, #0x18\n\
-	lsrs r2, r2, #0x18\n\
-	str r2, [sp, #4]\n\
-	mov r6, sb\n\
-	cmp r6, #0\n\
-	bge _08024A96\n\
-	rsbs r6, r6, #0\n\
-_08024A96:\n\
-	movs r1, #1\n\
-	movs r4, #0xa\n\
-	cmp r6, #0xa\n\
-	blo _08024AAE\n\
-_08024A9E:\n\
-	adds r0, r1, #1\n\
-	lsls r0, r0, #0x10\n\
-	lsrs r1, r0, #0x10\n\
-	lsls r0, r4, #2\n\
-	adds r0, r0, r4\n\
-	lsls r4, r0, #1\n\
-	cmp r6, r4\n\
-	bhs _08024A9E\n\
-_08024AAE:\n\
-	mov r0, sb\n\
-	cmp r0, #0\n\
-	bge _08024ABC\n\
-	adds r0, r1, #1\n\
-	lsls r0, r0, #0x10\n\
-	lsrs r4, r0, #0x10\n\
-	b _08024ABE\n\
-_08024ABC:\n\
-	adds r4, r1, #0\n\
-_08024ABE:\n\
-	lsls r5, r4, #1\n\
-	adds r0, r5, #0\n\
-	bl Malloc\n\
-	mov r8, r0\n\
-	cmp r0, #0\n\
-	beq _08024B38\n\
-	mov sl, r5\n\
-	mov r1, sb\n\
-	lsrs r7, r1, #0x1f\n\
-	ldr r2, [sp]\n\
-	subs r2, r2, r4\n\
-	str r2, [sp, #0xc]\n\
-	ldr r0, [sp, #4]\n\
-	lsls r0, r0, #5\n\
-	str r0, [sp, #8]\n\
-	cmp r4, r7\n\
-	bls _08024B0A\n\
-	mov r0, sl\n\
-	subs r0, #2\n\
-	mov r1, r8\n\
-	adds r5, r0, r1\n\
-_08024AEA:\n\
-	adds r0, r6, #0\n\
-	movs r1, #0xa\n\
-	bl __umodsi3\n\
-	ldr r2, _08024B48 @ =0x00005167\n\
-	adds r0, r0, r2\n\
-	strh r0, [r5]\n\
-	subs r5, #2\n\
-	subs r4, #1\n\
-	adds r0, r6, #0\n\
-	movs r1, #0xa\n\
-	bl __udivsi3\n\
-	adds r6, r0, #0\n\
-	cmp r4, r7\n\
-	bhi _08024AEA\n\
-_08024B0A:\n\
-	mov r0, sb\n\
-	cmp r0, #0\n\
-	bge _08024B18\n\
-	ldr r1, _08024B4C @ =0x00005174\n\
-	adds r0, r1, #0\n\
-	mov r2, r8\n\
-	strh r0, [r2]\n\
-_08024B18:\n\
-	ldr r1, _08024B50 @ =gVideoRegBuffer+6\n\
-	ldrh r0, [r1]\n\
-	movs r1, #0xf8\n\
-	lsls r1, r1, #5\n\
-	ands r1, r0\n\
-	lsls r1, r1, #3\n\
-	ldr r0, [sp, #8]\n\
-	adds r0, #1\n\
-	ldr r2, [sp, #0xc]\n\
-	adds r0, r2, r0\n\
-	lsls r0, r0, #1\n\
-	adds r1, r1, r0\n\
-	mov r0, r8\n\
-	mov r2, sl\n\
-	bl RequestBgMapTransfer\n\
-_08024B38:\n\
-	add sp, #0x10\n\
-	pop {r3, r4, r5}\n\
-	mov r8, r3\n\
-	mov sb, r4\n\
-	mov sl, r5\n\
-	pop {r4, r5, r6, r7}\n\
-	pop {r0}\n\
-	bx r0\n\
-	.align 2, 0\n\
-_08024B48: .4byte 0x00005167\n\
-_08024B4C: .4byte 0x00005174\n\
-_08024B50: .4byte gVideoRegBuffer+6\n\
- .syntax divided\n");
+// 残差はレジスタ割り当て, 原典は x8 / y8 を入口でスタックに退避し digits / pow のレジスタが逆, 長さの計算は if/else, 転送サイズと x8 - len, y8 * 32 はループ前に計算 (ループ変数が len のレジスタを使い回すため)
+// Tier A (三項演算子 / if-else, for / while, i-- の位置, x / y / size を先に計算) は試済, Tier C は未
+NON_MATCH static void ResultScreen_PrintNumber(s32 n, u8 x8, u8 y8) {
+#ifdef NONMATCHING_C
+  u32 a, pow, i;
+  u16 digits, len;
+  BgMapEntry* m;
+
+  a = n;
+  if (n < 0) a = -n;
+  digits = 1;
+  for (pow = 10; a >= pow; pow *= 10) digits++;
+  if (n < 0) {
+    len = digits + 1;
+  } else {
+    len = digits;
+  }
+
+  m = Malloc(len * 2);
+  if (m != NULL) {
+    s32 size = len * 2;
+    s32 x = x8 - len;
+    s32 y = y8 * 32;
+    i = len;
+    while (i > (n < 0)) {
+      m[i - 1] = (BGMAP_PAL(5) | 0x167) + a % 10;
+      i--;
+      a /= 10;
+    }
+    if (n < 0) m[0] = BGMAP_PAL(5) | 0x174;
+    RequestBgMapTransfer(m, (void*)SCREEN_BASE(1) + (x + y + 1) * 2, size);
+  }
+#else
+  INCFUNC("asm/func/ResultScreen_PrintNumber.inc");
+#endif
 }
 
-// 0x08024b54
-static void PrintResultRank(u8 rank) {
-  u16* m = Malloc(2);
+// 0x08024B54
+static void ResultScreen_PrintRank(u8 rank) {
+  BgMapEntry* m = Malloc(2);
   if (m != NULL) {
-    *m = (TILE_PAL(5) | 0x166) - rank;
+    *m = (BGMAP_PAL(5) | 0x166) - rank;
     RequestBgMapTransfer(m, (void*)SCREEN_BASE(1) + 738, 2);
   }
 }
 
-// 0x08024b98
-static void PrintCodeName1(struct ResultState* p) {
+// 0x08024B98
+static void ResultScreen_PrintCodenameFirst(ResultState* p) {
   s16 i;
-  u16* m = Malloc(16);
+  BgMapEntry* m = Malloc(16);
   if (m != NULL) {
     if (p->codenamePrefix == 0) {  // no prefix
       for (i = 0; i < 8; i++) {
-        m[i] = (TILE_PAL(15) | 0x300) + u8_ARRAY_083863e8[p->codenameSuffix * 2] + i;
+        m[i] = (BGMAP_PAL(15) | 0x300) + gCodenameSuffixTiles[p->codenameSuffix][0] + i;
       }
     } else {
       for (i = 0; i < 8; i++) {
-        m[i] = (TILE_PAL(15) | 0x300) + u8_ARRAY_083863d0[p->codenamePrefix * 2] + i;
+        m[i] = (BGMAP_PAL(15) | 0x300) + gCodenamePrefixTiles[p->codenamePrefix][0] + i;
       }
-      // 残りのコードネームは PrintCodeName2 で描画する
+      // 残りのコードネームは ResultScreen_PrintCodenameSecond で描画する
     }
     RequestBgMapTransfer(m, (void*)SCREEN_BASE(1) + 802, 16);
   }
 }
 
-// 0x08024c48
+// 0x08024C48
 // 称号が AAのBB みたいに 2つに分かれている場合に、BBの方を描画する (別れていないならこの関数では何もしない)
-NAKED static void PrintCodeName2(struct ResultState* p) {
-  asm(".syntax unified\n\
-	push {r4, r5, r6, r7, lr}\n\
-	mov r7, sl\n\
-	mov r6, sb\n\
-	mov r5, r8\n\
-	push {r5, r6, r7}\n\
-	adds r6, r0, #0\n\
-	ldrb r0, [r6, #0x18]\n\
-	cmp r0, #0\n\
-	beq _08024CF2\n\
-	ldr r0, _08024D00 @ =u8_ARRAY_083863e8\n\
-	mov r8, r0\n\
-	ldrb r0, [r6, #0x19]\n\
-	lsls r0, r0, #1\n\
-	mov r1, r8\n\
-	adds r1, #1\n\
-	adds r0, r0, r1\n\
-	ldrb r5, [r0]\n\
-	lsls r4, r5, #1\n\
-	adds r0, r4, #0\n\
-	bl Malloc\n\
-	adds r7, r0, #0\n\
-	cmp r7, #0\n\
-	beq _08024CF2\n\
-	movs r0, #0\n\
-	mov sb, r4\n\
-	ldr r1, _08024D04 @ =u8_ARRAY_083863d0\n\
-	mov ip, r1\n\
-	ldr r3, _08024D08 @ =gVideoRegBuffer+6\n\
-	mov sl, r3\n\
-	cmp r0, r5\n\
-	bge _08024CAE\n\
-	ldr r1, _08024D0C @ =0xFFFFF300\n\
-	adds r4, r1, #0\n\
-_08024C8C:\n\
-	lsls r2, r0, #0x10\n\
-	asrs r2, r2, #0x10\n\
-	lsls r3, r2, #1\n\
-	adds r3, r3, r7\n\
-	ldrb r1, [r6, #0x19]\n\
-	lsls r1, r1, #1\n\
-	add r1, r8\n\
-	adds r0, r4, r0\n\
-	ldrb r1, [r1]\n\
-	adds r0, r0, r1\n\
-	strh r0, [r3]\n\
-	adds r2, #1\n\
-	lsls r2, r2, #0x10\n\
-	lsrs r0, r2, #0x10\n\
-	asrs r2, r2, #0x10\n\
-	cmp r2, r5\n\
-	blt _08024C8C\n\
-_08024CAE:\n\
-	ldrb r0, [r6, #0x18]\n\
-	lsls r0, r0, #1\n\
-	mov r1, ip\n\
-	adds r1, #1\n\
-	adds r0, r0, r1\n\
-	ldrb r2, [r0]\n\
-	adds r1, r2, r5\n\
-	cmp r1, #9\n\
-	ble _08024CCC\n\
-	subs r1, #9\n\
-	lsls r0, r2, #0x18\n\
-	asrs r0, r0, #0x18\n\
-	subs r0, r0, r1\n\
-	lsls r0, r0, #0x18\n\
-	lsrs r2, r0, #0x18\n\
-_08024CCC:\n\
-	cmp r5, #8\n\
-	bne _08024CD6\n\
-	adds r0, r2, #1\n\
-	lsls r0, r0, #0x18\n\
-	lsrs r2, r0, #0x18\n\
-_08024CD6:\n\
-	mov r3, sl\n\
-	ldrh r0, [r3]\n\
-	movs r1, #0xf8\n\
-	lsls r1, r1, #5\n\
-	ands r1, r0\n\
-	lsls r1, r1, #3\n\
-	ldr r3, _08024D10 @ =0x000001B1\n\
-	adds r0, r2, r3\n\
-	lsls r0, r0, #1\n\
-	adds r1, r1, r0\n\
-	adds r0, r7, #0\n\
-	mov r2, sb\n\
-	bl RequestBgMapTransfer\n\
-_08024CF2:\n\
-	pop {r3, r4, r5}\n\
-	mov r8, r3\n\
-	mov sb, r4\n\
-	mov sl, r5\n\
-	pop {r4, r5, r6, r7}\n\
-	pop {r0}\n\
-	bx r0\n\
-	.align 2, 0\n\
-_08024D00: .4byte u8_ARRAY_083863e8\n\
-_08024D04: .4byte u8_ARRAY_083863d0\n\
-_08024D08: .4byte gVideoRegBuffer+6\n\
-_08024D0C: .4byte 0xFFFFF300\n\
-_08024D10: .4byte 0x000001B1\n\
- .syntax divided\n");
+static void ResultScreen_PrintCodenameSecond(ResultState* p) {
+  s16 i;
+  u8 len, x;
+  BgMapEntry* m;
+  if (p->codenamePrefix != 0) {
+    len = gCodenameSuffixTiles[p->codenameSuffix][1];
+    m = Malloc(len * 2);
+    if (m != NULL) {
+      for (i = 0; i < len; i++) {
+        m[i] = (BGMAP_PAL(15) | 0x300) + gCodenameSuffixTiles[p->codenameSuffix][0] + i;
+      }
+      x = gCodenamePrefixTiles[p->codenamePrefix][1];
+      if (x + len > 9) x -= x + len - 9;
+      if (len == 8) x++;
+      RequestBgMapTransfer(m, (void*)SCREEN_BASE(1) + (x + 433) * 2, len * 2);
+    }
+  }
 }
 
 // リザルトスコアをカウントアップさせる演出
-NON_MATCH static bool32 CountUpResultScore(s32 score, s16 step, u8 se_interval, u8 x8, u8 y8) {
-#if MODERN
-  s32 turbo;
+// 残差はレジスタ割り当て (原典は score を r7, se_interval を r5 に置く), そのせいで se_interval == 0 と得点が大きすぎるときの 2 つの Menu_PrintNumber(score) の呼び出しが引数の取り方の違いで末尾だけ合流し, 原典は se_interval == 0 の処理を先に置いている
+// Tier A (early return / 入れ子, turbo の if-else / 三項演算子, 最後の比較の向き, 掛け算の左右) は試済, Tier C は未
+NON_MATCH static bool32 ResultScreen_CountUpScore(s32 score, s16 step, u8 se_interval, u8 x8, u8 y8) {
+#ifdef NONMATCHING_C
+  s32 n, turbo;
+
+  // スコアが大きいときはカウントアップを速くする
   if (score >> 4) {
-    turbo = (score >> 4);  // スコアが大きい時はカウントアップを速くする
+    turbo = score >> 4;
   } else {
     turbo = 1;
   }
 
-  if (se_interval != 0) {
-    s32 n = step / se_interval;
-    if ((se_interval * n) == step) {
-      PlaySound(SE_RESULT);
-    }
-    n *= turbo;
-    if (abs(n) <= abs(score)) {
-      printNumOnResultScreen(n, x8, y8);
-      return TRUE;
-    }
+  if (se_interval == 0) {
+    ResultScreen_PrintNumber(score, x8, y8);
+    return FALSE;
   }
 
-  printNumOnResultScreen(score, x8, y8);
+  n = step / se_interval;
+  if (n * se_interval == step) {
+    PlaySound(SE_RESULT);
+  }
+  n *= turbo;
+  if (abs(n) <= abs(score)) {
+    ResultScreen_PrintNumber(n, x8, y8);
+    return TRUE;
+  }
+  ResultScreen_PrintNumber(score, x8, y8);
   return FALSE;
 #else
-  INCCODE("asm/wip/CountUpResultScore.inc");
+  INCFUNC("asm/func/ResultScreen_CountUpScore.inc");
 #endif
 }
 
 /**
  * @brief Widgetのアロケータ + それを描画する Renderer の初期化
- * @note 0x08024db4
+ * @note 0x08024DB4
  */
 static void ResultScreen_InitWidget(void) {
-  Coords32* c = &gGameState.unk_0dc4;
-  c->x = PIXEL(120), c->y = PIXEL(80);
-  ResetPivot(&gGameState.unk_0db8, c, 0, 0);
+  Coords32* pos = &gGameState.unk_0dc4;
+  pos->x = PIXEL(DISPLAY_WIDTH / 2), pos->y = PIXEL(DISPLAY_HEIGHT / 2);
+  ViewCenter_Init(&gGameState.viewCenterUI, pos, 0, 0);
   Renderer_Init(&gGameState.rendererUI);
-  Renderer_SetPivot(&gGameState.rendererUI, &gGameState.unk_0db8);
-  InitWidgetHeader(&gGameState.entityHeaders[ENTITY_WIDGET], gWidgets, 64);
+  Renderer_SetViewCenter(&gGameState.rendererUI, &gGameState.viewCenterUI);
+  InitWidgetHeader(&gGameState.entityHeaders[ENTITY_WIDGET], gWidgets, ARRAY_COUNT(gWidgets));
 }
 
 /**
  * @brief Widgetを更新して描画する
- * @note 0x08024e0c
+ * @note 0x08024E0C
  */
 static void ResultScreen_UpdateAndRenderWidget(void) {
-  Coords32* c = &gGameState.unk_0dc4;
-  c->x = PIXEL(BGOFS(1)->x & 0x1FF) + PIXEL(120);
+  Coords32* pos = &gGameState.unk_0dc4;
+  pos->x = PIXEL(SHADOW_BGHOFS(1) & 0x1FF) + PIXEL(DISPLAY_WIDTH / 2);
   Renderer_Clear(&gGameState.rendererUI);
   UpdateEntities(gWidgetHeaderPtr);
   DrawEntity(gWidgetHeaderPtr, &gGameState.rendererUI);
   Renderer_Flush(&gGameState.rendererUI);
 }
 
-// clang-format off
 static const u8 sStageChipTypes[STAGE_COUNT] = {
     STAGE_CHIP_NONE,
     STAGE_CHIP_NONE,
@@ -1390,19 +685,31 @@ static const u8 sStageChipTypes[STAGE_COUNT] = {
     STAGE_CHIP_NONE,
     STAGE_CHIP_NONE,
     STAGE_CHIP_NONE,
-}; // ステージクリアしたときの報酬としてもらえるチップ
-// clang-format on
+};  // 0x0835DBA8, ステージクリアしたときの報酬としてもらえるチップ
 
-// sStageChipTypes[i] が BODY, sStageChipIDs[i] が4 ならBODYの4 つまり フレイムチップ
-static const u8 sStageChipIDs[STAGE_COUNT] = {
-    0, 0, 4, 5, 3, 1, 0, 0, 0, 0, 4, 2, 5, 3, 2, 0, 0, 0,
-};
+static const u8 sStageChipIDs[STAGE_COUNT] = {0, 0, 4, 5, 3, 1, 0, 0, 0, 0, 4, 2, 5, 3, 2, 0, 0, 0};  // 0x0835DBBA, sStageChipTypes[i] が BODY, sStageChipIDs[i] が4 ならBODYの4 つまり フレイムチップ
 
-static const TextID sUnlockEquipTextIDs[STAGE_COUNT] = {
-    0x0000, 0x0000, 0x0118, 0x0117, 0x0119, 0x0116, 0x0000, 0x0000, 0x0000, 0x0000, 0x011E, 0x011C, 0x011D, 0x011B, 0x011A, 0x0000, 0x0000, 0x0000,
-};
+static const MsgID sUnlockEquipMsgIDs[STAGE_COUNT] = {
+    0x0000,
+    0x0000,
+    0x0118,
+    0x0117,
+    0x0119,
+    0x0116,
+    0x0000,
+    0x0000,
+    0x0000,
+    0x0000,
+    0x011E,
+    0x011C,
+    0x011D,
+    0x011B,
+    0x011A,
+    0x0000,
+    0x0000,
+    0x0000,
+};  // 0x0835DBCC
 
-// clang-format off
 static const u32 sStageRewardExSkills[STAGE_COUNT] = {
     EXSKILL_ID_NONE,
     EXSKILL_ID_NONE,
@@ -1422,9 +729,25 @@ static const u32 sStageRewardExSkills[STAGE_COUNT] = {
     EXSKILL_ID_NONE,
     EXSKILL_ID_NONE,
     EXSKILL_ID_NONE,
-};
-// clang-format on
+};  // 0x0835DBF0, ステージクリア報酬としてもらえるExSkill
 
-static const TextID sUnlockExSkillTextIDs[STAGE_COUNT] = {
-    0x0000, 0x0000, 0x010C, 0x010B, 0x010D, 0x010A, 0x0000, 0x0113, 0x010F, 0x010E, 0x0111, 0x0114, 0x0110, 0x0115, 0x0112, 0x0000, 0x0000, 0x0000,
-};
+static const MsgID sUnlockExSkillMsgIDs[STAGE_COUNT] = {
+    0x0000,
+    0x0000,
+    0x010C,
+    0x010B,
+    0x010D,
+    0x010A,
+    0x0000,
+    0x0113,
+    0x010F,
+    0x010E,
+    0x0111,
+    0x0114,
+    0x0110,
+    0x0115,
+    0x0112,
+    0x0000,
+    0x0000,
+    0x0000,
+};  // 0x0835DC38

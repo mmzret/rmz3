@@ -1,7 +1,11 @@
 #include "boss.h"
 
-#include "collision.h"
+#include "entity_system.h"
 #include "global.h"
+#include "hitbox.h"
+#include "weapon.h"
+
+EntityHeader* gBossHeaderPtr;  // 0x020302A4
 
 extern const BossRoutine gMegamilpaRoutine;
 extern const BossRoutine gOmegaWhiteRoutine;
@@ -32,7 +36,7 @@ extern const BossRoutine gSpearookRoutine;
 // clang-format off
 const BossRoutine* const gBossFnTable[BOSS_ENTITY_COUNT] = {
     [BOSS_MEGAMILPA] =          &gMegamilpaRoutine,
-    [BOSS_OMEGA_WHITE] =        &gOmegaWhiteRoutine,
+    [BOSS_OMEGA1W] =            &gOmegaWhiteRoutine,
     [BOSS_BLAZIN] =             &gBlazinRoutine,
     [BOSS_CHILDRE] =            &gChildreRoutine,
     [BOSS_WORMER] =             &gWormerRoutine,
@@ -49,7 +53,7 @@ const BossRoutine* const gBossFnTable[BOSS_ENTITY_COUNT] = {
     [BOSS_COPY_X] =             &gCopyXRoutine,
     [BOSS_GLACIERLE] =          &gGlacierleRoutine,
     [BOSS_BLIZZACK] =           &gBlizzackRoutine,
-    [BOSS_OMEGA_GOLD] =         &gOmegaGoldRoutine,
+    [BOSS_OMEGA1G] =            &gOmegaGoldRoutine,
     [BOSS_HANUMACHINE] =        &gHanumachineRoutine,
     [BOSS_OMEGA_ZERO] =         &gOmegaZeroRoutine,
     [BOSS_PHANTOM] =            &gPhantomBossRoutine,
@@ -59,32 +63,35 @@ const BossRoutine* const gBossFnTable[BOSS_ENTITY_COUNT] = {
 };
 // clang-format on
 
-void InitBossHeader(struct EntityHeader* h, struct Boss* p, s16 len) {
+void InitBossHeader(EntityHeader* h, Boss* p, s16 len) {
   s16 i;
 
-  InitEntityHeader(h, ENTITY_BOSS, &p->s, sizeof(struct Boss), len);
+  InitEntityHeader(h, ENTITY_BOSS, (void*)p, sizeof(Boss), len);
   for (i = 0; i < len; i++) {
-    p[i].s.uniqueID = gEntityIDGenerator + i;
+    p[i].uniqueID = gEntityIDGenerator + i;
   }
   gEntityIDGenerator += len;
   gBossHeaderPtr = h;
 }
 
-void DeleteBoss(struct Entity* p) {
+void DeleteBoss(Entity* p) {
   p->flags &= ~DISPLAY;
   SET_BOSS_ROUTINE(p, ENTITY_EXIT);
 }
 
-static struct Entity* unused_0803d120(struct Entity* p) {
-  struct Entity* w = GetNearestEntity(gWeaponHeaderPtr, &p->coord);
+static Entity* unused_0803d120(Entity* p) {
+  Entity* w = GetNearestEntity(gWeaponHeaderPtr, &p->pos);
   if (w == NULL) return NULL;
   return w;
 }
 
-static Coords32* unused_0803d13c(struct Entity* p) {
-  struct Entity* w = GetNearestEntity(gWeaponHeaderPtr, &p->coord);
-  if (w != NULL) return &w->coord;
+static Coords32* unused_0803d13c(Entity* p) {
+  Entity* w = GetNearestEntity(gWeaponHeaderPtr, &p->pos);
+  if (w != NULL) return &w->pos;
   return NULL;
 }
 
-void ResetBossBody(struct Boss* p, const struct Collision* collisions, s16 hp) { INIT_BODY(p, &collisions[0], hp, NULL); }
+void ResetBossBody(Boss* p, const HitboxDef* defs, s16 hp) {
+  p->flags |= HAS_HITBOX;
+  Hitbox_InitBodyWithOwner(&p->body, defs, hp, p, &p->pos);
+}

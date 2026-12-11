@@ -1,55 +1,57 @@
-{   
-    "deno.enable": true,
-    "deno.enablePaths": ["tools/"],
-    "deno.config": "./deno.jsonc",
-    "editor.tabSize": 2,
-    "editor.detectIndentation": false,
-    
-    "[typescript]": {
-        "editor.defaultFormatter": "denoland.vscode-deno",
-        "editor.formatOnSave": true
-    },
-    
-    "[json]": {
-        "editor.formatOnSave": true
-    },
+{
+  "deno.enable": true,
+  "deno.enablePaths": ["tools/"],
+  "deno.config": "./deno.jsonc",
+  "editor.tabSize": 2,
+  "editor.detectIndentation": false,
 
-    "[c]": {
-        "editor.wordBasedSuggestions": "off",
-        "editor.suggest.insertMode": "replace",
-        "editor.quickSuggestions": {
-          "other": "on",
-          "comments": "off",
-          "strings": "off"
-        },
-        "editor.semanticHighlighting.enabled": true,
-        "editor.formatOnSave": true,
-        "editor.insertSpaces": true
-    },
+  "[typescript][json]": {
+    "editor.defaultFormatter": "denoland.vscode-deno",
+    "editor.formatOnSave": true
+  },
 
-    "[linkerscript]": {
-        "editor.suggest.insertMode": "replace",
-        "editor.formatOnSave": true,
-        "editor.insertSpaces": true
+  "[c]": {
+    "editor.wordBasedSuggestions": "off",
+    "editor.suggest.insertMode": "replace",
+    "editor.quickSuggestions": {
+      "other": "on",
+      "comments": "off",
+      "strings": "off"
     },
+    "editor.semanticHighlighting.enabled": true,
+    "editor.formatOnSave": true,
+    "editor.insertSpaces": true
+  },
 
-    "C_Cpp.clang_format_fallbackStyle": "{ BasedOnStyle: Google, ColumnLimit: 1000 }",
-    "files.exclude": {
-        "*.sav": true,
-        "baserom.gba": true,
-    },
-    "search.exclude": {
-        "tools/agbcc": true,
-    },
-    "files.associations": {
-        "*.s": "arm",
-        "*.sx": "arm",
-        "*.inc": "arm",
-        "*.h": "c",
-        "**/linker/*.txt": "linkerscript"
-    },
-    "workbench.editorAssociations": {
-      "*.bin": "hexEditor.hexedit",
-      "*.gbapal": "hexEditor.hexedit"
-    },
+  "[linkerscript]": {
+    "editor.suggest.insertMode": "replace",
+    "editor.formatOnSave": true,
+    "editor.insertSpaces": true
+  },
+
+  "files.exclude": {
+    "*.sav": true,
+    "baserom.gba": true
+  },
+  "search.exclude": {
+    "tools/agbcc": true
+  },
+  "files.associations": {
+    "*.s": "arm",
+    "*.sx": "arm",
+    "*.inc": "arm",
+    "*.h": "c"
+  },
+  "workbench.editorAssociations": {
+    "*.bin": "hexEditor.hexedit",
+    "*.gbapal": "hexEditor.hexedit"
+  },
+  "files.watcherExclude": {
+    "expected/**": true,
+    "asm/func/*.inc": true,
+    "build/**/*.o": true,
+    "build/**/*.i": true,
+    "build/**/*.d": true,
+    "build/nonmatch/**": true
+  }
 }

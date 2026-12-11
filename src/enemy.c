@@ -1,72 +1,78 @@
 #include "enemy.h"
 
 #include "entity.h"
+#include "entity_system.h"
 #include "global.h"
-#include "story.h"
+#include "player.h"
+#include "progress.h"
+#include "projectile.h"
+#include "weapon.h"
 
-void InitEnemyHeader(struct EntityHeader* h, struct Enemy* p, s16 len) {
+EntityHeader* gEnemyHeaderPtr = NULL;  // 0x020302A8
+
+Enemy gEnemies[18];  // 0x03004B80
+
+void InitEnemyHeader(EntityHeader* h, Enemy* p, s16 len) {
   s16 i;
 
-  InitEntityHeader(h, ENTITY_ENEMY, &p->s, sizeof(struct Enemy), len);
+  InitEntityHeader(h, ENTITY_ENEMY, (Entity*)p, sizeof(Enemy), len);
   for (i = 0; i < len; i++) {
-    p[i].s.uniqueID = gEntityIDGenerator + i;
+    p[i].uniqueID = gEntityIDGenerator + i;
   }
   gEntityIDGenerator += len;
   gEnemyHeaderPtr = h;
 }
 
-void DeleteEnemy(struct Entity* p) {
+void DeleteEnemy(Entity* p) {
   p->flags &= ~DISPLAY;
   SET_ENEMY_ROUTINE(p, ENTITY_EXIT);
 }
 
-// 0x0806364c, 本当は引数の型は (struct Enemy*) だけど cast面倒くさいから void* で
+// 0x0806364C, 本当は引数の型は (Enemy*) だけど cast面倒くさいから void* で
 bool32 IsFrozen(void* enemy_entity) {
   bool32 result = FALSE;
-  if (FLAG(gCurStory.s.gameflags, TIME_ELF_ENABLED) || (((struct Entity*)enemy_entity)->flags2 & STOPPED)) {
+  if (FLAG(gRunProgress.progress.flags, TIME_ELF_ENABLED) || (((Entity*)enemy_entity)->flags2 & STOPPED)) {
     result = TRUE;
   }
   return result;
 }
 
-static struct Enemy* unused_08063674(struct Entity* e) {
-  struct Enemy* p = (struct Enemy*)GetNearestEntity(gZeroHeaderPtr, &e->coord);
+static Enemy* unused_08063674(Entity* e) {
+  Enemy* p = (Enemy*)GetNearestEntity(gZeroHeaderPtr, &e->pos);
   if (p == NULL) {
     return NULL;
   }
   return p;
 }
 
-static struct Entity* Unused_08063690(u8 n) {
-  struct EntityHeader* h = gZeroHeaderPtr;
-  struct Entity* p = GetEntityList(h);
+static Entity* Unused_08063690(u8 n) {
+  EntityHeader* h = gZeroHeaderPtr;
+  Entity* p = GetEntityList(h);
 
-  while (p != (struct Entity*)(&h->tail)) {
+  while (p != (Entity*)(&h->tail)) {
     if (p->work[0] == n) return p;
     p = GetNextEntity(h);
   }
   return NULL;
 }
 
-static struct Weapon* unused_080636d4(struct Entity* e) {
-  struct Weapon* p = (struct Weapon*)GetNearestEntity(gWeaponHeaderPtr, &e->coord);
+static Entity* unused_080636d4(Entity* q) {
+  Entity* p = GetNearestEntity(gWeaponHeaderPtr, &q->pos);
   if (p == NULL) {
     return NULL;
   }
   return p;
 }
 
-static Coords32* unused_080636f0(struct Entity* p) {
-  struct Entity* w = GetNearestEntity(gWeaponHeaderPtr, &p->coord);
-  if (w != NULL) return &w->coord;
+static Coords32* unused_080636f0(Entity* q) {
+  Entity* p = GetNearestEntity(gWeaponHeaderPtr, &q->pos);
+  if (p != NULL) return &p->pos;
   return NULL;
 }
 
-static u16 unused_CountSpecificZako(void* _ UNUSED, u8 id) { return countSpecificEntities1(gEnemyHeaderPtr, id); }
+static u16 unused_CountSpecificZako(void* _, u8 id) { return countSpecificEntities1(gEnemyHeaderPtr, id); }
 
-static u16 unused_CountSpecificProjectile(void* _ UNUSED, u8 id, u8 r2, u8 r3) { return countSpecificEntities2(gProjectileHeaderPtr, id, r2, r3); }
-
-// ------------------------------------------------------------------------------------------------------------------------------------
+static u16 unused_CountSpecificProjectile(void* _, u8 id, u8 r2, u8 r3) { return countSpecificEntities2(gProjectileHeaderPtr, id, r2, r3); }
 
 extern const EnemyRoutine gPantheonGuardianRoutine;
 extern const EnemyRoutine gPantheonHunterRoutine;
@@ -110,7 +116,7 @@ extern const EnemyRoutine gPantheonAquaModObjRoutine;
 extern const EnemyRoutine gGlacierleAtkArmRoutine;
 extern const EnemyRoutine gOmegaGoldHandRoutine;
 extern const EnemyRoutine gEyeCannonRoutine;
-extern const EnemyRoutine gEnemy42Routine;
+extern const EnemyRoutine gBlizzackSubRoutine;
 extern const EnemyRoutine gCapsuleCannonRoutine;
 extern const EnemyRoutine gPantheonBomberRoutine;
 extern const EnemyRoutine gHanumachineObjRoutine;
@@ -127,11 +133,11 @@ extern const EnemyRoutine gDeathlockRoutine;
 extern const EnemyRoutine gClavekerRoutine;
 extern const EnemyRoutine gSeimeranRoutine;
 extern const EnemyRoutine gPetatriaRoutine;
-extern const EnemyRoutine gEnemy59Routine;
-extern const EnemyRoutine gEnemy60Routine;
-extern const EnemyRoutine gEnemy61Routine;
+extern const EnemyRoutine gPhantomSubRoutine;
+extern const EnemyRoutine gOmegaZX_XRoutine;
+extern const EnemyRoutine gReactorCoreSwitchRoutine;
 extern const EnemyRoutine gShotloidRoutine;
-extern const EnemyRoutine gEnemy63Routine;
+extern const EnemyRoutine gCoolantGasRoutine;
 extern const EnemyRoutine gPantheonFistRoutine;
 extern const EnemyRoutine gShellcrawlerRoutine;
 extern const EnemyRoutine gCannonHopperRoutine;
@@ -140,7 +146,7 @@ extern const EnemyRoutine gLeviathanMinigameEnemyRoutine;
 extern const EnemyRoutine gHarpuiaMinigameEnemyRoutine;
 extern const EnemyRoutine gCielMinigameEnemy1Routine;
 extern const EnemyRoutine gCielMinigameEnemy2Routine;
-extern const EnemyRoutine gEnemy72Routine;
+extern const EnemyRoutine gBossSlashedHalfRoutine;
 
 // clang-format off
 const EnemyRoutine* const gEnemyFnTable[ENEMY_COUNT] = {
@@ -186,7 +192,7 @@ const EnemyRoutine* const gEnemyFnTable[ENEMY_COUNT] = {
   [ENEMY_GLACIERLE_ARM] = &gGlacierleAtkArmRoutine,
   [ENEMY_OMEGA1G_HAND] = &gOmegaGoldHandRoutine,
   [ENEMY_EYE_CANNON] = &gEyeCannonRoutine,
-  [ENEMY_42] = &gEnemy42Routine,
+  [ENEMY_BLIZZACK_SUB] = &gBlizzackSubRoutine,
   [ENEMY_CAPSULE_CANNON] = &gCapsuleCannonRoutine,
   [ENEMY_P_BOMBER] = &gPantheonBomberRoutine,
   [ENEMY_HANUMACHINE_OBJ] = &gHanumachineObjRoutine,
@@ -203,11 +209,11 @@ const EnemyRoutine* const gEnemyFnTable[ENEMY_COUNT] = {
   [ENEMY_CLAVEKER] = &gClavekerRoutine,
   [ENEMY_SEIMERAN] = &gSeimeranRoutine,
   [ENEMY_PETATRIA] = &gPetatriaRoutine,
-  [ENEMY_59] = &gEnemy59Routine,
-  [ENEMY_OMEGA_ZX_X] = &gEnemy60Routine,
-  [ENEMY_61] = &gEnemy61Routine,
+  [ENEMY_PHANTOM_SUB] = &gPhantomSubRoutine,
+  [ENEMY_OMEGA_ZX_X] = &gOmegaZX_XRoutine,
+  [ENEMY_REACTOR_CORE_SWITCH] = &gReactorCoreSwitchRoutine,
   [ENEMY_SHOTLOID] = &gShotloidRoutine,
-  [ENEMY_63] = &gEnemy63Routine,
+  [ENEMY_COOLANT_GAS] = &gCoolantGasRoutine,
   [ENEMY_P_FIST] = &gPantheonFistRoutine,
   [ENEMY_SHELLCRAWLER] = &gShellcrawlerRoutine,
   [ENEMY_CANNON_HOPPER] = &gCannonHopperRoutine,
@@ -216,6 +222,6 @@ const EnemyRoutine* const gEnemyFnTable[ENEMY_COUNT] = {
   [ENEMY_HARPUIA_MG] = &gHarpuiaMinigameEnemyRoutine,
   [ENEMY_CIEL_MG_1] = &gCielMinigameEnemy1Routine,
   [ENEMY_CIEL_MG_2] = &gCielMinigameEnemy2Routine,
-  [ENEMY_72] = &gEnemy72Routine,
+  [ENEMY_BOSS_SLASHED_HALF] = &gBossSlashedHalfRoutine,
 };
 // clang-format on

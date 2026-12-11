@@ -1,56 +1,56 @@
 #include "widget.h"
 
 #include "entity.h"
+#include "entity_pool.h"
 #include "global.h"
+#include "widget_id.h"
 
-extern const WidgetRoutine gMenuWeaponIconRoutine;
-extern const WidgetRoutine gMenuComp1Routine;
+EntityHeader* gWidgetHeaderPtr;  // 0x02030300
+
+extern const WidgetRoutine gWeaponIconRoutine;
+extern const WidgetRoutine gStatusPageLabelRoutine;
 extern const WidgetRoutine gSquareCursorRoutine;
 extern const WidgetRoutine gSubtankIconRoutine;
 extern const WidgetRoutine gMenuHPRoutine;
 extern const WidgetRoutine gArmorIconsRoutine;
 extern const WidgetRoutine gExIconRoutine;
 extern const WidgetRoutine gElfMenuItemRoutine;
-extern const WidgetRoutine gMenuCursorRoutine;
-extern const WidgetRoutine gWidget9Routine;
+extern const WidgetRoutine gTriangleCursorRoutine;
+extern const WidgetRoutine gElfListIconRoutine;
 extern const WidgetRoutine gDiskIconRoutine;
 extern const WidgetRoutine gElfIconRoutine;
 extern const WidgetRoutine gDiskModalBorderRoutine;
-extern const WidgetRoutine gMenuComp13Routine;
+extern const WidgetRoutine gDiskContentRoutine;
 
-// clang-format off
-const WidgetRoutine *const gWidgetFnTable[14] = {
-  [0]  = &gMenuWeaponIconRoutine,
-  [1]  = &gMenuComp1Routine,
-  [2]  = &gSquareCursorRoutine,
-  [3]  = &gSubtankIconRoutine,
-  [4]  = &gMenuHPRoutine,
-  [5]  = &gArmorIconsRoutine,
-  [6]  = &gExIconRoutine,
-  [7]  = &gElfMenuItemRoutine,
-  [8]  = &gMenuCursorRoutine,
-  [9]  = &gWidget9Routine,
-  [10] = &gDiskIconRoutine,
-  [11] = &gElfIconRoutine,
-  [12] = &gDiskModalBorderRoutine,
-  [13] = &gMenuComp13Routine,
+const WidgetRoutine* const gWidgetFnTable[14] = {
+    [WIDGET_WEAPON_ICON] = &gWeaponIconRoutine,
+    [WIDGET_STATUS_PAGE_LABEL] = &gStatusPageLabelRoutine,
+    [WIDGET_SQUARE_CURSOR] = &gSquareCursorRoutine,
+    [WIDGET_SUBTANK_ICON] = &gSubtankIconRoutine,
+    [WIDGET_HP_GAUGE] = &gMenuHPRoutine,
+    [WIDGET_ARMOR_ICONS] = &gArmorIconsRoutine,
+    [WIDGET_EXSKILL_ICON] = &gExIconRoutine,
+    [WIDGET_ELF_MENU_ITEM] = &gElfMenuItemRoutine,
+    [WIDGET_TRIANGLE_CURSOR] = &gTriangleCursorRoutine,
+    [WIDGET_ELF_LIST_ICON] = &gElfListIconRoutine,
+    [WIDGET_DISK_ICON] = &gDiskIconRoutine,
+    [WIDGET_ELF_ICON] = &gElfIconRoutine,
+    [WIDGET_DISK_MODAL_BORDER] = &gDiskModalBorderRoutine,
+    [WIDGET_DISK_CONTENT] = &gDiskContentRoutine,
 };
-// clang-format on
 
-// ------------------------------------------------------------------------------------------------------------------------------------
-
-void InitWidgetHeader(struct EntityHeader* h, struct Widget* w, s16 len) {
+void InitWidgetHeader(EntityHeader* h, Widget* w, s16 len) {
   s16 i;
 
-  InitEntityHeader(h, ENTITY_WIDGET, &w->s, sizeof(struct Widget), len);
+  InitEntityHeader(h, ENTITY_WIDGET, (Entity*)w, sizeof(Widget), len);
   for (i = 0; i < len; i++) {
-    w[i].s.uniqueID = gEntityIDGenerator + i;
+    w[i].uniqueID = gEntityIDGenerator + i;
   }
   gEntityIDGenerator += len;
   gWidgetHeaderPtr = h;
 }
 
-void DeleteWidget(struct Entity* w) {
+void DeleteWidget(Entity* w) {
   w->flags &= ~DISPLAY;
   SET_WIDGET_ROUTINE(w, ENTITY_EXIT);
 }

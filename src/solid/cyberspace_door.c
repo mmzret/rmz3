@@ -1,507 +1,207 @@
-#include "collision.h"
+#include "camera.h"
+#include "game.h"
+#include "game/play.h"
+#include "gfx.h"
 #include "global.h"
-#include "overworld.h"
+#include "hitbox.h"
+#include "progress.h"
 #include "solid.h"
 #include "sprite.h"
-#include "story.h"
+#include "stagerun.h"
+#include "vm.h"
+#include "world.h"
 
-static void RenderTask_CyberSpaceDoor(struct Sprite* s, struct DrawPivot* dp);
+static void RenderTask_CyberSpaceDoor(Sprite* s, Viewport* vp);
 
-struct CyberDoorObject {
-  OBJECT_HDR;
-  // props (16bytes, offset: 0xB4..)
-  struct MetaspriteHeader* sprites;  // 0xB4
-  u8 unk_bc[12];                     // 0xBC
-};
-static_assert(sizeof(struct CyberDoorObject) == sizeof(struct Solid));
+typedef struct CyberspaceDoor {
+  HITBOX_ENTITY_HDR;    // 0x00
+  Metasprite* sprites;  // 0xB4, .spr.sprites に自分を入れて描画タスクに渡すので, 本来のメタスプライトはここに置く
+  u8 unk_b8[12];        // 0xB8
+} CyberspaceDoor;
+static_assert(sizeof(CyberspaceDoor) == sizeof(Solid));
 
-static const struct Collision sCollisions[2];
+typedef void (*CyberspaceDoorFunc)(CyberspaceDoor*);
 
-static void CyberSpaceDoor_Init(struct Solid* p);
-static void CyberSpaceDoor_Update(struct Solid* p);
-static void CyberSpaceDoor_Die(struct Solid* p);
-static void CyberSpaceDoor_Disappear(struct Solid* p);
+static const HitboxDef sCyberSpaceDoorHitboxDefs[2];
 
-// clang-format off
+static void CyberSpaceDoor_Init(CyberspaceDoor* p);
+static void CyberSpaceDoor_Update(CyberspaceDoor* p);
+static void CyberSpaceDoor_Die(CyberspaceDoor* p);
+static void CyberSpaceDoor_Disappear(CyberspaceDoor* p);
+
 const SolidRoutine gCyberSpaceDoorRoutine = {
-    [ENTITY_INIT] =      (void*)CyberSpaceDoor_Init,
-    [ENTITY_UPDATE] =    (void*)CyberSpaceDoor_Update,
-    [ENTITY_DIE] =       (void*)CyberSpaceDoor_Die,
+    [ENTITY_INIT] = (void*)CyberSpaceDoor_Init,
+    [ENTITY_UPDATE] = (void*)CyberSpaceDoor_Update,
+    [ENTITY_DIE] = (void*)CyberSpaceDoor_Die,
     [ENTITY_DISAPPEAR] = (void*)CyberSpaceDoor_Disappear,
-    [ENTITY_EXIT] =      (void*)DeleteEntity,
+    [ENTITY_EXIT] = (void*)DeleteEntity,
 };
-// clang-format on
 
-NAKED static void CyberSpaceDoor_Init(struct Solid* p) {
-  asm(".syntax unified\n\
-	push {r4, r5, r6, lr}\n\
-	adds r6, r0, #0\n\
-	ldr r2, _080DBA54 @ =gCurStory\n\
-	ldrb r1, [r2, #4]\n\
-	movs r0, #0x10\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	bne _080DBA58\n\
-	ldrb r0, [r6, #0x10]\n\
-	cmp r0, #0\n\
-	bne _080DBA7A\n\
-	b _080DBA5E\n\
-	.align 2, 0\n\
-_080DBA54: .4byte gCurStory\n\
-_080DBA58:\n\
-	ldrb r0, [r6, #0x10]\n\
-	cmp r0, #0\n\
-	beq _080DBA7A\n\
-_080DBA5E:\n\
-	ldrb r1, [r2, #4]\n\
-	movs r0, #1\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	beq _080DBABC\n\
-	ldr r0, _080DBAB4 @ =gOverworld\n\
-	movs r1, #0xe8\n\
-	lsls r1, r1, #1\n\
-	adds r0, r0, r1\n\
-	ldrh r1, [r0]\n\
-	movs r0, #0x7f\n\
-	ands r0, r1\n\
-	cmp r0, #0xf\n\
-	beq _080DBABC\n\
-_080DBA7A:\n\
-	ldrb r1, [r6, #0xa]\n\
-	movs r0, #0xfe\n\
-	ands r0, r1\n\
-	movs r2, #0\n\
-	movs r1, #0xfd\n\
-	ands r0, r1\n\
-	strb r0, [r6, #0xa]\n\
-	adds r0, r6, #0\n\
-	adds r0, #0x8c\n\
-	str r2, [r0]\n\
-	adds r0, #4\n\
-	str r2, [r0]\n\
-	adds r0, #4\n\
-	strb r2, [r0]\n\
-	ldrb r1, [r6, #0xa]\n\
-	movs r0, #0xfb\n\
-	ands r0, r1\n\
-	strb r0, [r6, #0xa]\n\
-	ldr r1, _080DBAB8 @ =gSolidFnTable\n\
-	ldrb r0, [r6, #9]\n\
-	lsls r0, r0, #2\n\
-	adds r0, r0, r1\n\
-	movs r1, #3\n\
-	str r1, [r6, #0xc]\n\
-	ldr r0, [r0]\n\
-	ldr r0, [r0, #0xc]\n\
-	str r0, [r6, #0x14]\n\
-	b _080DBB2A\n\
-	.align 2, 0\n\
-_080DBAB4: .4byte gOverworld\n\
-_080DBAB8: .4byte gSolidFnTable\n\
-_080DBABC:\n\
-	adds r0, r6, #0\n\
-	bl InitNonAffineMotion\n\
-	adds r0, r6, #0\n\
-	bl ResetDynamicMotion\n\
-	adds r1, r6, #0\n\
-	adds r1, #0x25\n\
-	movs r5, #0\n\
-	movs r0, #0x1f\n\
-	strb r0, [r1]\n\
-	ldrb r0, [r6, #0xa]\n\
-	movs r1, #1\n\
-	orrs r0, r1\n\
-	movs r1, #2\n\
-	orrs r0, r1\n\
-	movs r1, #4\n\
-	orrs r0, r1\n\
-	strb r0, [r6, #0xa]\n\
-	adds r4, r6, #0\n\
-	adds r4, #0x74\n\
-	ldr r1, _080DBB30 @ =sCollisions\n\
-	adds r2, r6, #0\n\
-	adds r2, #0x54\n\
-	adds r0, r4, #0\n\
-	movs r3, #0\n\
-	bl InitBody\n\
-	str r6, [r4, #0x2c]\n\
-	str r5, [r4, #0x24]\n\
-	ldr r0, [r6, #0x54]\n\
-	movs r1, #0x80\n\
-	lsls r1, r1, #4\n\
-	adds r0, r0, r1\n\
-	str r0, [r6, #0x54]\n\
-	ldr r1, [r6, #0x58]\n\
-	bl FUN_08009f6c\n\
-	str r0, [r6, #0x58]\n\
-	strb r5, [r6, #0x11]\n\
-	ldr r1, _080DBB34 @ =gSolidFnTable\n\
-	ldrb r0, [r6, #9]\n\
-	lsls r0, r0, #2\n\
-	adds r0, r0, r1\n\
-	movs r1, #1\n\
-	str r1, [r6, #0xc]\n\
-	ldr r0, [r0]\n\
-	ldr r0, [r0, #4]\n\
-	str r0, [r6, #0x14]\n\
-	strb r5, [r6, #0xd]\n\
-	strb r5, [r6, #0xf]\n\
-	strb r5, [r6, #0xe]\n\
-	adds r0, r6, #0\n\
-	bl CyberSpaceDoor_Update\n\
-_080DBB2A:\n\
-	pop {r4, r5, r6}\n\
-	pop {r0}\n\
-	bx r0\n\
-	.align 2, 0\n\
-_080DBB30: .4byte sCollisions\n\
-_080DBB34: .4byte gSolidFnTable\n\
- .syntax divided\n");
+// 今いる空間 (通常かサイバー空間か) と合わないドアと, ハードモードでアンダー・アルカディア以外にあるドアは出さない
+static void CyberSpaceDoor_Init(CyberspaceDoor* p) {
+  if ((!FLAG(gRunProgress.progress.flags, IN_CYBERSPACE) && (p->work[0] != 0)) || (FLAG(gRunProgress.progress.flags, IN_CYBERSPACE) && (p->work[0] == 0)) || (FLAG(gRunProgress.progress.flags, FLAG_HARD) && ((gWorld.map.id & 0x7F) != ST_SUB_ARCADIA))) {
+    p->flags &= ~DISPLAY;
+    p->flags &= ~FLIPABLE;
+    EXIT_BODY(p);
+    SET_SOLID_ROUTINE(p, ENTITY_DISAPPEAR);
+    return;
+  }
+  EnableSpriteAnimation_Normal(p);
+  SetSpriteTableChara(p);
+  p->renderPrio = 31;
+  p->flags |= DISPLAY;
+  p->flags |= FLIPABLE;
+  INIT_BODY(p, &sCyberSpaceDoorHitboxDefs[0], 0, NULL);
+  p->pos.x += PIXEL(8);
+  p->pos.y = Collision_FindFloorY(p->pos.x, p->pos.y);
+  p->work[1] = 0;
+  SET_SOLID_ROUTINE(p, ENTITY_UPDATE);
+  p->mode[1] = 0;
+  p->mode[2] = p->mode[3] = 0;
+  CyberSpaceDoor_Update(p);
 }
 
-static void _CyberSpaceDoor_Update(struct Solid* p);
+static void CyberSpaceDoor_Mode0(CyberspaceDoor* p);
 
-static void CyberSpaceDoor_Update(struct Solid* p) {
-  static const SolidFunc sUpdates[1] = {
-      _CyberSpaceDoor_Update,
+static void CyberSpaceDoor_Update(CyberspaceDoor* p) {
+  static const CyberspaceDoorFunc sCyberSpaceDoorModes[1] = {
+      CyberSpaceDoor_Mode0,
   };
-  (sUpdates[(p->s).mode[1]])(p);
+  (sCyberSpaceDoorModes[p->mode[1]])(p);
 }
 
-static void CyberSpaceDoor_Die(struct Solid* p) {
+static void CyberSpaceDoor_Die(CyberspaceDoor* p) {
   EXIT_BODY(p);
-  (p->s).flags &= ~DISPLAY;
+  p->flags &= ~DISPLAY;
   SET_SOLID_ROUTINE(p, ENTITY_EXIT);
 }
 
-static void CyberSpaceDoor_Disappear(struct Solid* p) {
-  s32* border;
+static void CyberSpaceDoor_Disappear(CyberspaceDoor* p) {
+  s32* bound;
   s32 val;
-  if (((p->s).work[1] != 0) && FLAG(gCurStory.s.gameflags, IN_CYBERSPACE)) {
-    if ((gOverworld.terrain.id & 0x7F) != STAGE_AREA_X2) {
-      border = &gStageRun.vm.camera.right;
+  if ((p->work[1] != 0) && FLAG(gRunProgress.progress.flags, IN_CYBERSPACE)) {
+    if ((gWorld.map.id & 0x7F) != ST_AREA_X2) {
+      bound = &CAM->boundsX.max;
       val = PIXEL(15360);
     } else {
-      border = &gStageRun.vm.camera.left;
+      bound = &CAM->boundsX.min;
       val = 0;
     }
-    *border = val;
+    *bound = val;
   }
   DeleteSolid((void*)p);
 }
 
-// --------------------------------------------
-
-// 0x080dbbd4
-NAKED static void _CyberSpaceDoor_Update(struct Solid* p) {
-  asm(".syntax unified\n\
-	push {r4, r5, r6, r7, lr}\n\
-	adds r4, r0, #0\n\
-	ldrb r0, [r4, #0xe]\n\
-	cmp r0, #1\n\
-	beq _080DBC2A\n\
-	cmp r0, #1\n\
-	bgt _080DBBE8\n\
-	cmp r0, #0\n\
-	beq _080DBBF0\n\
-	b _080DBDE6\n\
-_080DBBE8:\n\
-	cmp r0, #5\n\
-	bne _080DBBEE\n\
-	b _080DBDCC\n\
-_080DBBEE:\n\
-	b _080DBDE6\n\
-_080DBBF0:\n\
-	movs r1, #0xc6\n\
-	lsls r1, r1, #8\n\
-	adds r0, r4, #0\n\
-	bl SetMotion\n\
-	adds r1, r4, #0\n\
-	adds r1, #0xb4\n\
-	ldr r0, [r4, #0x3c]\n\
-	str r0, [r1]\n\
-	adds r0, r4, #0\n\
-	adds r0, #0x34\n\
-	ldr r1, _080DBC8C @ =RenderTask_CyberSpaceDoor\n\
-	bl SetTaskCallback\n\
-	str r4, [r4, #0x3c]\n\
-	ldrb r1, [r4, #0xa]\n\
-	movs r0, #0xf7\n\
-	ands r0, r1\n\
-	movs r1, #8\n\
-	orrs r0, r1\n\
-	strb r0, [r4, #0xa]\n\
-	adds r0, r4, #0\n\
-	adds r0, #0x74\n\
-	ldr r1, _080DBC90 @ =sCollisions\n\
-	bl SetDDP\n\
-	ldrb r0, [r4, #0xe]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #0xe]\n\
-_080DBC2A:\n\
-	ldrb r0, [r4, #0x11]\n\
-	cmp r0, #0\n\
-	bne _080DBCBE\n\
-	ldr r5, _080DBC94 @ =gStageRun+232\n\
-	ldr r1, [r5, #0x38]\n\
-	ldr r2, _080DBC98 @ =0xFFFF5800\n\
-	adds r0, r1, r2\n\
-	ldr r3, [r4, #0x54]\n\
-	cmp r3, r0\n\
-	bge _080DBC40\n\
-	b _080DBDE6\n\
-_080DBC40:\n\
-	ldr r7, _080DBC9C @ =0x0000A7FF\n\
-	adds r0, r1, r7\n\
-	cmp r3, r0\n\
-	ble _080DBC4A\n\
-	b _080DBDE6\n\
-_080DBC4A:\n\
-	ldr r2, [r5, #0x3c]\n\
-	ldr r6, _080DBCA0 @ =0xFFFF8000\n\
-	adds r0, r2, r6\n\
-	ldr r1, [r4, #0x58]\n\
-	cmp r1, r0\n\
-	bge _080DBC58\n\
-	b _080DBDE6\n\
-_080DBC58:\n\
-	ldr r7, _080DBCA4 @ =0x0000CFFF\n\
-	adds r0, r2, r7\n\
-	cmp r1, r0\n\
-	ble _080DBC62\n\
-	b _080DBDE6\n\
-_080DBC62:\n\
-	ldr r0, _080DBCA8 @ =gCurStory\n\
-	ldrb r1, [r0, #4]\n\
-	movs r0, #0x10\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	beq _080DBCB4\n\
-	ldr r0, _080DBCAC @ =gOverworld\n\
-	movs r1, #0xe8\n\
-	lsls r1, r1, #1\n\
-	adds r0, r0, r1\n\
-	ldrh r1, [r0]\n\
-	movs r0, #0x7f\n\
-	ands r0, r1\n\
-	cmp r0, #0xa\n\
-	beq _080DBCB0\n\
-	movs r2, #0x80\n\
-	lsls r2, r2, #8\n\
-	adds r0, r3, r2\n\
-	str r0, [r5, #0x60]\n\
-	b _080DBCB4\n\
-	.align 2, 0\n\
-_080DBC8C: .4byte RenderTask_CyberSpaceDoor\n\
-_080DBC90: .4byte sCollisions\n\
-_080DBC94: .4byte gStageRun+232\n\
-_080DBC98: .4byte 0xFFFF5800\n\
-_080DBC9C: .4byte 0x0000A7FF\n\
-_080DBCA0: .4byte 0xFFFF8000\n\
-_080DBCA4: .4byte 0x0000CFFF\n\
-_080DBCA8: .4byte gCurStory\n\
-_080DBCAC: .4byte gOverworld\n\
-_080DBCB0:\n\
-	adds r0, r3, r6\n\
-	str r0, [r5, #0x5c]\n\
-_080DBCB4:\n\
-	movs r0, #0xff\n\
-	strb r0, [r4, #0x1f]\n\
-	movs r0, #1\n\
-	strb r0, [r4, #0x11]\n\
-	b _080DBD40\n\
-_080DBCBE:\n\
-	ldr r3, _080DBD10 @ =gStageRun+232\n\
-	ldr r2, [r3, #0x38]\n\
-	ldr r5, _080DBD14 @ =0xFFFF5800\n\
-	adds r0, r2, r5\n\
-	ldr r1, [r4, #0x54]\n\
-	cmp r1, r0\n\
-	blt _080DBCE8\n\
-	ldr r7, _080DBD18 @ =0x0000A7FF\n\
-	adds r0, r2, r7\n\
-	cmp r1, r0\n\
-	bgt _080DBCE8\n\
-	ldr r2, [r3, #0x3c]\n\
-	ldr r1, _080DBD1C @ =0xFFFF8000\n\
-	adds r0, r2, r1\n\
-	ldr r1, [r4, #0x58]\n\
-	cmp r1, r0\n\
-	blt _080DBCE8\n\
-	ldr r3, _080DBD20 @ =0x0000CFFF\n\
-	adds r0, r2, r3\n\
-	cmp r1, r0\n\
-	ble _080DBD40\n\
-_080DBCE8:\n\
-	ldr r0, _080DBD24 @ =gCurStory\n\
-	ldrb r1, [r0, #4]\n\
-	movs r0, #0x10\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	beq _080DBD36\n\
-	ldr r0, _080DBD28 @ =gOverworld\n\
-	movs r5, #0xe8\n\
-	lsls r5, r5, #1\n\
-	adds r0, r0, r5\n\
-	ldrh r1, [r0]\n\
-	movs r0, #0x7f\n\
-	ands r0, r1\n\
-	cmp r0, #0xa\n\
-	beq _080DBD30\n\
-	ldr r1, _080DBD2C @ =gStageRun+328\n\
-	movs r0, #0xf0\n\
-	lsls r0, r0, #0xe\n\
-	b _080DBD34\n\
-	.align 2, 0\n\
-_080DBD10: .4byte gStageRun+232\n\
-_080DBD14: .4byte 0xFFFF5800\n\
-_080DBD18: .4byte 0x0000A7FF\n\
-_080DBD1C: .4byte 0xFFFF8000\n\
-_080DBD20: .4byte 0x0000CFFF\n\
-_080DBD24: .4byte gCurStory\n\
-_080DBD28: .4byte gOverworld\n\
-_080DBD2C: .4byte gStageRun+328\n\
-_080DBD30:\n\
-	ldr r1, _080DBD3C @ =gStageRun+324\n\
-	movs r0, #0\n\
-_080DBD34:\n\
-	str r0, [r1]\n\
-_080DBD36:\n\
-	movs r0, #0\n\
-	strb r0, [r4, #0x11]\n\
-	b _080DBDE6\n\
-	.align 2, 0\n\
-_080DBD3C: .4byte gStageRun+324\n\
-_080DBD40:\n\
-	ldr r0, _080DBD6C @ =gIsUsingDoor3D\n\
-	ldrb r0, [r0]\n\
-	cmp r0, #0\n\
-	bne _080DBD54\n\
-	ldr r0, _080DBD70 @ =gStageRun\n\
-	ldrh r1, [r0, #0x14]\n\
-	movs r0, #1\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	beq _080DBDE6\n\
-_080DBD54:\n\
-	adds r0, r4, #0\n\
-	adds r0, #0x8c\n\
-	ldr r0, [r0]\n\
-	movs r1, #0x80\n\
-	lsls r1, r1, #0x17\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	bne _080DBD74\n\
-	movs r0, #5\n\
-	strb r0, [r4, #0xe]\n\
-	b _080DBDE6\n\
-	.align 2, 0\n\
-_080DBD6C: .4byte gIsUsingDoor3D\n\
-_080DBD70: .4byte gStageRun\n\
-_080DBD74:\n\
-	ldr r2, _080DBD98 @ =gCollisionManager\n\
-	ldrb r1, [r2]\n\
-	movs r0, #0x80\n\
-	orrs r0, r1\n\
-	strb r0, [r2]\n\
-	ldr r0, _080DBD9C @ =gCurStory\n\
-	ldrb r1, [r0, #4]\n\
-	movs r0, #0x10\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	bne _080DBDA4\n\
-	ldr r0, _080DBDA0 @ =gGameState\n\
-	movs r1, #0xe0\n\
-	lsls r1, r1, #3\n\
-	bl SetGameMode\n\
-	b _080DBDAC\n\
-	.align 2, 0\n\
-_080DBD98: .4byte gCollisionManager\n\
-_080DBD9C: .4byte gCurStory\n\
-_080DBDA0: .4byte gGameState\n\
-_080DBDA4:\n\
-	ldr r0, _080DBDC0 @ =gGameState\n\
-	ldr r1, _080DBDC4 @ =0x01000700\n\
-	bl SetGameMode\n\
-_080DBDAC:\n\
-	ldr r1, _080DBDC8 @ =gSolidFnTable\n\
-	ldrb r0, [r4, #9]\n\
-	lsls r0, r0, #2\n\
-	adds r0, r0, r1\n\
-	movs r1, #2\n\
-	str r1, [r4, #0xc]\n\
-	ldr r0, [r0]\n\
-	ldr r0, [r0, #8]\n\
-	str r0, [r4, #0x14]\n\
-	b _080DBDE6\n\
-	.align 2, 0\n\
-_080DBDC0: .4byte gGameState\n\
-_080DBDC4: .4byte 0x01000700\n\
-_080DBDC8: .4byte gSolidFnTable\n\
-_080DBDCC:\n\
-	ldr r0, _080DBDEC @ =gIsUsingDoor3D\n\
-	ldrb r0, [r0]\n\
-	cmp r0, #0\n\
-	bne _080DBDE6\n\
-	ldr r0, _080DBDF0 @ =gStageRun\n\
-	ldrh r0, [r0, #0x14]\n\
-	movs r1, #1\n\
-	ands r1, r0\n\
-	cmp r1, #0\n\
-	bne _080DBDE6\n\
-	strb r1, [r4, #0xd]\n\
-	strb r1, [r4, #0xf]\n\
-	strb r1, [r4, #0xe]\n\
-_080DBDE6:\n\
-	pop {r4, r5, r6, r7}\n\
-	pop {r0}\n\
-	bx r0\n\
-	.align 2, 0\n\
-_080DBDEC: .4byte gIsUsingDoor3D\n\
-_080DBDF0: .4byte gStageRun\n\
- .syntax divided\n");
+// 0x080DBBD4
+// 画面に入るとサイバー空間ではスクロールの端をドアの位置で止め, ドアに入るとサイバー空間に出入りする
+static void CyberSpaceDoor_Mode0(CyberspaceDoor* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      SetSpriteAnimation(p, MOTION(CM198_CYBERSPACE_DOOR, 0));
+      p->sprites = (p->spr).sprites;
+      SetTaskCallback((void*)&p->spr, RenderTask_CyberSpaceDoor);
+      (p->spr).sprites = (void*)p;
+      p->flags &= ~USE_COMMON_OAM_RENDERER;
+      p->flags |= USE_COMMON_OAM_RENDERER;
+      Hitbox_SetDefs(&p->body, sCyberSpaceDoorHitboxDefs);
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      if (p->work[1] == 0) {
+        Camera* cam = CAM;
+        if (!((p->pos.x >= cam->pos.x - PIXEL(168)) && (p->pos.x <= cam->pos.x + PIXEL(168) - 1) && (p->pos.y >= cam->pos.y - PIXEL(128)) && (p->pos.y <= cam->pos.y + PIXEL(208) - 1))) {
+          break;
+        }
+        if (FLAG(gRunProgress.progress.flags, IN_CYBERSPACE)) {
+          if ((gWorld.map.id & 0x7F) != ST_AREA_X2) {
+            cam->boundsX.max = p->pos.x + PIXEL(128);
+          } else {
+            cam->boundsX.min = p->pos.x - PIXEL(128);
+          }
+        }
+        p->texture = 0xFF;
+        p->work[1] = 1;
+      } else if (!((p->pos.x >= CAM->pos.x - PIXEL(168)) && (p->pos.x <= CAM->pos.x + PIXEL(168) - 1) && (p->pos.y >= CAM->pos.y - PIXEL(128)) && (p->pos.y <= CAM->pos.y + PIXEL(208) - 1))) {
+        if (FLAG(gRunProgress.progress.flags, IN_CYBERSPACE)) {
+          s32* bound;
+          s32 val;
+          if ((gWorld.map.id & 0x7F) != ST_AREA_X2) {
+            bound = &CAM->boundsX.max;
+            val = PIXEL(15360);
+          } else {
+            bound = &CAM->boundsX.min;
+            val = 0;
+          }
+          *bound = val;
+        }
+        p->work[1] = 0;
+        break;
+      }
+      if (gIsUsingDoor3D || (gStageRun.vm.areaChange & AREA_CHANGE_DOOR)) {
+        if (!((p->body).status & BODY_STATUS_DOOR)) {
+          p->mode[2] = 5;
+          break;
+        }
+        gHitboxManager.disabled |= HITBOXMAN_DISABLED;
+        if (!FLAG(gRunProgress.progress.flags, IN_CYBERSPACE)) {
+          SetGameMode(&gGameState, GAMEMODE(SCENE_PLAY, PLAY_STATE_SWITCH_CYBERSPACE, 0, 0));
+        } else {
+          SetGameMode(&gGameState, GAMEMODE(SCENE_PLAY, PLAY_STATE_SWITCH_CYBERSPACE, 0, 1));
+        }
+        SET_SOLID_ROUTINE(p, ENTITY_DIE);
+      }
+      break;
+    }
+    case 5: {
+      if (!gIsUsingDoor3D && !(gStageRun.vm.areaChange & AREA_CHANGE_DOOR)) {
+        p->mode[1] = 0;
+        p->mode[2] = p->mode[3] = 0;
+      }
+      break;
+    }
+  }
 }
 
-// 0x080dbdf4
-static void RenderTask_CyberSpaceDoor(struct Sprite* s, struct DrawPivot* dp) {
-  struct CyberDoorObject* p = (struct CyberDoorObject*)s->sprites;
-  if (!FLAG(gCurStory.s.gameflags, IN_CYBERSPACE)) {
-    if ((p->s).work[0] != 0) {
+// 0x080DBDF4
+static void RenderTask_CyberSpaceDoor(Sprite* s, Viewport* vp) {
+  CyberspaceDoor* p = (CyberspaceDoor*)s->sprites;
+  if (!FLAG(gRunProgress.progress.flags, IN_CYBERSPACE)) {
+    if (p->work[0] != 0) {
       return;
     }
   } else {
-    if ((p->s).work[0] == 0) {
+    if (p->work[0] == 0) {
       return;
     }
   }
 
-  (p->s).spr.sprites = p->sprites;
+  (p->spr).sprites = p->sprites;
   UpdateSpriteAnimation(p);
-  TaskCB_DrawNoAffineSprite(s, dp);
-  p->sprites = (p->s).spr.sprites;
-  (p->s).spr.sprites = (void*)p;
+  TaskCB_DrawRegularSprite(s, vp);
+  p->sprites = (p->spr).sprites;
+  (p->spr).sprites = (void*)p;
 }
 
-static const struct Collision sCollisions[2] = {
+static const HitboxDef sCyberSpaceDoorHitboxDefs[2] = {
     {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : DOOR_3D,
-      damage : 255,
-      hitzone : 0x00,
-      remaining : 0,
-      layer : 0x00000001,
-      range : {PIXEL(0), -PIXEL(4), PIXEL(8), PIXEL(8)},
-    },
+     kind : HITBOX_ATTACK,
+     faction : FACTION_ENEMY,
+     role : ROLE_DOOR_3D,
+     damage : 255,
+     hitzone : 0x00,
+     remaining : 0,
+     layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+     range : {PIXEL(0), -PIXEL(4), PIXEL(8), PIXEL(8)},
+     },
     {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      special : DOOR_3D,
-      damage : 255,
-      LAYER(0xFFFFFFFF),
-      hitzone : 0x00,
-      remaining : 0,
-      range : {PIXEL(0), PIXEL(0), PIXEL(0), PIXEL(0)},
-    },
+     kind : HITBOX_HURT,
+     faction : FACTION_ENEMY,
+     role : ROLE_DOOR_3D,
+     damage : 255,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 0x00,
+     remaining : 0,
+     range : {PIXEL(0), PIXEL(0), PIXEL(0), PIXEL(0)},
+     },
 };

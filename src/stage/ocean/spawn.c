@@ -1,331 +1,264 @@
 #include "spawn.h"
 
+#include "enemy_id.h"
 #include "global.h"
+#include "pickup_id.h"
+#include "solid_id.h"
 
-// 0x0834822c
-const struct SpawnTemplate gOceanEntity[31] =
-    {
-        [0] = {0},
-        [1] =
-            {
-                .flag = SF_FLAG_1,
-                .kind = SpawnEntity(ENTITY_ITEM, ITEM_GENERAL, ITEM_LIFE_M, 2),
-            },
-        [2] =
-            {
-                .flag = SF_FLAG_1,
-                .kind = SpawnEntity(ENTITY_ITEM, ITEM_GENERAL, ITEM_LIFE_L, 2),
-            },
-        [3] =
-            {
-                .flag = SF_FLAG_1,
-                .kind = SpawnEntity(ENTITY_ITEM, ITEM_GENERAL, ITEM_EC_L, 2),
-            },
-        [4] =
-            {
-                .flag = SF_FLAG_1,
-                .kind = SpawnEntity(ENTITY_ITEM, ITEM_GENERAL, ITEM_EXLIFE, 2),
-            },
-        [5] =
-            {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_SOLID, SOLID_DOOR_2D_BLUE, 0, 0),
-            },
-        [6] =
-            {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_SOLID, SOLID_DOOR_2D_BLUE, 1, 0),
-            },
-        [7] =
-            {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_SOLID, SOLID_ICEBON, 0, 0),
-                .attr = SA_KNIGHT,
-            },
-        [8] =
-            {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_ENEMY, ENEMY_SHARKSEAL_X, 0, 0),
-                .attr = SA_KNIGHT,
-                .mettaurID = 3,
-                .virusID = VIRUS_PUFFY,
-            },
-        [9] =
-            {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_ENEMY, ENEMY_P_AQUA, 0, 0),
-                .attr = SA_KNIGHT,
-                .mettaurID = 3,
-                .virusID = VIRUS_PUFFY,
-            },
-        [10] =
-            {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_SOLID, SOLID_UNK_004, 1, 0),
-                .attr = SA_KNIGHT,
-            },
-        [11] =
-            {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_SOLID, SOLID_UNK_004, 0, 0),
-            },
-        [12] =
-            {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_ENEMY, ENEMY_SHELLUNO, 0, 0),
-                .attr = SA_KNIGHT,
-                .mettaurID = 3,
-            },
-        [13] =
-            {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_SOLID, SOLID_DOOR_2D_GRAY_V, 2, 0),
-            },
-        [14] =
-            {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_SOLID, SOLID_DOOR_2D_GRAY_V, 0, 0),
-            },
-        [15] =
-            {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_SOLID, SOLID_DOOR_2D_GRAY_V, 1, 0),
-            },
-        [16] =
-            {
-                .flag = SF_FLAG_1,
-                .kind = SpawnEntity(ENTITY_ITEM, ITEM_DISK, 5, 2),
-            },
-        [17] =
-            {
-                .flag = SF_FLAG_1,
-                .kind = SpawnEntity(ENTITY_ITEM, ITEM_DISK, 9, 2),
-            },
-        [18] =
-            {
-                .flag = SF_FLAG_1,
-                .kind = SpawnEntity(ENTITY_ITEM, ITEM_DISK, 49, 2),
-            },
-        [19] =
-            {
-                .flag = SF_FLAG_1,
-                .kind = SpawnEntity(ENTITY_ITEM, ITEM_DISK, 75, 2),
-            },
-        [20] =
-            {
-                .flag = SF_FLAG_1,
-                .kind = SpawnEntity(ENTITY_ITEM, ITEM_GENERAL, ITEM_LIFE_S, 0),
-            },
-        [21] =
-            {
-                .flag = SF_FLAG_1,
-                .kind = SpawnEntity(ENTITY_SOLID, SOLID_CONTAINER, 1, 59),
-            },
-        [22] =
-            {
-                .flag = SF_FLAG_1,
-                .kind = SpawnEntity(ENTITY_SOLID, SOLID_CONTAINER, 1, 113),
-            },
-        [23] =
-            {
-                .flag = SF_FLAG_1,
-                .kind = SpawnEntity(ENTITY_SOLID, SOLID_CONTAINER, 1, 254),
-            },
-        [24] =
-            {
-                .flag = SF_FLAG_1,
-                .kind = SpawnEntity(ENTITY_SOLID, SOLID_CONTAINER, 1, 255),
-            },
-        [25] =
-            {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_SOLID, SOLID_CYBERSPACE_DOOR, 0, 0),
-            },
-        [26] =
-            {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_SOLID, SOLID_CYBERSPACE_DOOR, 1, 0),
-            },
-        [27] =
-            {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_SOLID, SOLID_OCEAN_ROD_WALL, 0, 0),
-            },
-        [28] =
-            {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_SOLID, SOLID_UNK_004, 3, 0),
-            },
-        [29] =
-            {
-                .flag = SF_RESPAWN,
-                .kind = SpawnEntity(ENTITY_SOLID, SOLID_UNK_004, 5, 0),
-            },
-        [30] =
-            {
-                .flag = 0xF,
-                .kind = SpawnEntity(15, 255, 255, 255),
-            },
-};
+const SpawnTemplate gOceanEntity[31] = {
+    [0] = {0},
+    [1] =
+        {
+           .flag = SF_FLAG_1,
+           .kind = SpawnEntity(ENTITY_ITEM, ITEM_GENERAL, ITEM_LIFE_M, 2),
+           },
+    [2] =
+        {
+           .flag = SF_FLAG_1,
+           .kind = SpawnEntity(ENTITY_ITEM, ITEM_GENERAL, ITEM_LIFE_L, 2),
+           },
+    [3] =
+        {
+           .flag = SF_FLAG_1,
+           .kind = SpawnEntity(ENTITY_ITEM, ITEM_GENERAL, ITEM_EC_L, 2),
+           },
+    [4] =
+        {
+           .flag = SF_FLAG_1,
+           .kind = SpawnEntity(ENTITY_ITEM, ITEM_GENERAL, ITEM_EXLIFE, 2),
+           },
+    [5] =
+        {
+           .flag = SF_RESPAWN,
+           .kind = SpawnEntity(ENTITY_SOLID, SOLID_DOOR_2D_BLUE, 0, 0),
+           },
+    [6] =
+        {
+           .flag = SF_RESPAWN,
+           .kind = SpawnEntity(ENTITY_SOLID, SOLID_DOOR_2D_BLUE, 1, 0),
+           },
+    [7] =
+        {
+           .flag = SF_RESPAWN,
+           .kind = SpawnEntity(ENTITY_SOLID, SOLID_ICEBON, 0, 0),
+           .attr = SA_KNIGHT,
+           },
+    [8] =
+        {
+           .flag = SF_RESPAWN,
+           .kind = SpawnEntity(ENTITY_ENEMY, ENEMY_SHARKSEAL_X, 0, 0),
+           .attr = SA_KNIGHT,
+           .mettaurID = 3,
+           .virusID = VIRUS_PUFFY,
+           },
+    [9] =
+        {
+           .flag = SF_RESPAWN,
+           .kind = SpawnEntity(ENTITY_ENEMY, ENEMY_P_AQUA, 0, 0),
+           .attr = SA_KNIGHT,
+           .mettaurID = 3,
+           .virusID = VIRUS_PUFFY,
+           },
+    [10] =
+        {
+           .flag = SF_RESPAWN,
+           .kind = SpawnEntity(ENTITY_SOLID, SOLID_IRON_STAR, 1, 0),
+           .attr = SA_KNIGHT,
+           },
+    [11] =
+        {
+           .flag = SF_RESPAWN,
+           .kind = SpawnEntity(ENTITY_SOLID, SOLID_IRON_STAR, 0, 0),
+           },
+    [12] =
+        {
+           .flag = SF_RESPAWN,
+           .kind = SpawnEntity(ENTITY_ENEMY, ENEMY_SHELLUNO, 0, 0),
+           .attr = SA_KNIGHT,
+           .mettaurID = 3,
+           },
+    [13] =
+        {
+           .flag = SF_RESPAWN,
+           .kind = SpawnEntity(ENTITY_SOLID, SOLID_DOOR_2D_GRAY_V, 2, 0),
+           },
+    [14] =
+        {
+           .flag = SF_RESPAWN,
+           .kind = SpawnEntity(ENTITY_SOLID, SOLID_DOOR_2D_GRAY_V, 0, 0),
+           },
+    [15] =
+        {
+           .flag = SF_RESPAWN,
+           .kind = SpawnEntity(ENTITY_SOLID, SOLID_DOOR_2D_GRAY_V, 1, 0),
+           },
+    [16] =
+        {
+           .flag = SF_FLAG_1,
+           .kind = SpawnEntity(ENTITY_ITEM, ITEM_DISK, 5, 2),
+           },
+    [17] =
+        {
+           .flag = SF_FLAG_1,
+           .kind = SpawnEntity(ENTITY_ITEM, ITEM_DISK, 9, 2),
+           },
+    [18] =
+        {
+           .flag = SF_FLAG_1,
+           .kind = SpawnEntity(ENTITY_ITEM, ITEM_DISK, 49, 2),
+           },
+    [19] =
+        {
+           .flag = SF_FLAG_1,
+           .kind = SpawnEntity(ENTITY_ITEM, ITEM_DISK, 75, 2),
+           },
+    [20] =
+        {
+           .flag = SF_FLAG_1,
+           .kind = SpawnEntity(ENTITY_ITEM, ITEM_GENERAL, ITEM_LIFE_S, 0),
+           },
+    [21] =
+        {
+           .flag = SF_FLAG_1,
+           .kind = SpawnEntity(ENTITY_SOLID, SOLID_CONTAINER, 1, 59),
+           },
+    [22] =
+        {
+           .flag = SF_FLAG_1,
+           .kind = SpawnEntity(ENTITY_SOLID, SOLID_CONTAINER, 1, 113),
+           },
+    [23] =
+        {
+           .flag = SF_FLAG_1,
+           .kind = SpawnEntity(ENTITY_SOLID, SOLID_CONTAINER, 1, 254),
+           },
+    [24] =
+        {
+           .flag = SF_FLAG_1,
+           .kind = SpawnEntity(ENTITY_SOLID, SOLID_CONTAINER, 1, 255),
+           },
+    [25] =
+        {
+           .flag = SF_RESPAWN,
+           .kind = SpawnEntity(ENTITY_SOLID, SOLID_CYBERSPACE_DOOR, 0, 0),
+           },
+    [26] =
+        {
+           .flag = SF_RESPAWN,
+           .kind = SpawnEntity(ENTITY_SOLID, SOLID_CYBERSPACE_DOOR, 1, 0),
+           },
+    [27] =
+        {
+           .flag = SF_RESPAWN,
+           .kind = SpawnEntity(ENTITY_SOLID, SOLID_OCEAN_BREAKABLE_WALL, 0, 0),
+           },
+    [28] =
+        {
+           .flag = SF_RESPAWN,
+           .kind = SpawnEntity(ENTITY_SOLID, SOLID_IRON_STAR, 3, 0),
+           },
+    [29] =
+        {
+           .flag = SF_RESPAWN,
+           .kind = SpawnEntity(ENTITY_SOLID, SOLID_IRON_STAR, 5, 0),
+           },
+    [30] =
+        {
+           .flag = 0xF,
+           .kind = SpawnEntity(15, 255, 255, 255),
+           },
+};  // 0x0834822C
 
-const struct PreloadEntity gOceanStatic[17] = {
+const PreloadEntity gOceanObjectPreloads[17] = {
     {
-        SM122_DOOR_2D_GRAY_V,
-        0,
-        480,
-        2,
-        1,
-        3,
-        0,
-    },
+     OM122_DOOR_2D_GRAY_V, 0,
+     480,                               2,
+     1,                                           3,
+     0, },
     {
-        SM053_SHELLUNO,
-        7,
-        512,
-        4,
-        1,
-        3,
-        0,
-    },
+     OM053_SHELLUNO,                   7,
+     512,                    4,
+     1,                                         3,
+     0, },
     {
-        SM024_SHARKSEAL_X,
-        7,
-        558,
-        5,
-        1,
-        1,
-        0,
-    },
+     OM024_SHARKSEAL_X,                   7,
+     558,                             5,
+     1,                           1,
+     0, },
     {
-        SM039_PANTHEON_AQUA,
-        7,
-        648,
-        6,
-        1,
-        1,
-        0,
-    },
+     OM039_PANTHEON_AQUA,                   7,
+     648,                              6,
+     1,                                       1,
+     0, },
     {
-        SM182_UNK,
-        1,
-        744,
-        7,
-        3,
-        3,
-        1,
-    },
+     OM182_OCEAN_BREAKABLE_WALL, 1,
+     744,7,
+     3,  3,
+     1, },
     {
-        SM061_UNK,
-        7,
-        558,
-        13,
-        1,
-        2,
-        0,
-    },
+     OM061_VIRUS_DELETION,                     7,
+     558,     13,
+     1,                                        2,
+     0, },
     {
-        SM065_PUFFY,
-        7,
-        587,
-        5,
-        1,
-        2,
-        0,
-    },
+     OM065_PUFFY,                   7,
+     587,                            5,
+     1, 2,
+     0, },
     {
-        SM066_PUFFY_BUBBLE,
-        7,
-        617,
-        6,
-        1,
-        2,
-        0,
-    },
+     OM066_PUFFY_BUBBLE,                    7,
+     617,                                6,
+     1,                                      2,
+     0, },
     {
-        SM183_CHILDRE_SHIP_SONIC_WAVE,
-        7,
-        891,
-        14,
-        3,
-        3,
-        0,
-    },
+     OM183_CHILDRE_SHIP_SONIC_WAVE,                  7,
+     891,                                 14,
+     3,                                          3,
+     0, },
     {
-        SM181_SEA_LEVEL_BUTTON,
-        7,
-        899,
-        10,
-        3,
-        3,
-        1,
-    },
+     OM181_SEA_LEVEL_BUTTON,   7,
+     899,                               10,
+     3,                                           3,
+     1, },
     {
-        SM180_CHILDRE_SHIP,
-        0,
-        911,
-        10,
-        3,
-        3,
-        0,
-    },
+     OM180_CHILDRE_SHIP,                   0,
+     911,     10,
+     3,                                         3,
+     0, },
     {
-        SM016_ICEBON,
-        6,
-        744,
-        7,
-        3,
-        3,
-        0,
-    },
+     OM016_ICEBON,                   6,
+     744,                             7,
+     3,                      3,
+     0, },
     {
-        SM017_ICEBON_ICE,
-        6,
-        783,
-        8,
-        3,
-        3,
-        0,
-    },
+     OM017_ICEBON_ICE,                  6,
+     783,                              8,
+     3,                                       3,
+     0, },
     {
-        SM045_MINE,
-        6,
-        848,
-        9,
-        3,
-        3,
-        1,
-    },
+     OM045_MINE, 6,
+     848,                       9,
+     3,3,
+     1, },
     {
-        SM039_PANTHEON_AQUA,
-        64,
-        512,
-        4,
-        3,
-        3,
-        0,
-    },
+     OM039_PANTHEON_AQUA,                     64,
+     512, 4,
+     3,          3,
+     0, },
     {
-        SM221_METTAUR,
-        63,
-        648,
-        6,
-        2,
-        3,
-        0,
-    },
+     OM221_METTAUR,                   63,
+     648,                            6,
+     2,        3,
+     0, },
     {
-        255,
-        255,
-        4095,
-        15,
-        1,
-        3,
-        1,
-    },
+     255,                    255,
+     4095,                                15,
+     1,                                      3,
+     1, },
 };
 
 // clang-format off
-const struct SpawnPoint gOceanEntityCoord[86] = {
+const SpawnPoint gOceanEntityCoord[86] = {
     [0] = { -0x80000000, -0x8000, 0 },
     [1] = { 0x00000016, 0x0026, 16 },
     [2] = { 0x00000017, 0x0026, 12 },

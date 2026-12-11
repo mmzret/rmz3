@@ -1,47 +1,45 @@
 #include "enemy.h"
+#include "entity_pool.h"
 #include "global.h"
+#include "stage/old_residential.h"
 
 // 旧居住区の燃やしてショートカットできる木
 
-metatile_attr_t FUN_0800e284(s32 x, s32 y);
+static void BurnableWood_Init(Enemy* p);
+static void BurnableWood_Update(Enemy* p);
+static void BurnableWood_Die(Enemy* p);
 
-static void BurnableWood_Init(struct Enemy* p);
-static void BurnableWood_Update(struct Enemy* p);
-static void BurnableWood_Die(struct Enemy* p);
-
-// clang-format off
 const EnemyRoutine gBurnableWoodRoutine = {
-    [ENTITY_INIT] =      BurnableWood_Init,
-    [ENTITY_UPDATE] =    BurnableWood_Update,
-    [ENTITY_DIE] =       BurnableWood_Die,
+    [ENTITY_INIT] = BurnableWood_Init,
+    [ENTITY_UPDATE] = BurnableWood_Update,
+    [ENTITY_DIE] = BurnableWood_Die,
     [ENTITY_DISAPPEAR] = (void*)DeleteEnemy,
-    [ENTITY_EXIT] =      (EnemyFunc)DeleteEntity,
+    [ENTITY_EXIT] = (EnemyFunc)DeleteEntity,
 };
-// clang-format on
 
-static void BurnableWood_Init(struct Enemy* p) {
-  static const struct Rect sSize = {PIXEL(0), PIXEL(0), PIXEL(32), PIXEL(32)};
+static void BurnableWood_Init(Enemy* p) {
+  static const Rect sBurnableWoodSize = {PIXEL(0), PIXEL(0), PIXEL(32), PIXEL(32)};
 
-  (p->s).d.x = (p->s).d.y = PIXEL(0);
-  (p->s).coord.x += PIXEL(8);
-  (p->s).coord.y += PIXEL(8) + 1;
-  if (FUN_0800e284((p->s).coord.x, (p->s).coord.y)) {
-    (p->s).flags2 |= ENTI_PHYSICS;
-    (p->s).size = &sSize;
-    (p->s).physicsAttr = SHAPE_BLOCK;
+  VELOCITY(p)->x = VELOCITY(p)->y = PIXEL(0);
+  p->pos.x += PIXEL(8);
+  p->pos.y += PIXEL(8) + 1;
+  if (OldResidential_GetTileAt(p->pos.x, p->pos.y)) {
+    p->flags2 |= ENTI_PHYSICS;
+    p->size = &sBurnableWoodSize;
+    p->physicsAttr = SHAPE_BLOCK;
   }
   SET_ENEMY_ROUTINE(p, ENTITY_UPDATE);
   BurnableWood_Update(p);
 }
 
-static void BurnableWood_Update(struct Enemy* p) {
-  if (FUN_0800e284((p->s).coord.x, (p->s).coord.y) == 0) {
-    (p->s).flags2 &= ~ENTI_PHYSICS;
+static void BurnableWood_Update(Enemy* p) {
+  if (OldResidential_GetTileAt(p->pos.x, p->pos.y) == 0) {
+    p->flags2 &= ~ENTI_PHYSICS;
     SET_ENEMY_ROUTINE(p, ENTITY_DIE);
   }
 }
 
-static void BurnableWood_Die(struct Enemy* p) {
+static void BurnableWood_Die(Enemy* p) {
   SET_ENEMY_ROUTINE(p, ENTITY_EXIT);
   return;
 }

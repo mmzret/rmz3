@@ -1,123 +1,67 @@
-#include "collision.h"
 #include "entity.h"
+#include "entity_pool.h"
 #include "global.h"
+#include "hitbox.h"
+#include "motion.h"
+#include "player.h"
 #include "solid.h"
 #include "vfx.h"
+#include "world.h"
 
 // Missile Factory's platform
 
-static const struct Rect sSize;
+static const Rect sMissileFactoryPlatformSize;
 
-static void Solid36_Init(struct Solid* p);
-static void Solid36_Update(struct Solid* p);
-static void Solid36_Die(void* _ UNUSED);
+static void MissileFactoryPlatform_Init(Solid* p);
+static void MissileFactoryPlatform_Update(Solid* p);
+static void MissileFactoryPlatform_Die(Solid* _);
 
-// clang-format off
-const SolidRoutine gSolid36Routine = {
-    [ENTITY_INIT] =      (void*)Solid36_Init,
-    [ENTITY_UPDATE] =    (void*)Solid36_Update,
-    [ENTITY_DIE] =       (void*)Solid36_Die,
+const SolidRoutine gMissileFactoryPlatformRoutine = {
+    [ENTITY_INIT] = (void*)MissileFactoryPlatform_Init,
+    [ENTITY_UPDATE] = (void*)MissileFactoryPlatform_Update,
+    [ENTITY_DIE] = (void*)MissileFactoryPlatform_Die,
     [ENTITY_DISAPPEAR] = (void*)DeleteSolid,
-    [ENTITY_EXIT] =      (void*)DeleteEntity,
+    [ENTITY_EXIT] = (void*)DeleteEntity,
 };
-// clang-format on
 
-static void Solid36_Init(struct Solid* p) {
-  (p->s).flags |= DISPLAY;
-  InitNonAffineMotion(&p->s);
-  (p->s).flags |= FLIPABLE;
-  (p->s).unk_coord.y = (p->s).coord.y - PIXEL(8);
-  SetSpriteAnimation(p, MOTION(SM151_MISSILE_PLATFORM, 1));
+static void MissileFactoryPlatform_Init(Solid* p) {
+  p->flags |= DISPLAY;
+  EnableSpriteAnimation_Normal(p);
+  p->flags |= FLIPABLE;
+  UNK_COORD(p)->y = p->pos.y - PIXEL(8);
+  SetSpriteAnimation(p, MOTION(OM151_MISSILE_PLATFORM, 1));
   SET_SOLID_ROUTINE(p, ENTITY_UPDATE);
-  Solid36_Update(p);
+  MissileFactoryPlatform_Update(p);
 }
 
-NAKED static void Solid36_Update(struct Solid* p) {
-  asm(".syntax unified\n\
-	push {r4, lr}\n\
-	adds r4, r0, #0\n\
-	ldrb r0, [r4, #0x10]\n\
-	lsls r1, r0, #1\n\
-	adds r1, r1, r0\n\
-	ldr r0, _080DC6F4 @ =gOverworld\n\
-	ldr r2, _080DC6F8 @ =0x0002D02C\n\
-	adds r0, r0, r2\n\
-	lsls r1, r1, #5\n\
-	ldrh r0, [r0]\n\
-	adds r1, r1, r0\n\
-	lsls r0, r1, #0x10\n\
-	lsrs r0, r0, #0x10\n\
-	movs r1, #0xc0\n\
-	lsls r1, r1, #1\n\
-	bl __umodsi3\n\
-	lsls r0, r0, #0x10\n\
-	lsrs r1, r0, #0x10\n\
-	cmp r1, #0xbf\n\
-	bhi _080DC700\n\
-	lsls r0, r1, #2\n\
-	adds r0, r0, r1\n\
-	lsls r0, r0, #0xd\n\
-	movs r1, #0xc0\n\
-	bl __udivsi3\n\
-	ldr r1, _080DC6FC @ =0xFFFFB000\n\
-	adds r0, r0, r1\n\
-	ldr r1, [r4, #0x68]\n\
-	adds r1, r1, r0\n\
-	b _080DC716\n\
-	.align 2, 0\n\
-_080DC6F4: .4byte gOverworld\n\
-_080DC6F8: .4byte 0x0002D02C\n\
-_080DC6FC: .4byte 0xFFFFB000\n\
-_080DC700:\n\
-	subs r1, #0xc0\n\
-	lsls r0, r1, #2\n\
-	adds r0, r0, r1\n\
-	lsls r0, r0, #0xd\n\
-	movs r1, #0xc0\n\
-	bl __udivsi3\n\
-	ldr r2, _080DC73C @ =0xFFFFB000\n\
-	adds r0, r0, r2\n\
-	ldr r1, [r4, #0x68]\n\
-	subs r1, r1, r0\n\
-_080DC716:\n\
-	str r1, [r4, #0x58]\n\
-	ldr r0, _080DC740 @ =pZero2\n\
-	ldr r0, [r0]\n\
-	ldr r0, [r0, #0x58]\n\
-	ldr r1, _080DC744 @ =0xFFFFF400\n\
-	adds r0, r0, r1\n\
-	ldr r1, [r4, #0x58]\n\
-	cmp r1, r0\n\
-	ble _080DC750\n\
-	ldrb r1, [r4, #0xb]\n\
-	movs r0, #8\n\
-	orrs r0, r1\n\
-	strb r0, [r4, #0xb]\n\
-	ldr r0, _080DC748 @ =0x083715FC\n\
-	str r0, [r4, #0x30]\n\
-	ldr r0, _080DC74C @ =0x0000A001\n\
-	strh r0, [r4, #0x26]\n\
-	b _080DC758\n\
-	.align 2, 0\n\
-_080DC73C: .4byte 0xFFFFB000\n\
-_080DC740: .4byte pZero2\n\
-_080DC744: .4byte 0xFFFFF400\n\
-_080DC748: .4byte sSize\n\
-_080DC74C: .4byte 0x0000A001\n\
-_080DC750:\n\
-	ldrb r1, [r4, #0xb]\n\
-	movs r0, #0xf7\n\
-	ands r0, r1\n\
-	strb r0, [r4, #0xb]\n\
-_080DC758:\n\
-	adds r0, r4, #0\n\
-	bl UpdateEntityAnim\n\
-	pop {r4}\n\
-	pop {r0}\n\
-	bx r0\n\
- .syntax divided\n");
+// ステージの経過フレームに合わせて上下に往復し, プレイヤーより下にあるときだけ足場になる
+// 残差は先頭の work[0] * 3 と gWorld の番地のレジスタ入れ替えだけ, ofs を枝ごとに宣言すると上り側の足す順は一致
+// Tier A-B は試済 (u16 / u32 の t, 剰余を分けた代入, ofs の s32 / u32, 足し算の左右)
+NON_MATCH static void MissileFactoryPlatform_Update(Solid* p) {
+#ifdef NONMATCHING_C
+  u32 t = (u16)(p->work[0] * 96 + gWorld.work.missile.frame) % 384;
+  if (t < 192) {
+    // IDIOM(plus-minus-n)
+    s32 ofs = t * PIXEL(160) / 192 - PIXEL(80);
+    p->pos.y = UNK_COORD(p)->y + ofs;
+  } else {
+    // IDIOM(plus-minus-n)
+    s32 ofs = (t - 192) * PIXEL(160) / 192 - PIXEL(80);
+    p->pos.y = UNK_COORD(p)->y - ofs;
+  }
+  if (p->pos.y > pZero2->pos.y - PIXEL(12)) {
+    p->flags2 |= ENTI_PHYSICS;
+    p->size = (Rect*)&sMissileFactoryPlatformSize;
+    p->physicsAttr = TATTR_SOFT_PLATFORM | TATTR_CONVEYOR1 | SHAPE_BLOCK;
+  } else {
+    p->flags2 &= ~ENTI_PHYSICS;
+  }
+  UpdateSpriteAnimation(p);
+#else
+  INCFUNC("asm/func/MissileFactoryPlatform_Update.inc");
+#endif
 }
 
-static void Solid36_Die(void* _) {}
+static void MissileFactoryPlatform_Die(Solid* _) {}
 
-static const struct Rect sSize = {PIXEL(0), PIXEL(8), PIXEL(48), PIXEL(16)};
+static const Rect sMissileFactoryPlatformSize = {PIXEL(0), PIXEL(8), PIXEL(48), PIXEL(16)};

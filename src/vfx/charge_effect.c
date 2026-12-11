@@ -1,284 +1,135 @@
+#include "entity_pool.h"
 #include "global.h"
+#include "player.h"
+#include "player/zero.h"
+#include "sound.h"
 #include "vfx.h"
 
-/*
-  ゼロの武器チャージエフェクト(メイン、サブ両方)
-*/
+// ゼロの武器チャージエフェクト(メイン、サブ両方)
+typedef struct ZChargeEffect {
+  ENTITY_HDR;      // 0x00
+  ENTITY_SPRITE;   // 0x28
+  s32 flashTimer;  // 0x74, 光る間隔を数える, メインとサブで揃える
+  u8 charge;       // 0x78, 今のチャージ段階
+  u8 _[11];        // 0x79, 不使用
+} ZChargeEffect;
+static_assert(sizeof(ZChargeEffect) == sizeof(VFX));
 
-static const motion_t sMotions[2];
+static const MotionID sChargeEffectMotions[2];
+extern const s16 sChargeEffectXOffsets[6];
+extern const s16 sChargeEffectYOffsets[6];
 
-static void ChargeEffect_Init(struct Entity* p);
-static void ChargeEffect_Update(struct VFX* p);
-static void ChargeEffect_Die(struct VFX* p);
+static void ChargeEffect_Init(ZChargeEffect*);
+static void ChargeEffect_Update(ZChargeEffect*);
+static void ChargeEffect_Die(ZChargeEffect*);
 
-// clang-format off
 const VFXRoutine gChargeEffectRoutine = {
-    [ENTITY_INIT] =      (VFXFunc)ChargeEffect_Init,
-    [ENTITY_UPDATE] =    (VFXFunc)ChargeEffect_Update,
-    [ENTITY_DIE] =       (VFXFunc)ChargeEffect_Die,
-    [ENTITY_DISAPPEAR] = (VFXFunc)DeleteVFX,
-    [ENTITY_EXIT] =      (VFXFunc)DeleteEntity,
+    [ENTITY_INIT] = (void*)ChargeEffect_Init,
+    [ENTITY_UPDATE] = (void*)ChargeEffect_Update,
+    [ENTITY_DIE] = (void*)ChargeEffect_Die,
+    [ENTITY_DISAPPEAR] = (void*)DeleteVFX,
+    [ENTITY_EXIT] = (void*)DeleteEntity,
 };
-// clang-format on
 
-struct VFX* CreateChargeEffect(struct Zero* z, struct VFX* v, u8 r2) {
-  struct VFX* g = (struct VFX*)AllocEntityLast(gVFXHeaderPtr);
-  if (g != NULL) {
-    INIT_VFX_ROUTINE(g, VFX_CHARGE_EFFECT);
-    (g->s).unk_28 = &z->s;
-    (g->s).unk_2c = &v->s;
-    (g->s).work[0] = r2;
-    (g->s).work[1] = 0;
+ZChargeEffect* CreateChargeEffect(Player* player, ZChargeEffect* q, bool8 isSubWeapon) {
+  ZChargeEffect* p = AllocEntityLast(gVFXHeaderPtr);
+  if (p != NULL) {
+    INIT_VFX_ROUTINE(p, VFX_Z_CHARGE);
+    p->owner = (void*)player;
+    p->link = (void*)q;
+    p->work[0] = isSubWeapon, p->work[1] = 0;
+  }
+  return p;
+}
+
+static void ChargeEffect_Init(ZChargeEffect* p) {
+  EnableSpriteAnimation_Normal(p);
+  p->flags |= FLIPABLE;
+  SET_FACING(p, FALSE);
+  SET_VFX_ROUTINE(p, ENTITY_UPDATE);
+  ChargeEffect_Update(p);
+}
+
+// Zero のチャージ段階に合わせて光り, メインとサブの 2 つで点滅とチャージ音の間隔を揃える
+static void ChargeEffect_Update(ZChargeEffect* p) {
+  Player* z = (Player*)p->owner;
+  if (((z->body).hp == 0) || (z->mode[0] > ENTITY_DIE)) {
+    SET_VFX_ROUTINE(p, ENTITY_DIE);
+    ChargeEffect_Die(p);
+    return;
   }
 
-  return g;
+  p->charge = Zero_GetWeaponCharge(z, p->work[0]);
+  if (z->mode[1] > 9) {
+    p->flags &= ~DISPLAY;
+    return;
+  }
+  p->flags |= DISPLAY;
+
+  if (p->charge != 0) {
+    if (p->mode[1] == 0) {
+      p->flags |= DISPLAY;
+      SetSpriteAnimation(p, sChargeEffectMotions[p->work[0]]);
+      p->flashTimer = 0;
+      p->mode[1]++;
+    }
+    if (z->flags & X_FLIP) {
+      p->pos.x = z->pos.x - sChargeEffectXOffsets[ZERO_B4(z)->bodyShape];
+    } else {
+      p->pos.x = z->pos.x + sChargeEffectXOffsets[ZERO_B4(z)->bodyShape];
+    }
+    p->pos.y = z->pos.y + sChargeEffectYOffsets[ZERO_B4(z)->bodyShape];
+    if (p->charge == 2) {
+      ForceEntityPalette(p, 15);
+    } else {
+      ForceEntityPalette(p, 14);
+    }
+    if (p->flashTimer != 0) p->flashTimer--;
+    UpdateSpriteAnimation(p);
+  } else {
+    p->flags &= ~DISPLAY;
+    p->mode[1] = 0;
+  }
+
+  if (p->work[0] == 1) {
+    ZChargeEffect* q = (ZChargeEffect*)p->link;
+    u8 charge;
+    if (q->charge + p->charge != 0) {
+      if (q->charge == p->charge) {
+        if (p->flashTimer >= q->flashTimer) {
+          q->flashTimer = p->flashTimer;
+          charge = p->charge;
+        } else {
+          p->flashTimer = q->flashTimer;
+          charge = q->charge;
+        }
+      } else if (q->charge > p->charge) {
+        p->flashTimer = q->flashTimer;
+        charge = q->charge;
+      } else {
+        q->flashTimer = p->flashTimer;
+        charge = p->charge;
+      }
+      if (!((ZERO_B4(z)->input).raw & KEY_EVENT) && (p->flashTimer == 0)) {
+        p->flashTimer = 24;
+        q->flashTimer = 24;
+        if (charge == 2) {
+          PlaySound(SE_CHARGE_2);
+        } else {
+          PlaySound(SE_CHARGE_1);
+        }
+      }
+    }
+  }
 }
 
-// ------------------------------------------------------------------------------------------------------------------------------------
+static void ChargeEffect_Die(ZChargeEffect* p) { SET_VFX_ROUTINE(p, ENTITY_EXIT); }
 
-static void ChargeEffect_Init(struct Entity* p) {
-  InitNonAffineMotion(p);
-  p->flags |= FLIPABLE;
-  SET_XFLIP(p, FALSE);
-  SET_VFX_ROUTINE(p, ENTITY_UPDATE);
-  ChargeEffect_Update((void*)p);
-}
+static const MotionID sChargeEffectMotions[2] = {
+    MOTION(OM000_COMMON_FX, 8),
+    MOTION(OM000_COMMON_FX, 18),
+};  // 0x0836DAB8
 
-// --------------------------------------------
+const s16 sChargeEffectXOffsets[6] = {PIXEL(-2), PIXEL(-8), PIXEL(0), PIXEL(-8), PIXEL(-2), PIXEL(-2)};
 
-NAKED static void ChargeEffect_Update(struct VFX* vfx) {
-  asm(".syntax unified\n\
-	push {r4, r5, r6, r7, lr}\n\
-	mov r7, r8\n\
-	push {r7}\n\
-	adds r4, r0, #0\n\
-	ldr r6, [r4, #0x28]\n\
-	adds r0, r6, #0\n\
-	adds r0, #0xa4\n\
-	movs r1, #0\n\
-	ldrsh r0, [r0, r1]\n\
-	cmp r0, #0\n\
-	beq _080B33D8\n\
-	ldrb r0, [r6, #0xc]\n\
-	cmp r0, #2\n\
-	bls _080B33F8\n\
-_080B33D8:\n\
-	ldr r1, _080B33F4 @ =gVFXFnTable\n\
-	ldrb r0, [r4, #9]\n\
-	lsls r0, r0, #2\n\
-	adds r0, r0, r1\n\
-	movs r1, #2\n\
-	str r1, [r4, #0xc]\n\
-	ldr r0, [r0]\n\
-	ldr r0, [r0, #8]\n\
-	str r0, [r4, #0x14]\n\
-	adds r0, r4, #0\n\
-	bl ChargeEffect_Die\n\
-	b _080B3556\n\
-	.align 2, 0\n\
-_080B33F4: .4byte gVFXFnTable\n\
-_080B33F8:\n\
-	ldrb r1, [r4, #0x10]\n\
-	adds r0, r6, #0\n\
-	bl GetWeaponCharge\n\
-	adds r1, r4, #0\n\
-	adds r1, #0x78\n\
-	movs r7, #0\n\
-	strb r0, [r1]\n\
-	ldrb r0, [r6, #0xd]\n\
-	mov r8, r1\n\
-	cmp r0, #9\n\
-	bls _080B341A\n\
-	ldrb r1, [r4, #0xa]\n\
-	movs r0, #0xfe\n\
-	ands r0, r1\n\
-	strb r0, [r4, #0xa]\n\
-	b _080B3556\n\
-_080B341A:\n\
-	ldrb r0, [r4, #0xa]\n\
-	movs r3, #1\n\
-	adds r1, r0, #0\n\
-	orrs r1, r3\n\
-	orrs r1, r7\n\
-	strb r1, [r4, #0xa]\n\
-	mov r0, r8\n\
-	ldrb r2, [r0]\n\
-	cmp r2, #0\n\
-	beq _080B34DE\n\
-	ldrb r5, [r4, #0xd]\n\
-	cmp r5, #0\n\
-	bne _080B3450\n\
-	orrs r1, r3\n\
-	strb r1, [r4, #0xa]\n\
-	ldr r1, _080B3470 @ =0x0836DAB8\n\
-	ldrb r0, [r4, #0x10]\n\
-	lsls r0, r0, #1\n\
-	adds r0, r0, r1\n\
-	ldrh r1, [r0]\n\
-	adds r0, r4, #0\n\
-	bl SetMotion\n\
-	str r5, [r4, #0x74]\n\
-	ldrb r0, [r4, #0xd]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #0xd]\n\
-_080B3450:\n\
-	ldrb r1, [r6, #0xa]\n\
-	movs r0, #0x10\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	beq _080B347C\n\
-	ldr r1, _080B3474 @ =0x0836DABC\n\
-	ldr r3, _080B3478 @ =0x00000147\n\
-	adds r2, r6, r3\n\
-	ldrb r0, [r2]\n\
-	lsls r0, r0, #1\n\
-	adds r0, r0, r1\n\
-	movs r3, #0\n\
-	ldrsh r1, [r0, r3]\n\
-	ldr r0, [r6, #0x54]\n\
-	subs r0, r0, r1\n\
-	b _080B3490\n\
-	.align 2, 0\n\
-_080B3470: .4byte sMotions\n\
-_080B3474: .4byte sChargeEffectXOffsets\n\
-_080B3478: .4byte 0x00000147\n\
-_080B347C:\n\
-	ldr r1, _080B34B8 @ =0x0836DABC\n\
-	ldr r0, _080B34BC @ =0x00000147\n\
-	adds r2, r6, r0\n\
-	ldrb r0, [r2]\n\
-	lsls r0, r0, #1\n\
-	adds r0, r0, r1\n\
-	movs r3, #0\n\
-	ldrsh r1, [r0, r3]\n\
-	ldr r0, [r6, #0x54]\n\
-	adds r0, r0, r1\n\
-_080B3490:\n\
-	str r0, [r4, #0x54]\n\
-	ldr r1, _080B34C0 @ =0x0836DAC8\n\
-	ldrb r0, [r2]\n\
-	lsls r0, r0, #1\n\
-	adds r0, r0, r1\n\
-	movs r2, #0\n\
-	ldrsh r1, [r0, r2]\n\
-	ldr r0, [r6, #0x58]\n\
-	adds r0, r0, r1\n\
-	str r0, [r4, #0x58]\n\
-	mov r3, r8\n\
-	ldrb r0, [r3]\n\
-	cmp r0, #2\n\
-	bne _080B34C4\n\
-	adds r0, r4, #0\n\
-	movs r1, #0xf\n\
-	bl ForceEntityPalette\n\
-	b _080B34CC\n\
-	.align 2, 0\n\
-_080B34B8: .4byte sChargeEffectXOffsets\n\
-_080B34BC: .4byte 0x00000147\n\
-_080B34C0: .4byte sChargeEffectYOffsets\n\
-_080B34C4:\n\
-	adds r0, r4, #0\n\
-	movs r1, #0xe\n\
-	bl ForceEntityPalette\n\
-_080B34CC:\n\
-	ldr r0, [r4, #0x74]\n\
-	cmp r0, #0\n\
-	beq _080B34D6\n\
-	subs r0, #1\n\
-	str r0, [r4, #0x74]\n\
-_080B34D6:\n\
-	adds r0, r4, #0\n\
-	bl UpdateEntityAnim\n\
-	b _080B34E6\n\
-_080B34DE:\n\
-	movs r0, #0xfe\n\
-	ands r1, r0\n\
-	strb r1, [r4, #0xa]\n\
-	strb r2, [r4, #0xd]\n\
-_080B34E6:\n\
-	ldrb r0, [r4, #0x10]\n\
-	cmp r0, #1\n\
-	bne _080B3556\n\
-	ldr r5, [r4, #0x2c]\n\
-	adds r3, r5, #0\n\
-	adds r3, #0x78\n\
-	ldrb r0, [r3]\n\
-	mov r7, r8\n\
-	ldrb r2, [r7]\n\
-	cmn r0, r2\n\
-	beq _080B3556\n\
-	adds r1, r0, #0\n\
-	adds r0, r2, #0\n\
-	cmp r1, r0\n\
-	bne _080B3512\n\
-	ldr r1, [r4, #0x74]\n\
-	ldr r0, [r5, #0x74]\n\
-	cmp r1, r0\n\
-	blt _080B3518\n\
-	str r1, [r5, #0x74]\n\
-	ldrb r2, [r7]\n\
-	b _080B3526\n\
-_080B3512:\n\
-	cmp r1, r0\n\
-	bls _080B351E\n\
-	ldr r0, [r5, #0x74]\n\
-_080B3518:\n\
-	str r0, [r4, #0x74]\n\
-	ldrb r2, [r3]\n\
-	b _080B3526\n\
-_080B351E:\n\
-	ldr r0, [r4, #0x74]\n\
-	str r0, [r5, #0x74]\n\
-	mov r0, r8\n\
-	ldrb r2, [r0]\n\
-_080B3526:\n\
-	ldr r1, _080B354C @ =0x00000216\n\
-	adds r0, r6, r1\n\
-	ldrh r1, [r0]\n\
-	movs r0, #0x80\n\
-	lsls r0, r0, #8\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	bne _080B3556\n\
-	ldr r0, [r4, #0x74]\n\
-	cmp r0, #0\n\
-	bne _080B3556\n\
-	movs r0, #0x18\n\
-	str r0, [r4, #0x74]\n\
-	str r0, [r5, #0x74]\n\
-	cmp r2, #2\n\
-	bne _080B3550\n\
-	bl PlaySound\n\
-	b _080B3556\n\
-	.align 2, 0\n\
-_080B354C: .4byte 0x00000216\n\
-_080B3550:\n\
-	movs r0, #0x17\n\
-	bl PlaySound\n\
-_080B3556:\n\
-	pop {r3}\n\
-	mov r8, r3\n\
-	pop {r4, r5, r6, r7}\n\
-	pop {r0}\n\
-	bx r0\n\
- .syntax divided\n");
-}
-
-// --------------------------------------------
-
-static void ChargeEffect_Die(struct VFX* vfx) { SET_VFX_ROUTINE(vfx, ENTITY_EXIT); }
-
-// --------------------------------------------
-
-static const motion_t sMotions[2] = {
-    MOTION(SM000_BATTLE_EFFECT, 8),
-    MOTION(SM000_BATTLE_EFFECT, 18),
-};
-
-const s16 sChargeEffectXOffsets[6] = {
-    -PIXEL(2), -PIXEL(8), PIXEL(0), -PIXEL(8), -PIXEL(2), -PIXEL(2),
-};
-
-const s16 sChargeEffectYOffsets[6] = {
-    -PIXEL(20), -PIXEL(12), -PIXEL(20), -PIXEL(12), -PIXEL(20), -PIXEL(20),
-};
+const s16 sChargeEffectYOffsets[6] = {PIXEL(-20), PIXEL(-12), PIXEL(-20), PIXEL(-12), PIXEL(-20), PIXEL(-20)};

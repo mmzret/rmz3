@@ -8,57 +8,6 @@ import { BASE, Rect, ROM_PATH, toHex } from '../common/index.ts';
 // ビルドでは使わない
 // ちょっとしたデータのダンプはここにまとめる
 
-const dumpMML = (view: DataView, start: number, length: number): string => {
-  let result = '';
-  let prefix = true;
-  for (let i = 0; i < length; i++) {
-    const offset = start + i - BASE;
-    const val = view.getUint8(offset);
-    let hex = toHex(Math.abs(val), 2, '0x');
-    if (val < 0) {
-      hex = '-' + hex;
-    }
-
-    switch (val) {
-      case 0xB1: {
-        result += `\n  .byte FINE`;
-        prefix = true;
-        break;
-      }
-      case 0xB2: {
-        result += `\n  .byte GOTO`;
-        const arg = view.getUint32(offset + 1, true);
-        const delta = arg - (BASE + offset + 1);
-        const dst = `.${delta > 0 ? '+' : '-'}${Math.abs(delta)}`;
-        i += 4;
-        result += `\n  .word ${dst}`;
-        prefix = true;
-        break;
-      }
-      case 0xB3: {
-        result += `\n  .byte PATT`;
-        const arg = view.getUint32(offset + 1, true);
-        const delta = arg - (BASE + offset + 1);
-        const dst = `.${delta > 0 ? '+' : '-'}${Math.abs(delta)}`;
-        i += 4;
-        result += `\n  .word ${dst}`;
-        prefix = true;
-        break;
-      }
-      default: {
-        if (prefix) {
-          result += `\n  .byte ${hex}`;
-          prefix = false;
-        } else {
-          result += `, ${hex}`;
-        }
-        break;
-      }
-    }
-  }
-  return result;
-};
-
 const Subcommands = {
   // e.g. ./tools/dumper/dump.ts pixel 0x0833ecec 4 -w=16 > result.txt
   //       -> "PIXEL(0), PIXEL(0), -PIXEL(16), PIXEL(16),"
@@ -123,7 +72,7 @@ const Subcommands = {
 
   // e.g. ./tools/dumper/dump.ts collision 0x083705bc 3 > tmp.txt
   'collision': new Command().name('collision')
-    .description(`En: Dump Collision C struct array from <start>\nJa: 開始アドレス(start) から 長さNだけ、 C言語のCollision構造体としてダンプします。`)
+    .description(`En: Dump HitboxDef C struct array from <start>\nJa: 開始アドレス(start) から 長さNだけ、 C言語のHitboxDef構造体としてダンプします。`)
     .argument('<start_addr:string>', '開始アドレス')
     .argument('<length:number>', 'エントリ数')
     .option('-i, --index', "add index prefix as '[idx] = '", { default: true })
@@ -131,21 +80,21 @@ const Subcommands = {
     .action((options, start_addr: string, length: number) => {
       const rom = Deno.readFileSync(ROM_PATH);
       const start = Number(start_addr);
-      const SIZE = 24; // sizeof(struct Collision)
+      const SIZE = 24; // sizeof(struct HitboxDef)
 
-      const KIND = ['DDP', 'DRP', 'DRP2'];
+      const KIND = ['HITBOX_ATTACK', 'HITBOX_HURT', 'HITBOX_GUARD'];
       const FACTION = ['FACTION_ALLY', 'FACTION_ENEMY', 'FACTION_NEUTRAL'];
-      const SPECIAL = ['0', 'HALFABLE', 'CS_BOSS'];
+      const ROLE = ['ROLE_NONE', 'ROLE_PLAYER', 'ROLE_BOSS', 'ROLE_CHAT', 'ROLE_DOOR_3D', 'ROLE_TELEPORTAL'];
       const HARDNESS: Record<number, string> = {
         1: 'METAL',
         2: 'NO_DAMAGE',
         8: 'HARDNESS_B3',
       };
 
-      const Collision = new Parser().endianness('little')
+      const HitboxDef = new Parser().endianness('little')
         .uint8('kind')
         .uint8('faction')
-        .uint8('special')
+        .uint8('role')
         .uint8('damage')
         .uint8('atkType')
         .uint8('element')
@@ -161,7 +110,7 @@ const Subcommands = {
       type ParseResult = {
         kind: number;
         faction: number;
-        special: number;
+        role: number;
         damage: number;
         atkType: number;
         element: number;
@@ -181,10 +130,10 @@ const Subcommands = {
       };
 
       console.log('// 0x' + toHex(start, 8));
-      console.log(`static const struct Collision sCollisions[${length}] = {`);
+      console.log(`static const struct HitboxDef sHitboxDefs[${length}] = {`);
       for (let i = 0; i < length; i++) {
         const addr = start + (i * SIZE) - BASE;
-        const result = Collision.parse(rom.slice(addr, addr + SIZE)) as ParseResult;
+        const result = HitboxDef.parse(rom.slice(addr, addr + SIZE)) as ParseResult;
         const collision = {
           atkType: `0x${toHex(result.atkType, 2)}`,
           element: `0x${toHex(result.element, 2)}`,
@@ -198,37 +147,39 @@ const Subcommands = {
           rect_3: result.range.h >> 8,
         };
 
-        const layerName = result.kind === 1 ? `priorityLayer` : `layer`;
+        const layerName = KIND[result.kind] === 'HITBOX_ATTACK' ? `atk` : `noDamage`;
         console.log(`${options.index ? `[${i}] = ` : ''}{`);
         console.log(`    kind: ${KIND[result.kind]},`);
         console.log(`    faction: ${FACTION[result.faction]},`);
-        if (result.special !== 0) console.log(`    special: ${SPECIAL[result.special] ?? result.special},`);
+        if (result.role !== 0) console.log(`    role: ${ROLE[result.role] ?? result.role},`);
         if (result.damage !== 0) console.log(`    damage: ${result.damage},`);
 
         switch (KIND[result.kind]) {
-          case 'DRP2':
-          case 'DDP': {
-            if (result.atkType !== 0) console.log(`    atkType: ${collision.atkType},`);
-            if (result.element !== 0) console.log(`    element: ${collision.element},`);
-            if (result.nature !== 0) console.log(`    nature: ${collision.nature},`);
-            if (result.comboLv !== 0) console.log(`    comboLv: ${result.comboLv},`);
+          case 'HITBOX_ATTACK': {
+            const atk: string[] = [];
+            if (result.atkType !== 0) atk.push(`type: ${collision.atkType}`);
+            if (result.element !== 0) atk.push(`element: ${collision.element}`);
+            if (result.nature !== 0) atk.push(`flags: ${collision.nature}`);
+            if (result.comboLv !== 0) atk.push(`comboLv: ${result.comboLv}`);
+            if (atk.length > 0) console.log(`    attr: {atk: {${atk.join(', ')}}},`);
             break;
           }
-          case 'DRP': {
+          case 'HITBOX_HURT':
+          case 'HITBOX_GUARD': {
             let layerLo = result.atkType;
             layerLo |= result.element << 8;
             let layerHi = result.nature;
             layerHi |= result.comboLv << 8;
-            console.log(`    LAYER(0x${toHex(layerHi, 4)}${toHex(layerLo, 4)}),`);
+            console.log(`    attr: {hurtMask: 0x${toHex(layerHi, 4)}${toHex(layerLo, 4)}},`);
             break;
           }
         }
 
-        if ((KIND[result.kind] !== 'DDP') || (result.hitzone !== 0)) console.log(`    hitzone: ${result.hitzone},`);
+        if ((KIND[result.kind] !== 'HITBOX_ATTACK') || (result.hitzone !== 0)) console.log(`    hitzone: ${result.hitzone},`);
         if (result.hardness !== 0) console.log(`    hardness: ${collision.hardness},`);
-        if (result.unk_0a !== 0) console.log(`    unk_0a: ${collision.unk_0a},`);
+        if (result.unk_0a !== 0) console.log(`    bindFlags: ${collision.unk_0a},`);
         console.log(`    remaining: ${result.remaining},`);
-        if (result.layer !== 0) console.log(`    ${layerName}: ${collision.layer},`);
+        if (result.layer !== 0) console.log(`    layer: {${layerName}: ${collision.layer}},`);
 
         console.log(`    range: {${collision.rect_0 < 0 ? '-' : ''}PIXEL(${Math.abs(collision.rect_0)}), ${collision.rect_1 < 0 ? '-' : ''}PIXEL(${Math.abs(collision.rect_1)}), ${collision.rect_2 < 0 ? '-' : ''}PIXEL(${Math.abs(collision.rect_2)}), ${collision.rect_3 < 0 ? '-' : ''}PIXEL(${Math.abs(collision.rect_3)})},`);
         console.log(`},`);
@@ -236,9 +187,9 @@ const Subcommands = {
       console.log('};');
     }),
 
-  // e.g. ./tools/dumper/dump.ts slashed_enemy 0x08366720 4 > result.txt
-  'slashed_enemy': new Command().name('slashed_enemy')
-    .description(`Dump "struct SlashedEnemy" C struct array from <start>`)
+  // e.g. ./tools/dumper/dump.ts broken_part 0x08366720 4 > result.txt
+  'broken_part': new Command().name('broken_part')
+    .description(`Dump "BrokenPartDef" C struct array from <start>`)
     .argument('<start_addr:string>', '開始アドレス')
     .argument('<length:number>', 'エントリ数')
     .option('-i, --index', "add index prefix as '[idx] = '")
@@ -247,24 +198,25 @@ const Subcommands = {
       const rom = Deno.readFileSync(ROM_PATH);
       const view = new DataView(rom.buffer);
       const start = Number(start_addr);
-      const SIZE = 28; // sizeof(struct SlashedEnemy)
+      const SIZE = 28; // sizeof(BrokenPartDef)
 
       const getU8 = (addr: number) => view.getUint8(addr - BASE);
       const getU16 = (addr: number) => view.getUint16(addr - BASE, true);
       const getI16 = (addr: number) => view.getInt16(addr - BASE, true);
 
       console.log('// 0x' + toHex(start, 8));
-      console.log(`static const struct SlashedEnemy sSlashedEnemies[${length}] = {`);
+      console.log(`static const BrokenPartDef sBrokenParts[${length}] = {`);
       for (let i = 0; i < length; i++) {
         const addr = start + (i * SIZE);
-        const slashedEnemy = {
+        const part = {
           m: toHex(getU16(addr), 4, '0x'),
-          unk_02: [getU8(addr + 2), getU8(addr + 3)],
-          c: [getI16(addr + 4), getI16(addr + 6)],
-          d: [getI16(addr + 8), getI16(addr + 10)],
-          unk_coord_0c: [getI16(addr + 12), getI16(addr + 14)],
-          unk_10: [getI16(addr + 16), getI16(addr + 18)],
-          unk_14: [getU16(addr + 20), getU16(addr + 22)],
+          lifetime: getU8(addr + 2),
+          flags: getU8(addr + 3),
+          offset: [getI16(addr + 4), getI16(addr + 6)],
+          velocity: [getI16(addr + 8), getI16(addr + 10)],
+          velocityRandMask: [getI16(addr + 12), getI16(addr + 14)],
+          accel: [getI16(addr + 16), getI16(addr + 18)],
+          wallCheckDist: [getU16(addr + 20), getU16(addr + 22)],
           unk: [
             getU8(addr + 24),
             getU8(addr + 25),
@@ -273,114 +225,20 @@ const Subcommands = {
           ],
         };
         console.log(`${options.index ? `[${i}] = ` : ''}{
-    m: ${slashedEnemy.m},
-    unk_02: {${slashedEnemy.unk_02[0]}, ${slashedEnemy.unk_02[1]}},
-    c: {${toHex(slashedEnemy.c[0], 4, '0x')}, ${toHex(slashedEnemy.c[1], 4, '0x')}},
-    d: {${toHex(slashedEnemy.d[0], 4, '0x')}, ${toHex(slashedEnemy.d[1], 4, '0x')}},
-    unk_coord_0c: {${toHex(slashedEnemy.unk_coord_0c[0], 4, '0x')}, ${toHex(slashedEnemy.unk_coord_0c[1], 4, '0x')}},
-    unk_10: {${toHex(slashedEnemy.unk_10[0], 4, '0x')}, ${toHex(slashedEnemy.unk_10[1], 4, '0x')}},
-    unk_14: {${slashedEnemy.unk_14[0]}, ${slashedEnemy.unk_14[1]}},`);
-        if (slashedEnemy.unk[0] !== 0 || slashedEnemy.unk[1] !== 0 || slashedEnemy.unk[2] !== 0 || slashedEnemy.unk[3] !== 0) {
-          console.log(`    _: {${slashedEnemy.unk[0]}, ${slashedEnemy.unk[1]}, ${slashedEnemy.unk[2]}, ${slashedEnemy.unk[3]}},`);
+    m: ${part.m},
+    lifetime: ${toHex(part.lifetime, 2, '0x')},
+    flags: ${toHex(part.flags, 2, '0x')},
+    offset: {${toHex(part.offset[0], 4, '0x')}, ${toHex(part.offset[1], 4, '0x')}},
+    velocity: {${toHex(part.velocity[0], 4, '0x')}, ${toHex(part.velocity[1], 4, '0x')}},
+    velocityRandMask: {${toHex(part.velocityRandMask[0], 4, '0x')}, ${toHex(part.velocityRandMask[1], 4, '0x')}},
+    accel: {${toHex(part.accel[0], 4, '0x')}, ${toHex(part.accel[1], 4, '0x')}},
+    wallCheckDist: {${part.wallCheckDist[0]}, ${part.wallCheckDist[1]}},`);
+        if (part.unk[0] !== 0 || part.unk[1] !== 0 || part.unk[2] !== 0 || part.unk[3] !== 0) {
+          console.log(`    _: {${part.unk[0]}, ${part.unk[1]}, ${part.unk[2]}, ${part.unk[3]}},`);
         }
         console.log(`},`);
       }
       console.log('};');
-    }),
-
-  // e.g. ./tools/dumper/dump.ts mml 0x0833168b 181 > tmp/output.bin
-  'mml': new Command().name('mml')
-    .description(`Dump mml as asm byte data`)
-    .argument('<start_addr:string>', '開始アドレス')
-    .argument('<length:number>', 'エントリ数')
-    .usage('0x0833168b 181 > output.bin')
-    .action((_, start_addr: string, length: number) => {
-      const view = new DataView(Deno.readFileSync(ROM_PATH).buffer);
-      console.log(dumpMML(view, Number(start_addr), length));
-    }),
-
-  // e.g. ./tools/dumper/dump.ts song 331 bgm_mission_instruction > tmp/bgm_mission_instruction.s
-  'song': new Command().name('song')
-    .description('Song番号を指定すると、ロックマンゼロ3の対応するSongデータをasm形式でダンプします')
-    .argument('<n:number>', 'Song ID')
-    .argument('<name:string>', '出力するasmのシンボル名')
-    .usage('270 se_rbase_typing')
-    .action((_, n: number, name: string) => {
-      const rom = Deno.readFileSync(ROM_PATH);
-      const view = new DataView(rom.buffer);
-
-      const gSongTable = 0x0810f810 - BASE;
-
-      type ParseResult = {
-        trackCount: number;
-        blockCount: number;
-        priority: number;
-        reverb: number;
-        tone: number;
-        mml: number[];
-      };
-      const SIZE = 8;
-      const h = view.getUint32(gSongTable + (8 * n), true) - BASE; // e.g. 0x323ce8
-
-      const SongHeader = new Parser().endianness('little')
-        .uint8('trackCount')
-        .uint8('blockCount')
-        .uint8('priority')
-        .uint8('reverb')
-        .uint32('tone');
-      const result = SongHeader.parse(rom.slice(h, h + SIZE)) as ParseResult;
-      const hdr: ParseResult = {
-        ...result,
-        mml: [],
-      };
-
-      let i = 0;
-      let mml = view.getUint32(h + 8 + (4 * i), true); // e.g. 0x08323cf0
-      while (mml > 0x8323ce8 && mml <= 0x8338c58) {
-        hdr.mml.push(mml);
-        i++;
-        mml = view.getUint32(h + 8 + (4 * i), true);
-      }
-
-      // mml
-      const size = h - (hdr.mml[0] - BASE);
-      const mmlData = dumpMML(view, hdr.mml[0], size).trim();
-
-      const voicegroups = [0x0810e5a4, 0x0810eba4, 0x0810f1a4];
-      const buildAsm = (name: string, hdr: ParseResult, mml: string) => {
-        const g = voicegroups.indexOf(hdr.tone);
-
-        let result = `.include "MPlayDef.s"
-      
-.section .rodata
-.balign 4, 0
-.global ${name}
-      
-${name}_1:
-\t${mml}
-      
-@;@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
-
-.balign 4, 0
-
-${name}:
-  .byte	${hdr.trackCount}	@ NumTrks
-  .byte	${hdr.blockCount}	@ NumBlks
-  .byte ${hdr.priority}
-  .byte ${hdr.reverb}
-  .word voicegroup${toHex(g, 3)}
-`;
-
-        const base = hdr.mml[0];
-        hdr.mml.forEach((addr) => {
-          result += `\t.4byte ${name}_1+${addr - base}\n`;
-        });
-
-        result += `\n.end\n`;
-        return result;
-      };
-
-      console.log(buildAsm(name, hdr, mmlData));
     }),
 };
 
@@ -389,10 +247,8 @@ const main = async () => {
     .name('dump.ts')
     .version('1.0.0')
     .command('pixel', Subcommands['pixel'])
-    .command('slashed_enemy', Subcommands['slashed_enemy'])
+    .command('broken_part', Subcommands['broken_part'])
     .command('collision', Subcommands['collision'])
-    .command('mml', Subcommands['mml'])
-    .command('song', Subcommands['song'])
     .parse(Deno.args);
   if (cmd.getParent()) return;
 

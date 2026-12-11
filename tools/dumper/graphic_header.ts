@@ -1,12 +1,12 @@
 #!/usr/bin/env -S deno run --allow-read
 
 import { Command } from '@cliffy/command';
-import { addr, getU16, getU32, getU8, gStageTilesetOffsets, ROM_PATH, SEPARATOR, sizeof, toHex } from '../common/index.ts';
+import { addr, getU16, getU32, getU8, gStageTilesetOffsets, ROM_PATH, sizeof, toHex } from '../common/index.ts';
 
 const LABEL = 'Gfx';
 
 const getProps = (prop: number): string => {
-  if (prop === 0) return '0';
+  if (prop === 0) return '';
 
   const props: string[] = [];
   if (prop & (1 << 0)) props.push('MAP2D');
@@ -14,39 +14,28 @@ const getProps = (prop: number): string => {
   if (prop & (1 << 2)) props.push('NO_PAL');
   if (prop & (1 << 5)) props.push('BPP4');
   if (prop & (1 << 6)) props.push('BPP8');
-  if (props.length === 1) return props[0];
-  return `(${props.join(' | ')})`;
+  return props.join('|');
 };
 
-// dump "struct Graphic"
+// dump "struct Graphic" (asm/macros/gfx.inc の graphic マクロ)
 const printGraphicHeader = (rom: DataView, addr: addr, label: string): string => {
-  const offset = getU32(rom, addr);
   const data04 = getU32(rom, addr + 4);
   const size = data04 & 0x3FFFFF;
   const tileId = data04 >>> 22;
   const rowsize = getU16(rom, addr + 8);
-  const prop = getU16(rom, addr + 10);
-  const src: addr = addr + offset;
+  const props = getProps(getU16(rom, addr + 10));
 
-  const header = `${label}: @ 0x${toHex(addr, 8)}
-\t.4byte ${`${label}_Tiles-. @ data: 0x${toHex(src, 8)} = .+${offset}`}
-\t.4byte ${size} | (${tileId} << 22) \t@ bit0..21: bytesize, bit22..31: dst (VRAM TileID)
-\t.2byte ${rowsize}, ${getProps(prop)} \t@ rowsize${(prop & 1) ? '' : '(unused)'}, props
+  return `${label}: @ 0x${toHex(addr, 8)}
+\tgraphic ${props !== '' ? `${props}, ` : ''}src=${label}_Tiles, size=${size}, tile=${tileId}, rowsize=${rowsize}
 `;
-  return header;
 };
 
-// dump "struct Palette"
+// dump "struct Palette" (asm/macros/gfx.inc の palette マクロ)
 const printPaletteHeader = (rom: DataView, addr: addr, label: string): string => {
-  const offset = getU32(rom, addr);
-  const src: addr = addr + offset;
   const bytesize = getU16(rom, addr + 4);
+  const lz77 = getU8(rom, addr + 6);
   const dst = getU8(rom, addr + 7);
-  const header = `\t@ Palette 0x${toHex(addr, 8)}
-\t\t.4byte ${`${label}_Pal-. @ data: 0x${toHex(src, 8)} = .+${offset}`}
-\t\t.2byte ${bytesize} @ bytesize
-\t\t.byte 0, ${dst} @ lz77(bool8), dst = PaletteID`;
-  return header;
+  return `\tpalette src=${label}_Pal, size=${bytesize}, dst=${dst}${lz77 !== 0 ? `, lz77=${lz77}` : ''}`;
 };
 
 // ./tools/dumper/graphic_header.ts d 0x08756c84 4 > tmp/header.inc
@@ -138,15 +127,13 @@ const Oneshots = {
         const hdr = printGraphicHeader(rom, addr, label) + printPaletteHeader(rom, addr + sizeof.Graphic, label);
         headers.push(hdr);
       }
-      console.log(headers.join('\n\n') + '\n\n' + SEPARATOR + '\n');
+      console.log(headers.join('\n\n') + '\n');
 
       for (let i = 0; i < length; i++) {
         const addr: addr = start + (i * sizeof.ColorGraphic);
         const lz77 = (getU16(rom, addr + 10) & (1 << 1)) !== 0;
-        console.log(`${symbol}${i}_Tiles:`);
-        console.log(`\t.incbin "${dirname}${i}.4bpp${lz77 ? '.lz' : ''}"`);
-        console.log(`${symbol}${i}_Pal:`);
-        console.log(`\t.incbin "${dirname}${i}.gbapal"\n`);
+        console.log(`${symbol}${i}_Tiles: .incbin "${dirname}${i}.4bpp${lz77 ? '.lz' : ''}"`);
+        console.log(`${symbol}${i}_Pal: .incbin "${dirname}${i}.gbapal"\n`);
       }
 
       for (let i = 0; i < length; i++) {

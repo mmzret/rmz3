@@ -1,224 +1,92 @@
-#include "collision.h"
 #include "enemy.h"
+#include "game.h"
 #include "global.h"
+#include "hitbox.h"
 
-static void CielMinigameEnemy2_Init(struct Enemy* p);
-static void CielMinigameEnemy2_Update(struct Enemy* p);
-static void CielMinigameEnemy2_Die(struct Enemy* p);
+typedef struct CielMinigameEnemy2 {
+  HITBOX_ENTITY_HDR;  // 0x00
+  Coords32 home;      // 0xB4, もとの位置, 色が変わるときは 16 ピクセル下へずれてからここへ戻る
+  u8 unk_bc[8];       // 0xBC
+} CielMinigameEnemy2;
+static_assert(sizeof(CielMinigameEnemy2) == sizeof(Enemy));
 
-// clang-format off
+static void CielMinigameEnemy2_Init(CielMinigameEnemy2* p);
+static void CielMinigameEnemy2_Update(CielMinigameEnemy2* p);
+static void CielMinigameEnemy2_Die(CielMinigameEnemy2* p);
+
 const EnemyRoutine gCielMinigameEnemy2Routine = {
-    [ENTITY_INIT] =      CielMinigameEnemy2_Init,
-    [ENTITY_UPDATE] =    CielMinigameEnemy2_Update,
-    [ENTITY_DIE] =       CielMinigameEnemy2_Die,
+    [ENTITY_INIT] = (void*)CielMinigameEnemy2_Init,
+    [ENTITY_UPDATE] = (void*)CielMinigameEnemy2_Update,
+    [ENTITY_DIE] = (void*)CielMinigameEnemy2_Die,
     [ENTITY_DISAPPEAR] = (void*)DeleteEnemy,
-    [ENTITY_EXIT] =      (EnemyFunc)DeleteEntity,
+    [ENTITY_EXIT] = (void*)DeleteEntity,
 };
-// clang-format on
 
-// --------------------------------------------
-
-struct Enemy* FUN_0809c1cc(struct Entity* e, u8 a, u8 b) {
-  struct Enemy* p = (struct Enemy*)AllocEntityLast(gEnemyHeaderPtr);
+Entity* CreateCielMinigameNextJewel(Entity* g, u8 n, u8 b) {
+  CielMinigameEnemy2* p = AllocEntityLast(gEnemyHeaderPtr);
   if (p != NULL) {
     INIT_ENEMY_ROUTINE(p, ENEMY_CIEL_MG_2);
-    (p->s).unk_28 = e;
-    (p->s).work[0] = a;
-    (p->s).work[1] = b;
+    p->owner = g;
+    p->work[0] = n, p->work[1] = b;
   }
-  return p;
+  return (void*)p;
 }
 
-// --------------------------------------------
-
-NAKED static void CielMinigameEnemy2_Init(struct Enemy* p) {
-  asm(".syntax unified\n\
-	push {r4, r5, lr}\n\
-	adds r5, r0, #0\n\
-	ldr r4, [r5, #0x28]\n\
-	ldr r1, _0809C2D4 @ =gEnemyFnTable\n\
-	ldrb r0, [r5, #9]\n\
-	lsls r0, r0, #2\n\
-	adds r0, r0, r1\n\
-	movs r1, #1\n\
-	str r1, [r5, #0xc]\n\
-	ldr r0, [r0]\n\
-	ldr r0, [r0, #4]\n\
-	str r0, [r5, #0x14]\n\
-	adds r0, r5, #0\n\
-	bl InitNonAffineMotion\n\
-	ldrb r1, [r5, #0xa]\n\
-	movs r0, #1\n\
-	orrs r0, r1\n\
-	movs r1, #2\n\
-	orrs r0, r1\n\
-	strb r0, [r5, #0xa]\n\
-	movs r1, #0xe9\n\
-	lsls r1, r1, #8\n\
-	adds r0, r5, #0\n\
-	bl SetMotion\n\
-	adds r0, r5, #0\n\
-	bl UpdateEntityAnim\n\
-	ldrb r1, [r5, #0xa]\n\
-	movs r0, #0xef\n\
-	ands r0, r1\n\
-	movs r1, #0\n\
-	strb r0, [r5, #0xa]\n\
-	adds r0, r5, #0\n\
-	adds r0, #0x4c\n\
-	strb r1, [r0]\n\
-	adds r2, r5, #0\n\
-	adds r2, #0x4a\n\
-	ldrb r1, [r2]\n\
-	movs r0, #0x11\n\
-	rsbs r0, r0, #0\n\
-	ands r0, r1\n\
-	strb r0, [r2]\n\
-	subs r2, #1\n\
-	ldrb r0, [r2]\n\
-	movs r1, #0xc\n\
-	orrs r0, r1\n\
-	strb r0, [r2]\n\
-	movs r0, #0xde\n\
-	lsls r0, r0, #4\n\
-	adds r4, r4, r0\n\
-	ldrb r0, [r5, #0x10]\n\
-	adds r4, r4, r0\n\
-	ldrb r1, [r4]\n\
-	strb r1, [r5, #0x12]\n\
-	adds r1, #5\n\
-	lsls r1, r1, #0x18\n\
-	lsrs r1, r1, #0x18\n\
-	adds r0, r5, #0\n\
-	bl ForceEntityPalette\n\
-	movs r0, #0xd8\n\
-	lsls r0, r0, #8\n\
-	str r0, [r5, #0x54]\n\
-	ldrb r1, [r5, #0x10]\n\
-	lsls r1, r1, #4\n\
-	movs r0, #0x30\n\
-	subs r0, r0, r1\n\
-	lsls r0, r0, #8\n\
-	str r0, [r5, #0x58]\n\
-	ldrb r0, [r5, #0x10]\n\
-	cmp r0, #3\n\
-	bne _0809C2C6\n\
-	movs r0, #0xe8\n\
-	lsls r0, r0, #8\n\
-	str r0, [r5, #0x54]\n\
-_0809C2C6:\n\
-	ldrb r0, [r5, #0x10]\n\
-	cmp r0, #0\n\
-	beq _0809C2D0\n\
-	cmp r0, #3\n\
-	bne _0809C2DC\n\
-_0809C2D0:\n\
-	ldr r0, _0809C2D8 @ =0xFFFFFF00\n\
-	b _0809C2DE\n\
-	.align 2, 0\n\
-_0809C2D4: .4byte gEnemyFnTable\n\
-_0809C2D8: .4byte 0xFFFFFF00\n\
-_0809C2DC:\n\
-	movs r0, #0\n\
-_0809C2DE:\n\
-	str r0, [r5, #0x5c]\n\
-	adds r1, r5, #0\n\
-	adds r1, #0xb4\n\
-	ldr r0, [r5, #0x54]\n\
-	str r0, [r1]\n\
-	adds r1, #4\n\
-	ldr r0, [r5, #0x58]\n\
-	str r0, [r1]\n\
-	movs r0, #0x80\n\
-	lsls r0, r0, #1\n\
-	str r0, [r5, #0x60]\n\
-	adds r0, r5, #0\n\
-	bl CielMinigameEnemy2_Update\n\
-	pop {r4, r5}\n\
-	pop {r0}\n\
-	bx r0\n\
- .syntax divided\n");
+// 次に落ちてくるジュエルを画面の右に並べて見せる, work[0] は待ち行列の何番目か
+// 残差は SET_FACING の 0 だけ, 原典は 0 を X_FLIP を落とす ands の後に r1 へ作るが, こちらはマクロのブロックの頭で r2 に作る
+// 試済: SET_FACING を展開した文 (0 が d.x の 0 と共有されて r6 に上がる), bool8 の局所変数を後で作る形, d.x を if/else
+NON_MATCH static void CielMinigameEnemy2_Init(CielMinigameEnemy2* p) {
+#ifdef NONMATCHING_C
+  GameState* g = (GameState*)p->owner;
+  SET_ENEMY_ROUTINE(p, ENTITY_UPDATE);
+  EnableSpriteAnimation_Normal(p);
+  p->flags |= DISPLAY;
+  p->flags |= FLIPABLE;
+  SetSpriteAnimation(p, MOTION(OM233_UNK, 0));
+  UpdateSpriteAnimation(p);
+  SET_FACING(p, FALSE);
+  (p->spr).oam.priority = 3;
+  p->work[2] = (g->scene).mg.ciel.nextJewels[p->work[0]];
+  ForceEntityPalette(p, p->work[2] + 5);
+  p->pos.x = PIXEL(216);
+  p->pos.y = PIXEL(48 - p->work[0] * 16);
+  if (p->work[0] == 3) {
+    p->pos.x = PIXEL(232);
+  }
+  VELOCITY(p)->x = (p->work[0] == 0 || p->work[0] == 3) ? -PIXEL(1) : 0;
+  (p->home).x = p->pos.x;
+  (p->home).y = p->pos.y;
+  VELOCITY(p)->y = PIXEL(1);
+  CielMinigameEnemy2_Update(p);
+#else
+  INCFUNC("asm/func/CielMinigameEnemy2_Init.inc");
+#endif
 }
 
-NAKED static void CielMinigameEnemy2_Update(struct Enemy* p) {
-  asm(".syntax unified\n\
-	push {r4, r5, lr}\n\
-	adds r4, r0, #0\n\
-	ldr r2, [r4, #0x28]\n\
-	ldrb r0, [r4, #0xd]\n\
-	cmp r0, #0\n\
-	beq _0809C312\n\
-	cmp r0, #1\n\
-	beq _0809C350\n\
-	b _0809C38E\n\
-_0809C312:\n\
-	ldr r1, _0809C344 @ =0x00000E0F\n\
-	adds r0, r2, r1\n\
-	ldrb r1, [r0]\n\
-	ldr r0, _0809C348 @ =gEnemyHeaderPtr\n\
-	ldr r0, [r0]\n\
-	movs r3, #0xa\n\
-	ldrsh r0, [r0, r3]\n\
-	cmp r1, r0\n\
-	bgt _0809C38E\n\
-	ldr r1, _0809C34C @ =0x00000E12\n\
-	adds r0, r2, r1\n\
-	ldrb r0, [r0]\n\
-	cmp r0, #0\n\
-	bne _0809C38E\n\
-	movs r3, #0xde\n\
-	lsls r3, r3, #4\n\
-	adds r0, r2, r3\n\
-	ldrb r1, [r4, #0x10]\n\
-	adds r0, r0, r1\n\
-	ldrb r0, [r0]\n\
-	strb r0, [r4, #0x12]\n\
-	ldrb r0, [r4, #0xd]\n\
-	adds r0, #1\n\
-	b _0809C38C\n\
-	.align 2, 0\n\
-_0809C344: .4byte 0x00000E0F\n\
-_0809C348: .4byte gEnemyHeaderPtr\n\
-_0809C34C: .4byte 0x00000E12\n\
-_0809C350:\n\
-	ldr r0, [r4, #0x54]\n\
-	ldr r1, [r4, #0x5c]\n\
-	adds r0, r0, r1\n\
-	str r0, [r4, #0x54]\n\
-	ldr r1, [r4, #0x58]\n\
-	ldr r0, [r4, #0x60]\n\
-	adds r1, r1, r0\n\
-	str r1, [r4, #0x58]\n\
-	adds r5, r4, #0\n\
-	adds r5, #0xb8\n\
-	ldr r0, [r5]\n\
-	movs r2, #0x80\n\
-	lsls r2, r2, #5\n\
-	adds r0, r0, r2\n\
-	cmp r1, r0\n\
-	blt _0809C38E\n\
-	ldrb r1, [r4, #0x12]\n\
-	adds r1, #5\n\
-	lsls r1, r1, #0x18\n\
-	lsrs r1, r1, #0x18\n\
-	adds r0, r4, #0\n\
-	bl ForceEntityPalette\n\
-	adds r0, r4, #0\n\
-	adds r0, #0xb4\n\
-	ldr r0, [r0]\n\
-	str r0, [r4, #0x54]\n\
-	ldr r0, [r5]\n\
-	str r0, [r4, #0x58]\n\
-	movs r0, #0\n\
-_0809C38C:\n\
-	strb r0, [r4, #0xd]\n\
-_0809C38E:\n\
-	adds r0, r4, #0\n\
-	bl UpdateEntityAnim\n\
-	pop {r4, r5}\n\
-	pop {r0}\n\
-	bx r0\n\
- .syntax divided\n");
+static void CielMinigameEnemy2_Update(CielMinigameEnemy2* p) {
+  GameState* g = (GameState*)p->owner;
+
+  switch (p->mode[1]) {
+    case 0: {
+      if ((g->scene).mg.ciel.minFreeEnemySlots <= gEnemyHeaderPtr->remaining && !(g->scene).mg.ciel.jewelSpawned) {
+        p->work[2] = (g->scene).mg.ciel.nextJewels[p->work[0]];
+        p->mode[1]++;
+      }
+      break;
+    }
+    case 1: {
+      p->pos.x += VELOCITY(p)->x;
+      p->pos.y += VELOCITY(p)->y;
+      if (p->pos.y >= (p->home).y + PIXEL(16)) {
+        ForceEntityPalette(p, p->work[2] + 5);
+        p->pos.x = (p->home).x;
+        p->pos.y = (p->home).y;
+        p->mode[1] = 0;
+      }
+      break;
+    }
+  }
+  UpdateSpriteAnimation(p);
 }
 
-static void CielMinigameEnemy2_Die(struct Enemy* p) { SET_ENEMY_ROUTINE(p, ENTITY_EXIT); }
+static void CielMinigameEnemy2_Die(CielMinigameEnemy2* p) { SET_ENEMY_ROUTINE(p, ENTITY_EXIT); }

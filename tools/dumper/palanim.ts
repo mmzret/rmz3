@@ -7,18 +7,8 @@ const COUNTS = 280;
 
 const LABEL = 'PlttAnimData';
 
-const ANIMCND_MACRO = `
-.macro ac_data target duration
-\t.byte \\target, \\duration
-.endm
-
-.macro ac_goto dst
-\t.byte \\dst, 254
-.endm
-
-.macro ac_end
-\t.byte 0, 255
-.endm`;
+const ANIMCMD_MACRO = `
+.include "asm/macros/anim.inc"`;
 
 const align = (n: number, val: number = 0): string => `.balign ${n}, ${val}`;
 
@@ -49,7 +39,7 @@ const main = async () => {
     `.balign 4`,
     `.section .rodata`,
     `.set BGP, 16`,
-    ANIMCND_MACRO,
+    ANIMCMD_MACRO,
   ];
   let result = comment + '\n\n' + includes.join('\n') + '\n\n' + macros.join('\n') + '\n\n';
 
@@ -145,7 +135,7 @@ const parsePlttAnimScript = (rom: DataView, idx: number, addr: addr): string => 
       result += `\t\tac_goto ${param}\n`;
       break;
     } else {
-      result += `\t\tac_data ${param}, ${op} @ ${j}\n`;
+      result += `\t\tac_frame idx=${param}, duration=${op} @ ${j}\n`;
     }
     if (j === 256) { // sentinel
       console.error(`Script${idx} (in: 0x${toHex(script, 8)}) too long, exceeded 256 entries at index ${j}`);

@@ -1,193 +1,227 @@
-#include "collision.h"
+#include "projectile/omega1w_laser.h"
+
+#include "entity_pool.h"
 #include "global.h"
+#include "hitbox.h"
 #include "projectile.h"
+#include "random.h"
+#include "sound.h"
+#include "trig.h"
+#include "vfx/battle.h"
+#include "world.h"
 
 // オメガ第一形態(白)の攻撃オブジェクト
-struct Projectile4 {
-  OBJECT_HDR;
-  // props (16bytes, offset: 0xB4..)
-  u8 idx_b4;     // 0xB4
-  s32 unk_b8;    // 0xB8
-  s32 timer_bc;  // 0xBC
-  u32 unk_c0;    // 0xC0
-};
-static_assert(sizeof(struct Projectile4) == sizeof(struct Projectile));
+typedef struct Omega1wLaser {
+  HITBOX_ENTITY_HDR;  // 0x00
+  u8 dir;             // 0xB4, 撃つ向き
+  bool8 canBounce;    // 0xB5, まだ床で跳ね返れるか
+  u8 unk_b6[2];       // 0xB6
+  u32 speed;          // 0xB8, 撃つ速さ
+  s32 delay;          // 0xBC, 撃つまでの待ち時間
+  u32 unk_c0;         // 0xC0
+} Omega1wLaser;
+static_assert(sizeof(Omega1wLaser) == sizeof(Projectile));
 
-static const struct Collision sCollisions[2];
+typedef void (*Omega1wLaserFunc)(Omega1wLaser*);
 
-static void OmegaWhiteProjectile_Init(struct Projectile* p);
-static void OmegaWhiteProjectile_Update(struct Entity* p);
-static void OmegaWhiteProjectile_Die(Object* p);
+static const HitboxDef sOmega1wLaserHitboxDefs[2];
+void* CreateOmega1wRing(Coords32*, u8);
 
-// clang-format off
-const ProjectileRoutine gOmegaWhiteProjectileRoutine = {
-    [ENTITY_INIT] =      (void*)OmegaWhiteProjectile_Init,
-    [ENTITY_UPDATE] =    (void*)OmegaWhiteProjectile_Update,
-    [ENTITY_DIE] =       (void*)OmegaWhiteProjectile_Die,
+static void Omega1wLaser_Init(Omega1wLaser* p);
+static void Omega1wLaser_Update(Omega1wLaser* p);
+static void Omega1wLaser_Die(Omega1wLaser* p);
+
+const ProjectileRoutine gOmega1wLaserRoutine = {
+    [ENTITY_INIT] = (void*)Omega1wLaser_Init,
+    [ENTITY_UPDATE] = (void*)Omega1wLaser_Update,
+    [ENTITY_DIE] = (void*)Omega1wLaser_Die,
     [ENTITY_DISAPPEAR] = (void*)DeleteProjectile,
-    [ENTITY_EXIT] =      (void*)DeleteEntity,
+    [ENTITY_EXIT] = (void*)DeleteEntity,
 };
-// clang-format on
 
-struct Projectile* createOmega1Laser(s32 x, u8 n, s32 lifetime, struct Entity* omega) {
-  struct Projectile4* p = AllocEntityLast(gProjectileHeaderPtr);
+Entity* CreateOmega1wLaser(s32 speed, u8 dir, s32 delay, Entity* omega) {
+  Omega1wLaser* p = AllocEntityLast(gProjectileHeaderPtr);
   if (p != NULL) {
-    INIT_PROJECTILE_ROUTINE(p, 4);
-    (p->s).work[0] = 0;
-    p->idx_b4 = n;
-    p->unk_b8 = x;
-    p->timer_bc = lifetime;
-    (p->s).unk_28 = omega;
+    INIT_PROJECTILE_ROUTINE(p, PROJ_4);
+    p->work[0] = 0;
+    p->dir = dir;
+    p->speed = speed;
+    p->delay = delay;
+    p->owner = omega;
   }
-  return (struct Projectile*)p;
+  return (void*)p;
 }
 
-struct Projectile* CreateOmegaWhiteHoop(s32 x, s32 y, u8 n) {
-  struct Projectile4* p = AllocEntityLast(gProjectileHeaderPtr);
+Entity* CreateOmega1wLaserAt(s32 x, s32 y, u8 dir) {
+  Omega1wLaser* p = AllocEntityLast(gProjectileHeaderPtr);
   if (p != NULL) {
-    INIT_PROJECTILE_ROUTINE(p, 4);
-    (p->s).work[0] = 1;
-    (p->s).coord.x = x, (p->s).coord.y = y;
-    p->idx_b4 = n;
-    p->unk_b8 = 0x400;
-    p->timer_bc = 1;
-    (p->s).unk_28 = NULL;
+    INIT_PROJECTILE_ROUTINE(p, PROJ_4);
+    p->work[0] = 1;
+    p->pos.x = x, p->pos.y = y;
+    p->dir = dir;
+    p->speed = PIXEL(4);
+    p->delay = 1;
+    p->owner = NULL;
   }
-  return (struct Projectile*)p;
+  return (void*)p;
 }
 
-NAKED static void OmegaWhiteProjectile_Init(struct Projectile* p) {
-  asm(".syntax unified\n\
-	push {r4, r5, r6, lr}\n\
-	adds r5, r0, #0\n\
-	bl InitNonAffineMotion\n\
-	ldrb r1, [r5, #0xa]\n\
-	movs r0, #1\n\
-	movs r2, #0\n\
-	movs r6, #0\n\
-	orrs r1, r0\n\
-	movs r0, #2\n\
-	orrs r1, r0\n\
-	orrs r1, r2\n\
-	strb r1, [r5, #0xa]\n\
-	ldrb r0, [r5, #0x10]\n\
-	cmp r0, #0\n\
-	bne _0809D558\n\
-	movs r0, #4\n\
-	orrs r1, r0\n\
-	strb r1, [r5, #0xa]\n\
-	adds r4, r5, #0\n\
-	adds r4, #0x74\n\
-	ldr r1, _0809D550 @ =sCollisions\n\
-	adds r2, r5, #0\n\
-	adds r2, #0x54\n\
-	adds r0, r4, #0\n\
-	movs r3, #1\n\
-	bl InitBody\n\
-	str r5, [r4, #0x2c]\n\
-	str r6, [r4, #0x24]\n\
-	adds r0, r5, #0\n\
-	adds r0, #0x25\n\
-	strb r6, [r0]\n\
-	ldr r1, _0809D554 @ =gProjectileFnTable\n\
-	ldrb r0, [r5, #9]\n\
-	lsls r0, r0, #2\n\
-	adds r0, r0, r1\n\
-	movs r1, #1\n\
-	str r1, [r5, #0xc]\n\
-	ldr r0, [r0]\n\
-	ldr r0, [r0, #4]\n\
-	str r0, [r5, #0x14]\n\
-	strb r6, [r5, #0xd]\n\
-	b _0809D590\n\
-	.align 2, 0\n\
-_0809D550: .4byte sCollisions\n\
-_0809D554: .4byte gProjectileFnTable\n\
-_0809D558:\n\
-	movs r0, #4\n\
-	orrs r1, r0\n\
-	strb r1, [r5, #0xa]\n\
-	adds r4, r5, #0\n\
-	adds r4, #0x74\n\
-	ldr r1, _0809D5A4 @ =sCollisions\n\
-	adds r2, r5, #0\n\
-	adds r2, #0x54\n\
-	adds r0, r4, #0\n\
-	movs r3, #1\n\
-	bl InitBody\n\
-	str r5, [r4, #0x2c]\n\
-	str r6, [r4, #0x24]\n\
-	adds r0, r5, #0\n\
-	adds r0, #0x25\n\
-	strb r6, [r0]\n\
-	ldr r1, _0809D5A8 @ =gProjectileFnTable\n\
-	ldrb r0, [r5, #9]\n\
-	lsls r0, r0, #2\n\
-	adds r0, r0, r1\n\
-	movs r1, #1\n\
-	str r1, [r5, #0xc]\n\
-	ldr r0, [r0]\n\
-	ldr r0, [r0, #4]\n\
-	str r0, [r5, #0x14]\n\
-	movs r0, #2\n\
-	strb r0, [r5, #0xd]\n\
-_0809D590:\n\
-	strb r6, [r5, #0xe]\n\
-	strb r6, [r5, #0xf]\n\
-	movs r0, #0xff\n\
-	strb r0, [r5, #0x12]\n\
-	adds r0, r5, #0\n\
-	bl OmegaWhiteProjectile_Update\n\
-	pop {r4, r5, r6}\n\
-	pop {r0}\n\
-	bx r0\n\
-	.align 2, 0\n\
-_0809D5A4: .4byte sCollisions\n\
-_0809D5A8: .4byte gProjectileFnTable\n\
- .syntax divided\n");
+static void Omega1wLaser_Init(Omega1wLaser* p) {
+  EnableSpriteAnimation_Normal(p);
+  p->flags |= DISPLAY;
+  p->flags |= FLIPABLE;
+  if (p->work[0] == 0) {
+    INIT_BODY(p, &sOmega1wLaserHitboxDefs[0], 1, NULL);
+    p->renderPrio = 0;
+    SET_PROJECTILE_ROUTINE(p, ENTITY_UPDATE);
+    p->mode[1] = 0, p->mode[2] = 0, p->mode[3] = 0;
+  } else {
+    INIT_BODY(p, &sOmega1wLaserHitboxDefs[0], 1, NULL);
+    p->renderPrio = 0;
+    SET_PROJECTILE_ROUTINE(p, ENTITY_UPDATE);
+    p->mode[1] = 2, p->mode[2] = 0, p->mode[3] = 0;
+  }
+  p->work[2] = 255;
+  Omega1wLaser_Update(p);
 }
 
-void doOmega1BallLaser1(struct Projectile* p);
-void doOmega1BallLaser2(struct Projectile* p);
-void doOmega1Hoopshot(struct Projectile* p);
+static void Omega1wLaser_Mode0(Omega1wLaser* p);
+static void Omega1wLaser_Mode1(Omega1wLaser* p);
+static void Omega1wLaser_Mode2(Omega1wLaser* p);
 
-static void OmegaWhiteProjectile_Update(struct Entity* p) {
-  static const EntityFunc sUpdates[3] = {
-      (void*)doOmega1BallLaser1,
-      (void*)doOmega1BallLaser2,
-      (void*)doOmega1Hoopshot,
+static void Omega1wLaser_Update(Omega1wLaser* p) {
+  static const Omega1wLaserFunc sOmega1wLaserModes[3] = {
+      Omega1wLaser_Mode0,
+      Omega1wLaser_Mode1,
+      Omega1wLaser_Mode2,
   };
-  (sUpdates[p->mode[1]])(p);
+  (sOmega1wLaserModes[p->mode[1]])(p);
 }
 
-static void OmegaWhiteProjectile_Die(Object* p) {
-  (p->s).flags &= ~DISPLAY;
+static void Omega1wLaser_Die(Omega1wLaser* p) {
+  p->flags &= ~DISPLAY;
   EXIT_BODY(p);
   SET_PROJECTILE_ROUTINE(p, ENTITY_EXIT);
 }
 
-INCASM("asm/projectile/omega1w_laser.inc");
+static void Omega1wLaser_Mode0(Omega1wLaser* p) {
+  if (p->owner->mode[0] >= ENTITY_DIE) {
+    CreateBattleVFX(BATTLE_VFX_PUFF, &p->pos);
+    SET_PROJECTILE_ROUTINE(p, ENTITY_DIE);
+    return;
+  }
+  switch (p->mode[2]) {
+    case 0: {
+      SetSpriteAnimation(p, MOTION(OM010_OMEGA_RING, 6));
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      p->pos.x = (p->owner->pos).x;
+      p->pos.y = (p->owner->pos).y - PIXEL(102);
+      UpdateSpriteAnimation(p);
+      break;
+    }
+  }
+  if ((p->delay == 0) || (--p->delay == 0)) {
+    p->mode[1] = 1, p->mode[2] = 0;
+  }
+}
 
-static const struct Collision sCollisions[2] = {
+// レーザー弾, 向きへ飛びながら 2 フレームごとに輪を残し, 床で 1 回だけ跳ね返る
+static void Omega1wLaser_Mode1(Omega1wLaser* p) {
+  if ((p->owner->mode[0] >= ENTITY_DIE) || (--p->work[2] == 0)) {
+    CreateBattleVFX(BATTLE_VFX_PUFF, &p->pos);
+    SET_PROJECTILE_ROUTINE(p, ENTITY_DIE);
+    return;
+  }
+  switch (p->mode[2]) {
+    case 0: {
+      p->speed = Q8_MUL_FLOOR(p->speed, Q8(1.25));
+      p->work[3] = 0;
+      SetSpriteAnimation(p, MOTION(OM010_OMEGA_RING, 7));
+      Hitbox_SetDefs(&p->body, &sOmega1wLaserHitboxDefs[1]);
+      VELOCITY(p)->x = -Q8_MUL_FLOOR(SIN(p->dir), p->speed);
+      VELOCITY(p)->y = Q8_MUL_FLOOR(COS(p->dir), p->speed);
+      p->canBounce = TRUE;
+      PlaySound(SE_OMEGA1_LASER);
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      s32 dy;
+      if (p->work[3]++ % 2 == 0) {
+        CreateOmega1wRing(&p->pos, 0);
+      }
+      p->pos.x += VELOCITY(p)->x;
+      p->pos.y += VELOCITY(p)->y;
+      dy = Collision_PushOutUp(p->pos.x, p->pos.y);
+      if ((dy != 0) && p->canBounce) {
+        p->canBounce = FALSE;
+        p->pos.y += dy;
+        VELOCITY(p)->y = -VELOCITY(p)->y;
+      }
+      UpdateSpriteAnimation(p);
+      break;
+    }
+  }
+}
+
+// その場ですぐに撃つレーザー弾, 待たずに Omega1wLaser_Mode1 と同じように飛ぶ
+static void Omega1wLaser_Mode2(Omega1wLaser* p) {
+  if (--p->work[2] == 0) {
+    SET_PROJECTILE_ROUTINE(p, ENTITY_DIE);
+    return;
+  }
+  switch (p->mode[2]) {
+    case 0: {
+      p->work[3] = 0;
+      SetSpriteAnimation(p, MOTION(OM010_OMEGA_RING, 7));
+      Hitbox_SetDefs(&p->body, &sOmega1wLaserHitboxDefs[1]);
+      VELOCITY(p)->x = -Q8_MUL_FLOOR(p->speed, SIN(p->dir));
+      VELOCITY(p)->y = Q8_MUL_FLOOR(p->speed, COS(p->dir));
+      p->canBounce = TRUE;
+      PlaySound(SE_OMEGA1_LASER);
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      s32 dy;
+      if (p->work[3]++ % 2 == 0) {
+        CreateOmega1wRing(&p->pos, 0);
+      }
+      p->pos.x += VELOCITY(p)->x;
+      p->pos.y += VELOCITY(p)->y;
+      dy = Collision_PushOutUp(p->pos.x, p->pos.y);
+      if ((dy != 0) && p->canBounce) {
+        p->canBounce = FALSE;
+        p->pos.y += dy;
+        VELOCITY(p)->y = -VELOCITY(p)->y;
+      }
+      UpdateSpriteAnimation(p);
+      break;
+    }
+  }
+}
+
+static const HitboxDef sOmega1wLaserHitboxDefs[2] = {
     {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      LAYER(0xFFFFFFFF),
-      hitzone : 0,
-      hardness : METAL,
-      remaining : 0,
-      layer : 0xFFFFFFFF,
-      range : {PIXEL(0), PIXEL(0), PIXEL(16), PIXEL(16)},
-    },
+     kind : HITBOX_HURT,
+     faction : FACTION_ENEMY,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 0,
+     hardness : METAL,
+     remaining : 0,
+     layer : {noDamage : 0xFFFFFFFF},
+     range : {PIXEL(0), PIXEL(0), PIXEL(16), PIXEL(16)},
+     },
     {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      damage : 3,
-      atkType : 0x00,
-      nature : BODY_NATURE_B7,
-      comboLv : 0x00,
-      remaining : 0,
-      layer : 0x00000001,
-      range : {PIXEL(0), PIXEL(0), PIXEL(16), PIXEL(16)},
-    },
+     kind : HITBOX_ATTACK,
+     faction : FACTION_ENEMY,
+     damage : 3,
+     attr : {atk : {flags : ATKFLAG_IGNORE_GUARD}},
+     remaining : 0,
+     layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+     range : {PIXEL(0), PIXEL(0), PIXEL(16), PIXEL(16)},
+     },
 };

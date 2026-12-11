@@ -1,1201 +1,896 @@
 #include "global.h"
 #include "motion.h"
-#include "overworld.h"
+#include "player.h"
 #include "player/zero.h"
+#include "player/zero_mode.h"
 #include "sound.h"
 #include "weapon.h"
-#include "zero.h"
 
-static void zeroTryAttack(struct Zero* z);
-static void _zeroTryAttack(struct Zero* z);
-static void nop_0802d094(struct Zero* z);
+static void Zero_StartIdleAttack(Player*);
+static void Zero_TryIdleAttack(Player*);
+static void Zero_IdleAttackNop(Player*);
 
-static void onBuster(struct Zero* z);
+static void Zero_IdleOnBuster(Player*);
 
-void ZeroAttackGround_Idle(struct Zero* z) {
-  static ZeroFunc const gZeroAttackRoutine[] = {
-      zeroTryAttack,
-      _zeroTryAttack,
-      nop_0802d094,
-      zeroAttack,
+void Zero_UpdateIdleAttack(Player* z) {
+  static const PlayerFunc sAttackRoutines[] = {
+      [ATTACK_STATE_INIT] = Zero_StartIdleAttack,
+      [ATTACK_STATE_READY] = Zero_TryIdleAttack,
+      [ATTACK_STATE_NOP] = Zero_IdleAttackNop,
+      [ATTACK_STATE_ATTACKING] = Zero_IdleAttack,
   };
-  (gZeroAttackRoutine[(z->unk_b4).attackState8[0]])(z);
+  (sAttackRoutines[ZERO_B4(z)->attackState8[0]])(z);
 }
 
-static void zeroTryAttack(struct Zero* z) {
-  (z->unk_b4).attackState8[0] = 1;
-  _zeroTryAttack(z);
+static void Zero_StartIdleAttack(Player* z) {
+  ZERO_B4(z)->attackState8[0] = ATTACK_STATE_READY;
+  Zero_TryIdleAttack(z);
 }
 
-NON_MATCH static void _zeroTryAttack(struct Zero* z) {
-#if MODERN
-  bool8 ok = IsAttackOK(z, &z->usingWeapon);
-  if (ok) {
-    z->forceWeapon = 0xFF;
+// 攻撃できれば攻撃を始める, できなくても強制する武器 (forceWeapon) があればその武器で始める
+static void Zero_TryIdleAttack(Player* z) {
+  if (Zero_IsAttackOK(z, &ZERO_B4(z)->usingWeapon)) {
+    ZERO_B4(z)->forceWeapon = 0xFF;
+    ZERO_B4(z)->attackState8[0] = ATTACK_STATE_ATTACKING;
+    ZERO_B4(z)->attackState8[1] = ATTACK_STEP_START;
+    Zero_IdleAttack(z);
+  } else if (ZERO_B4(z)->forceWeapon != 0xFF) {
+    ZERO_B4(z)->usingWeapon = ZERO_B4(z)->forceWeapon;
+    ZERO_B4(z)->attackState8[0] = ATTACK_STATE_ATTACKING;
+    ZERO_B4(z)->attackState8[1] = ATTACK_STEP_START;
+    Zero_IdleAttack(z);
   } else {
-    if (z->forceWeapon == 0xFF) {
-      return;
-    }
-    z->usingWeapon = z->forceWeapon;
+    ZERO_B4(z)->forceWeapon |= 0xFF;
   }
-  (z->unk_b4).attackState8[0] = 3;
-  (z->unk_b4).attackState8[1] = 0;
-  zeroAttack(z);
-#else
-  INCCODE("asm/wip/TryAttackGroundIdle.inc");
-#endif
 }
 
-static void nop_0802d094(struct Zero* z) { return; };
+static void Zero_IdleAttackNop(Player* z) {}
 
-void zeroAttack(struct Zero* z) {
-  static ZeroFunc const gZeroWeaponRoutine[] = {
-      onBuster,
-      onSaber_GroundIdle,
-      recoilAttack,
-      shieldAttack,
+void Zero_IdleAttack(Player* z) {
+  static const PlayerFunc sWeaponRoutines[] = {
+      [WEAPON_BUSTER] = Zero_IdleOnBuster,
+      [WEAPON_SABER] = Zero_IdleOnSaber,
+      [WEAPON_ROD] = Zero_IdleOnRod,
+      [WEAPON_SHIELD] = Zero_IdleOnShield,
   };
-  (gZeroWeaponRoutine[z->usingWeapon])(z);
-  return;
+  (sWeaponRoutines[ZERO_B4(z)->usingWeapon])(z);
 }
 
-// ------------------------------------------------------------------------------------------------------------------------------------
+static void Zero_IdleBuster0(Player*);
+static void Zero_IdleBuster1(Player*);
+static void Zero_IdleBuster2(Player*);
+static void Zero_IdleBuster3(Player*);
 
-static void buster_0(struct Zero* z);
-static void buster_1(struct Zero* z);
-static void buster_2(struct Zero* z);
-static void buster_3(struct Zero* z);
-
-// 0x0802d0b8
-static void onBuster(struct Zero* z) {
-  static ZeroFunc const seq[] = {
-      buster_0,
-      buster_1,
-      buster_2,
-      buster_3,
+// 0x0802D0B8
+// バスターを撃つ段階 (attackState8[1]) ごとの処理を呼ぶ
+static void Zero_IdleOnBuster(Player* z) {
+  static const PlayerFunc sBusterSteps[] = {
+      [BUSTER_SHOOT] = Zero_IdleBuster0,
+      [BUSTER_MOTION_1] = Zero_IdleBuster1,
+      [BUSTER_MOTION_2] = Zero_IdleBuster2,
+      [BUSTER_COOLDOWN] = Zero_IdleBuster3,
   };
-  (seq[(z->unk_b4).attackState8[1]])(z);
-  return;
+  (sBusterSteps[ZERO_B4(z)->attackState8[1]])(z);
 }
 
-static void buster_0(struct Zero* z) {
-  struct Weapon* w = CreateBuster(z, -PIXEL(30), -PIXEL(21), ((z->s).flags >> 4) & 1);
+// バスターを撃つ, 弾が出せなければやめる, 空中から着地したところなら空中で撃つモーションから始める
+static void Zero_IdleBuster0(Player* z) {
+  Weapon* w = Zero_CreateBuster(z, -PIXEL(30), -PIXEL(21), (z->flags & X_FLIP) != 0);
   if (w == NULL) {
-    (z->unk_b4).attackState8[0] = 0;
+    ZERO_B4(z)->attackState8[0] = ATTACK_STATE_INIT;
   } else {
-    if ((z->unk_b4).prevMode == 1) {
-      SetSpriteAnimation(z, MOTION(DM011_ZERO_BUSTER_AIR, 0x03));
-      z->atkCooltime = 2;
+    if (ZERO_B4(z)->prevMode == ZERO_AIR) {
+      SetSpriteAnimation(z, MOTION(CM011_ZERO_BUSTER_AIR, 3));
+      ZERO_B4(z)->atkCooltime = 2;
     } else {
-      SetSpriteAnimation(z, MOTION(DM008_ZERO_BUSTER, 0x01));
+      SetSpriteAnimation(z, MOTION(CM008_ZERO_BUSTER, 1));
     }
 
-    (z->unk_b4).attackState8[1] = 1;
-    buster_1(z);
+    ZERO_B4(z)->attackState8[1] = BUSTER_MOTION_1;
+    Zero_IdleBuster1(z);
   }
 }
 
-static void buster_1(struct Zero* z) {
-  motion_t m;
-  struct Zero_b4* b4 = &(z->unk_b4);
+// 撃つモーションの 1 コマ目を出し切るのを待つ, 途中でモーションを変えられたら残りの時間から出し直す
+static void Zero_IdleBuster1(Player* z) {
+  MotionID m;
 
-  if ((b4->status).weapons[0] == WEAPON_BUSTER) {
-    (z->restriction).mainCharge = TRUE;
+  if (ZERO_B4(z)->status.weapons[0] == WEAPON_BUSTER) {
+    ZERO_B4(z)->mainAttacking = TRUE;
   } else {
-    (z->restriction).subCharge = TRUE;
+    ZERO_B4(z)->subAttacking = TRUE;
   }
 
   m = MOTION_VALUE(z);
-  if (m == MOTION(DM011_ZERO_BUSTER_AIR, 0x03)) {
-    z->atkCooltime--;
-
-    if (z->atkCooltime == 0xFF) {
-      (z->unk_b4).attackState8[1] = 2;
-      z->atkCooltime = 4;
-      GotoMotion(&z->s, MOTION(DM008_ZERO_BUSTER, 0x01), 1, 4);
+  if (m == MOTION(CM011_ZERO_BUSTER_AIR, 3)) {
+    ZERO_B4(z)->atkCooltime--;
+    if (ZERO_B4(z)->atkCooltime == 0xFF) {
+      ZERO_B4(z)->attackState8[1] = BUSTER_MOTION_2;
+      ZERO_B4(z)->atkCooltime = 4;
+      GotoSpriteAnimation(z, MOTION(CM008_ZERO_BUSTER, 1), 1, 4);
     }
   } else {
-    motion_t busterMotion = MOTION(DM008_ZERO_BUSTER, 0x01);
-    u8* ct = &z->atkCooltime;
-    if (m != busterMotion) {
-      GotoMotion(&z->s, MOTION(DM008_ZERO_BUSTER, 0x01), 0, *ct);
+    if (m != MOTION(CM008_ZERO_BUSTER, 1)) {
+      GotoSpriteAnimation(z, MOTION(CM008_ZERO_BUSTER, 1), 0, ZERO_B4(z)->atkCooltime);
     }
-
-    z->atkCooltime = (z->s).motion.duration;
-    if ((z->s).motion.duration < 2) {
-      GotoMotion(&z->s, MOTION(DM008_ZERO_BUSTER, 0x01), 1, 4);
-      (z->unk_b4).attackState8[1] = 2;
+    ZERO_B4(z)->atkCooltime = z->motion.duration;
+    if (z->motion.duration < 2) {
+      GotoSpriteAnimation(z, MOTION(CM008_ZERO_BUSTER, 1), 1, 4);
+      ZERO_B4(z)->attackState8[1] = BUSTER_MOTION_2;
     }
   }
 }
 
-static void buster_2(struct Zero* z) {
-  motion_t m;
-  struct Zero_b4* b4 = &(z->unk_b4);
-
-  if ((b4->status).weapons[0] == WEAPON_BUSTER) {
-    (z->restriction).mainCharge = TRUE;
+// 撃つモーションの 2 コマ目を出し切るのを待つ, 途中でモーションを変えられたら残りの時間から出し直す
+static void Zero_IdleBuster2(Player* z) {
+  MotionID m;
+  if (ZERO_B4(z)->status.weapons[0] == WEAPON_BUSTER) {
+    ZERO_B4(z)->mainAttacking = TRUE;
   } else {
-    (z->restriction).subCharge = TRUE;
+    ZERO_B4(z)->subAttacking = TRUE;
   }
 
   m = MOTION_VALUE(z);
-  if (m == MOTION(DM011_ZERO_BUSTER_AIR, 0x04)) {
-    z->atkCooltime--;
-
-    if (z->atkCooltime == 0xFF) {
-      (z->unk_b4).attackState8[1] = 3;
-      z->atkCooltime = 16;
-      GotoMotion(&z->s, MOTION(DM008_ZERO_BUSTER, 0x01), 2, 16);
+  if (m == MOTION(CM011_ZERO_BUSTER_AIR, 4)) {
+    ZERO_B4(z)->atkCooltime--;
+    if (ZERO_B4(z)->atkCooltime == 0xFF) {
+      ZERO_B4(z)->attackState8[1] = BUSTER_COOLDOWN;
+      ZERO_B4(z)->atkCooltime = 16;
+      GotoSpriteAnimation(z, MOTION(CM008_ZERO_BUSTER, 1), 2, 16);
     }
   } else {
-    if (m != MOTION(DM008_ZERO_BUSTER, 0x01)) {
-      if ((z->unk_b4).prevMode == 1) {
-        SetSpriteAnimation(z, MOTION(DM011_ZERO_BUSTER_AIR, 0x04));
+    if (m != MOTION(CM008_ZERO_BUSTER, 1)) {
+      if (ZERO_B4(z)->prevMode == ZERO_AIR) {
+        SetSpriteAnimation(z, MOTION(CM011_ZERO_BUSTER_AIR, 4));
         return;
       }
-      GotoMotion(&z->s, MOTION(DM008_ZERO_BUSTER, 0x01), 1, z->atkCooltime);
+      GotoSpriteAnimation(z, MOTION(CM008_ZERO_BUSTER, 1), 1, ZERO_B4(z)->atkCooltime);
     }
 
-    z->atkCooltime = (z->s).motion.duration;
-    if ((z->s).motion.duration < 2) {
-      GotoMotion(&z->s, MOTION(DM008_ZERO_BUSTER, 0x01), 2, 16);
-      z->atkCooltime = 16;
-      (z->unk_b4).attackState8[1] = 3;
+    ZERO_B4(z)->atkCooltime = z->motion.duration;
+    if (z->motion.duration < 2) {
+      GotoSpriteAnimation(z, MOTION(CM008_ZERO_BUSTER, 1), 2, 16);
+      ZERO_B4(z)->atkCooltime = 16;
+      ZERO_B4(z)->attackState8[1] = BUSTER_COOLDOWN;
     }
   }
 }
 
-static void buster_3(struct Zero* z) {
-  bool8 ok;
-
-  motion_t m = MOTION_VALUE(z);
-  if (m != MOTION(DM008_ZERO_BUSTER, 0x01)) {
-    if ((z->unk_b4).prevMode == 1) {
-      SetSpriteAnimation(z, MOTION(DM011_ZERO_BUSTER_AIR, 0x04));
+// 撃った後の硬直, 終わったら攻撃をやめる, その間も次の攻撃を受け付ける
+static void Zero_IdleBuster3(Player* z) {
+  MotionID m = MOTION_VALUE(z);
+  if (m != MOTION(CM008_ZERO_BUSTER, 1)) {
+    if (ZERO_B4(z)->prevMode == ZERO_AIR) {
+      SetSpriteAnimation(z, MOTION(CM011_ZERO_BUSTER_AIR, 4));
     } else {
-      GotoMotion(&z->s, MOTION(DM008_ZERO_BUSTER, 0x01), 2, z->atkCooltime);
+      GotoSpriteAnimation(z, MOTION(CM008_ZERO_BUSTER, 1), 2, ZERO_B4(z)->atkCooltime);
     }
   }
 
-  z->atkCooltime--;
-  if (z->atkCooltime == 0xFF) {
-    (z->unk_b4).attackState8[0] = 0;
-    SetSpriteAnimation(z, GetDefaultMotion(z));
+  ZERO_B4(z)->atkCooltime--;
+  if (ZERO_B4(z)->atkCooltime == 0xFF) {
+    ZERO_B4(z)->attackState8[0] = ATTACK_STATE_INIT;
+    SetSpriteAnimation(z, Player_GetDefaultMotion(z));
   }
 
-  ok = IsAttackOK(z, &z->usingWeapon);
-  if (ok) {
-    (z->unk_b4).attackState8[0] = 3;
-    (z->unk_b4).attackState8[1] = 0;
-    zeroAttack(z);
+  if (Zero_IsAttackOK(z, &ZERO_B4(z)->usingWeapon)) {
+    ZERO_B4(z)->attackState8[0] = ATTACK_STATE_ATTACKING;
+    ZERO_B4(z)->attackState8[1] = ATTACK_STEP_START;
+    Zero_IdleAttack(z);
   }
 }
 
-// ------------------------------------------------------------------------------------------------------------------------------------
+static void Zero_IdleHandleSaberInput(Player*);
+static void Zero_IdleTripleSlash1(Player*);
+static void Zero_IdleTripleSlash2(Player*);
+static void Zero_IdleTripleSlash3(Player*);
+static void Zero_IdleSlashUp(Player*);
+static void Zero_IdleThrowBlade(Player*);
+static void Zero_IdleSplitHeavens(Player*);
+static void Zero_IdleSaberSmash(Player*);
 
-static void handle_saber_input(struct Zero* z);
-static void triple_slash_1st(struct Zero* z);
-static void triple_slash_2nd(struct Zero* z);
-static void triple_slash_3rd(struct Zero* z);
-static void slash_up(struct Zero* z);
-static void throw_blade(struct Zero* z);
-static void split_heavens(struct Zero* z);
-static void saber_8(struct Zero* z);
-
-// 0x0802d374
-void onSaber_GroundIdle(struct Zero* z) {
-  // clang-format off
-  static ZeroFunc const sRoutines[] = {
-      [0] = handle_saber_input,
-      [1] = triple_slash_1st,
-      [2] = triple_slash_2nd,
-      [3] = triple_slash_3rd,
-      [4] = charge_saber_ground,
-      [5] = slash_up,
-      [6] = throw_blade,
-      [7] = split_heavens,
-      [8] = saber_8,
+// 0x0802D374
+// セイバーを振っている間は動けず, シールドも構えられない, 振る技の段階 (attackState8[1]) ごとの処理を呼ぶ
+void Zero_IdleOnSaber(Player* z) {
+  static const PlayerFunc sRoutines[] = {
+      [IDLE_SABER_INPUT] = Zero_IdleHandleSaberInput,
+      [IDLE_SABER_TRIPLE_1] = Zero_IdleTripleSlash1,
+      [IDLE_SABER_TRIPLE_2] = Zero_IdleTripleSlash2,
+      [IDLE_SABER_TRIPLE_3] = Zero_IdleTripleSlash3,
+      [IDLE_SABER_CHARGE] = Zero_IdleChargeSaber,
+      [IDLE_SABER_SLASH_UP] = Zero_IdleSlashUp,
+      [IDLE_SABER_THROW_BLADE] = Zero_IdleThrowBlade,
+      [IDLE_SABER_SPLIT_HEAVENS] = Zero_IdleSplitHeavens,
+      [IDLE_SABER_SMASH] = Zero_IdleSaberSmash,
   };
-  // clang-format on
-
-  struct Zero_b4* b4 = &(z->unk_b4);
-
-  if ((z->restriction).b6) {
-    (z->unk_b4).attackState8[1] = 4;
+  if (ZERO_B4(z)->chargeSaberCarryOver) {
+    ZERO_B4(z)->attackState8[1] = IDLE_SABER_CHARGE;
   }
 
-  (z->restriction).move = TRUE;
-  (z->restriction).shield = TRUE;
-  if ((b4->status).weapons[0] == WEAPON_SABER) {
-    (z->restriction).mainCharge = TRUE;
+  ZERO_B4(z)->cannotMove = TRUE;
+  ZERO_B4(z)->cannotShield = TRUE;
+  if (ZERO_B4(z)->status.weapons[0] == WEAPON_SABER) {
+    ZERO_B4(z)->mainAttacking = TRUE;
   } else {
-    (z->restriction).subCharge = TRUE;
+    ZERO_B4(z)->subAttacking = TRUE;
   }
-  (sRoutines[(z->unk_b4).attackState8[1]])(z);
+  (sRoutines[ZERO_B4(z)->attackState8[1]])(z);
 }
 
-// 0x0802d3d0
-NON_MATCH static void handle_saber_input(struct Zero* z) {
-#if MODERN
+// 0x0802D3D0
+// 立ち止まってセイバーを振るとき, チャージとコマンドと EX スキルからチャージセイバー, テンレツジン, ザンエイダン, 三段斬りのどれを出すか決める
+static void Zero_IdleHandleSaberInput(Player* z) {
   u8 charge;
-  struct Zero_b4* b4 = &(z->unk_b4);
+  ZERO_B4(z)->tripleSlashCounter = 0;
 
-  z->tripleSlashCounter = 0;
-
-  if ((b4->status).weapons[0] == WEAPON_SABER) {
-    charge = GetWeaponCharge(z, FALSE);
+  // セイバーを入れている枠のチャージを見る, 前と下のコマンドを入れ終えていればチャージしていなくてもチャージ斬りにする
+  if (ZERO_B4(z)->status.weapons[0] == WEAPON_SABER) {
+    charge = Zero_GetWeaponCharge(z, FALSE);
   } else {
-    charge = GetWeaponCharge(z, TRUE);
+    charge = Zero_GetWeaponCharge(z, TRUE);
   }
-
-  if ((z->input).ultimateCommand_22c[1] == 3) {
+  if (ZERO_B4(z)->input.cmdForwardDown.step == COMMAND_STEP_DONE) {
     charge = FULL_CHARGE;
   }
 
   if (charge == FULL_CHARGE) {
-    (z->unk_b4).attackState8[1] = 4;
-    (z->unk_b4).attackState8[2] = 0;
-    charge_saber_ground(z);
+    ZERO_B4(z)->attackState8[1] = IDLE_SABER_CHARGE;
+    ZERO_B4(z)->attackState8[2] = 0;
+    Zero_IdleChargeSaber(z);
     return;
   }
 
-  if (((b4->status).exSkill & (1 << EXSKILL_ID_SPLIT)) && ((z->input).val & ZERO_INPUT_DPAD_UP)) {
-    (z->unk_b4).attackState8[1] = 7;
-    (z->unk_b4).attackState8[2] = 0;
-    split_heavens(z);
+  if ((ZERO_B4(z)->status.exSkill & (1 << EXSKILL_ID_SPLIT)) && (ZERO_B4(z)->input.pad & PAD_UP)) {
+    ZERO_B4(z)->attackState8[1] = IDLE_SABER_SPLIT_HEAVENS;
+    ZERO_B4(z)->attackState8[2] = 0;
+    Zero_IdleSplitHeavens(z);
     return;
   }
 
-  if (((b4->status).exSkill & (1 << EXSKILL_ID_THROW)) && ((z->input).val & ZERO_INPUT_DPAD_DOWN)) {
-    (z->unk_b4).attackState8[1] = 6;
-    (z->unk_b4).attackState8[2] = 0;
-    throw_blade(z);
+  if ((ZERO_B4(z)->status.exSkill & (1 << EXSKILL_ID_THROW)) && (ZERO_B4(z)->input.pad & PAD_DOWN)) {
+    ZERO_B4(z)->attackState8[1] = IDLE_SABER_THROW_BLADE;
+    ZERO_B4(z)->attackState8[2] = 0;
+    Zero_IdleThrowBlade(z);
     return;
   }
 
-  (z->unk_b4).attackState8[1] = 1;
-  (z->unk_b4).attackState8[2] = 0;
-  triple_slash_1st(z);
-#else
-  INCCODE("asm/wip/handle_saber_input_idle.inc");
-#endif
+  ZERO_B4(z)->attackState8[1] = IDLE_SABER_TRIPLE_1;
+  ZERO_B4(z)->attackState8[2] = 0;
+  Zero_IdleTripleSlash1(z);
 }
 
-// 0x0802d4a8
-static void triple_slash_1st(struct Zero* z) {
-  weapon_t w[4];
-  struct Zero_b4* b4;
+// 0x0802D4A8
+// 三段斬りの 1 段目, 振っている間にもう一度セイバーを押していたら 2 段目へつなぐ (ハードモードではつながらない)
+static void Zero_IdleTripleSlash1(Player* z) {
+  WeaponIDu8 w[4];
 
-  if ((z->unk_b4).attackState8[2] == 0) {
-    SetSpriteAnimation(z, MOTION(DM014_ZERO_SABER_TRIPLE1, 0x00));
-    z->tripleSlashCounter = 0;
-    (z->unk_b4).attackState8[2]++;
+  if (ZERO_B4(z)->attackState8[2] == 0) {
+    SetSpriteAnimation(z, MOTION(CM014_ZERO_SABER_TRIPLE1, 0));
+    ZERO_B4(z)->tripleSlashCounter = 0;
+    ZERO_B4(z)->attackState8[2]++;
   } else {
-    if (((z->unk_b4).attackState8[2] == 1) && ((z->s).motion.duration < 2)) {
-      CreateWeaponSaber(z, 0);
-      (z->unk_b4).attackState8[2]++;
+    if ((ZERO_B4(z)->attackState8[2] == 1) && (z->motion.duration < 2)) {
+      CreateWeaponSaber(z, SABER_TRIPLE_1);
+      ZERO_B4(z)->attackState8[2]++;
     }
-    if ((z->unk_b4).attackState8[2] > 1) {
-      (z->restriction).move = TRUE;
+    if (ZERO_B4(z)->attackState8[2] > 1) {
+      ZERO_B4(z)->cannotMove = TRUE;
     }
-    if ((IsAttackOK(z, w)) && (w[0] == WEAPON_SABER)) {
-      z->tripleSlashCounter++;
+    if (Zero_IsAttackOK(z, w) && (w[0] == WEAPON_SABER)) {
+      ZERO_B4(z)->tripleSlashCounter++;
     }
-    KeepMotion(z, MOTION(DM014_ZERO_SABER_TRIPLE1, 0x00));
+    Zero_KeepMotion(z, MOTION(CM014_ZERO_SABER_TRIPLE1, 0));
   }
 
-  b4 = &(z->unk_b4);
-  if ((((b4->status).menuZeroColor != MZC_HARD) && ((z->s).motion.cmdIdx >= 4)) && (z->tripleSlashCounter > 0)) {
-    (z->unk_b4).attackState8[1] = 2;
-    (z->unk_b4).attackState8[2] = 0;
-    triple_slash_2nd(z);
+  if ((ZERO_B4(z)->status.playerGameMode != GAMEMODE_HARD) && (z->motion.cmdIdx >= 4) && (ZERO_B4(z)->tripleSlashCounter > 0)) {
+    ZERO_B4(z)->attackState8[1] = IDLE_SABER_TRIPLE_2;
+    ZERO_B4(z)->attackState8[2] = 0;
+    Zero_IdleTripleSlash2(z);
     return;
   }
 
   if (IsSpriteAnimEnd(z)) {
-    (z->unk_b4).attackState8[0] = 0;
-    SetSpriteAnimation(z, GetDefaultMotion(z));
+    ZERO_B4(z)->attackState8[0] = ATTACK_STATE_INIT;
+    SetSpriteAnimation(z, Player_GetDefaultMotion(z));
   }
 }
 
-// 0x0802d59c
-static void triple_slash_2nd(struct Zero* z) {
-  if ((z->unk_b4).attackState8[2] == 0) {
-    SetSpriteAnimation(z, MOTION(DM015_ZERO_SABER_TRIPLE2, 0));
+// 0x0802D59C
+// 三段斬りの 2 段目, もう一度セイバーを押していたら 3 段目へつなぐ, そのとき上ならリゼタスで斬り上げ, 下ならコッタスで斬影弾に変わる
+static void Zero_IdleTripleSlash2(Player* z) {
+  if (ZERO_B4(z)->attackState8[2] == 0) {
+    SetSpriteAnimation(z, MOTION(CM015_ZERO_SABER_TRIPLE2, 0));
     CreateWeaponSaber(z, SABER_TRIPLE_2);
-    (z->unk_b4).attackState8[2]++;
+    ZERO_B4(z)->attackState8[2]++;
   } else {
-    weapon_t w[4];
-    if (IsAttackOK(z, w) && (w[0] == WEAPON_SABER)) z->tripleSlashCounter++;
-    KeepMotion(z, MOTION(DM015_ZERO_SABER_TRIPLE2, 0));
+    WeaponIDu8 w[4];
+    if (Zero_IsAttackOK(z, w) && (w[0] == WEAPON_SABER)) ZERO_B4(z)->tripleSlashCounter++;
+    Zero_KeepMotion(z, MOTION(CM015_ZERO_SABER_TRIPLE2, 0));
   }
 
-  if (((z->s).motion.cmdIdx >= 4) && (z->tripleSlashCounter > 1)) {
-    if (((&z->input)->val & ZERO_INPUT_DPAD_UP) && isElfUsed_2(z, ELF_LIZETUS)) {
-      (z->unk_b4).attackState8[1] = 5;
-      (z->unk_b4).attackState8[2] = 0;
-      slash_up(z);
-    } else if (((&z->input)->val & ZERO_INPUT_DPAD_DOWN) && isElfUsed_2(z, ELF_COTTUS)) {
-      (z->unk_b4).attackState8[1] = 6;
-      (z->unk_b4).attackState8[2] = 0;
-      throw_blade(z);
+  if ((z->motion.cmdIdx >= 4) && (ZERO_B4(z)->tripleSlashCounter > 1)) {
+    if ((ZERO_B4(z)->input.pad & PAD_UP) && Zero_IsElfUsed(z, ELF_LIZETUS)) {
+      ZERO_B4(z)->attackState8[1] = IDLE_SABER_SLASH_UP;
+      ZERO_B4(z)->attackState8[2] = 0;
+      Zero_IdleSlashUp(z);
+    } else if ((ZERO_B4(z)->input.pad & PAD_DOWN) && Zero_IsElfUsed(z, ELF_COTTUS)) {
+      ZERO_B4(z)->attackState8[1] = IDLE_SABER_THROW_BLADE;
+      ZERO_B4(z)->attackState8[2] = 0;
+      Zero_IdleThrowBlade(z);
     } else {
-      (z->unk_b4).attackState8[1] = 3;
-      (z->unk_b4).attackState8[2] = 0;
-      triple_slash_3rd(z);
+      ZERO_B4(z)->attackState8[1] = IDLE_SABER_TRIPLE_3;
+      ZERO_B4(z)->attackState8[2] = 0;
+      Zero_IdleTripleSlash3(z);
     }
   }
   if (IsSpriteAnimEnd(z)) {
-    (z->unk_b4).attackState8[0] = 0;
-    SetSpriteAnimation(z, GetDefaultMotion(z));
+    ZERO_B4(z)->attackState8[0] = ATTACK_STATE_INIT;
+    SetSpriteAnimation(z, Player_GetDefaultMotion(z));
   }
 }
 
-// 0x0802d6b4
-static void triple_slash_3rd(struct Zero* z) {
-  weapon_t w[4];
+// 0x0802D6B4
+// 三段斬りの 3 段目
+static void Zero_IdleTripleSlash3(Player* z) {
+  WeaponIDu8 w[4];
 
-  if ((z->unk_b4).attackState8[2] == 0) {
-    SetSpriteAnimation(z, MOTION(DM016_ZERO_SABER_TRIPLE3, 0));
+  if (ZERO_B4(z)->attackState8[2] == 0) {
+    SetSpriteAnimation(z, MOTION(CM016_ZERO_SABER_TRIPLE3, 0));
     CreateWeaponSaber(z, SABER_TRIPLE_3);
-    (z->unk_b4).attackState8[2]++;
+    ZERO_B4(z)->attackState8[2]++;
   } else {
-    if (IsAttackOK(z, w) && (w[0] == WEAPON_SABER)) {
-      z->tripleSlashCounter++;
+    if (Zero_IsAttackOK(z, w) && (w[0] == WEAPON_SABER)) {
+      ZERO_B4(z)->tripleSlashCounter++;
     }
-    KeepMotion(z, MOTION(DM016_ZERO_SABER_TRIPLE3, 0));
+    Zero_KeepMotion(z, MOTION(CM016_ZERO_SABER_TRIPLE3, 0));
   }
 
-  if ((z->s).motion.cmdIdx >= 6) {
-    struct Zero_b4* b4 = &z->unk_b4;
-    if (z->tripleSlashCounter >= 2) {
-      if (((z->input).val & DPAD_UP) && ((b4->status).exSkill & (1 << EXSKILL_ID_SPLIT))) {
-        if (((b4->status).head == HEAD_CHIP_NONE) && ((b4->status).body == BODY_CHIP_LIGHT) && ((b4->status).foot == FOOT_CHIP_QUICK)) {
-          (z->s).mode[1] = ZERO_AIR;
-          (z->s).mode[2] = 0;
-          (z->s).mode[3] = 4;
-          (z->unk_b4).attackState8[1] = 5;
-          (z->unk_b4).attackState8[2] = 0;
-          return;
-        }
-      }
-    }
-  }
-  if (IsSpriteAnimEnd(z)) {
-    (z->unk_b4).attackState8[0] = 0;
-    SetSpriteAnimation(z, GetDefaultMotion(z));
-  }
-}
-
-// 0x0802d798
-void charge_saber_ground(struct Zero* z) {
-  if ((z->unk_b4).attackState8[2] == 0) {
-    SetSpriteAnimation(z, MOTION(DM020_ZERO_SABER_CHARGE, 0));
-    CreateWeaponSaber(z, SABER_CHARGE);
-    (z->unk_b4).attackState8[2]++;
-
-  } else {
-    if ((z->restriction).b6) {
-      GotoMotion(&z->s, MOTION(DM020_ZERO_SABER_CHARGE, 0), z->motionCmdIdx, z->motionDuration);
-    } else {
-      KeepMotion(z, MOTION(DM020_ZERO_SABER_CHARGE, 0));
-    }
-  }
-
-  if (IsSpriteAnimEnd(z)) {
-    (z->unk_b4).attackState8[0] = 0;
-    SetSpriteAnimation(z, GetDefaultMotion(z));
+  // 隠しアビリティ (ノーマルヘッド, ライト, クイック) なら, もう一度セイバーを押して上を入れると龍炎刃につなぐ
+  if ((z->motion.cmdIdx >= 6) && (ZERO_B4(z)->tripleSlashCounter >= 2) && (ZERO_B4(z)->input.pad & PAD_UP) && (ZERO_B4(z)->status.exSkill & (1 << EXSKILL_ID_SPLIT)) && (ZERO_B4(z)->status.head == HEAD_CHIP_NONE) && (ZERO_B4(z)->status.body == BODY_CHIP_LIGHT) &&
+      (ZERO_B4(z)->status.foot == FOOT_CHIP_QUICK)) {
+    z->mode[1] = ZERO_AIR;
+    z->mode[2] = AIR_JUMP;
+    z->mode[3] = SPLIT_HEAVENS_JUMP;
+    ZERO_B4(z)->attackState8[1] = AIR_SABER_SPLIT_HEAVENS;
+    ZERO_B4(z)->attackState8[2] = 0;
     return;
   }
 
-  z->chargeSaber = 1;
+  if (IsSpriteAnimEnd(z)) {
+    ZERO_B4(z)->attackState8[0] = ATTACK_STATE_INIT;
+    SetSpriteAnimation(z, Player_GetDefaultMotion(z));
+  }
 }
 
-// 0x0802d834
-static void slash_up(struct Zero* z) {
-  if (((&z->unk_b4)->attackState8)[2] == 0) {
-    SetSpriteAnimation(z, MOTION(DM017_ZERO_SABER_SLASH_UP, 0));
-    ((&z->unk_b4)->attackState8)[2]++;
+// 0x0802D798
+// チャージ斬り, 振っている間はチャージセイバー中の印を立てる
+void Zero_IdleChargeSaber(Player* z) {
+  if (ZERO_B4(z)->attackState8[2] == 0) {
+    SetSpriteAnimation(z, MOTION(CM020_ZERO_SABER_CHARGE, 0));
+    CreateWeaponSaber(z, SABER_CHARGE);
+    ZERO_B4(z)->attackState8[2]++;
+  } else if (ZERO_B4(z)->chargeSaberCarryOver) {
+    GotoSpriteAnimation(z, MOTION(CM020_ZERO_SABER_CHARGE, 0), ZERO_B4(z)->motionCmdIdx, ZERO_B4(z)->motionDuration);
   } else {
-    KeepMotion(z, MOTION(DM017_ZERO_SABER_SLASH_UP, 0));
-    if (((z->unk_b4).attackState8[2] == 1) && ((z->s).motion.duration < 2)) {
+    Zero_KeepMotion(z, MOTION(CM020_ZERO_SABER_CHARGE, 0));
+  }
+
+  if (IsSpriteAnimEnd(z)) {
+    ZERO_B4(z)->attackState8[0] = ATTACK_STATE_INIT;
+    SetSpriteAnimation(z, Player_GetDefaultMotion(z));
+  } else {
+    ZERO_B4(z)->chargeSaber = CHARGE_SABER_GROUND;
+  }
+}
+
+// 0x0802D834
+// 斬り上げ
+static void Zero_IdleSlashUp(Player* z) {
+  if (ZERO_B4(z)->attackState8[2] == 0) {
+    SetSpriteAnimation(z, MOTION(CM017_ZERO_SABER_SLASH_UP, 0));
+    ZERO_B4(z)->attackState8[2]++;
+  } else {
+    Zero_KeepMotion(z, MOTION(CM017_ZERO_SABER_SLASH_UP, 0));
+    if ((ZERO_B4(z)->attackState8[2] == 1) && (z->motion.duration < 2)) {
       CreateWeaponSaber(z, SABER_SLASH_UP);
-      (z->unk_b4).attackState8[2]++;
+      ZERO_B4(z)->attackState8[2]++;
     }
   }
 
   if (IsSpriteAnimEnd(z)) {
-    ((&z->unk_b4)->attackState8)[0] = 0;
-    SetSpriteAnimation(z, GetDefaultMotion(z));
+    ZERO_B4(z)->attackState8[0] = ATTACK_STATE_INIT;
+    SetSpriteAnimation(z, Player_GetDefaultMotion(z));
   }
 }
 
-// 0x0802d8a4
-static void throw_blade(struct Zero* z) {
-  if (((&z->unk_b4)->attackState8)[2] == 0) {
-    SetSpriteAnimation(z, MOTION(DM019_ZERO_SABER_ZANEIDAN, 0));
-    ((&z->unk_b4)->attackState8)[2]++;
+// 0x0802D8A4
+// 斬影弾
+static void Zero_IdleThrowBlade(Player* z) {
+  if (ZERO_B4(z)->attackState8[2] == 0) {
+    SetSpriteAnimation(z, MOTION(CM019_ZERO_SABER_ZANEIDAN, 0));
+    ZERO_B4(z)->attackState8[2]++;
   } else {
-    KeepMotion(z, MOTION(DM019_ZERO_SABER_ZANEIDAN, 0));
-    if (((z->unk_b4).attackState8[2] == 1) && ((z->s).motion.duration < 2)) {
+    Zero_KeepMotion(z, MOTION(CM019_ZERO_SABER_ZANEIDAN, 0));
+    if ((ZERO_B4(z)->attackState8[2] == 1) && (z->motion.duration < 2)) {
       CreateWeaponSaber(z, SABER_ZANEIDAN);
-      (z->unk_b4).attackState8[2]++;
+      ZERO_B4(z)->attackState8[2]++;
     }
   }
 
   if (IsSpriteAnimEnd(z)) {
-    ((&z->unk_b4)->attackState8)[0] = 0;
-    SetSpriteAnimation(z, GetDefaultMotion(z));
+    ZERO_B4(z)->attackState8[0] = ATTACK_STATE_INIT;
+    SetSpriteAnimation(z, Player_GetDefaultMotion(z));
   }
 }
 
-static void split_heavens(struct Zero* z) {
-  struct Zero_b4* b4 = &(z->unk_b4);
-
-  if ((z->unk_b4).attackState8[2] == 0) {
-    SetSpriteAnimation(z, MOTION(DM018_ZERO_SABER_TENRETSUJIN, 0));
-    (z->unk_b4).attackState8[2]++;
-
+// 龍炎刃の構え, 振り終えたら跳び上がる
+static void Zero_IdleSplitHeavens(Player* z) {
+  if (ZERO_B4(z)->attackState8[2] == 0) {
+    SetSpriteAnimation(z, MOTION(CM018_ZERO_SABER_TENRETSUJIN, 0));
+    ZERO_B4(z)->attackState8[2]++;
   } else {
-    KeepMotion(z, MOTION(DM018_ZERO_SABER_TENRETSUJIN, 0));
-    if (((z->unk_b4).attackState8[2] == 1) && ((z->s).motion.duration < 2)) {
-      if ((b4->status).element == ELEMENT_FLAME) {
+    Zero_KeepMotion(z, MOTION(CM018_ZERO_SABER_TENRETSUJIN, 0));
+    if ((ZERO_B4(z)->attackState8[2] == 1) && (z->motion.duration < 2)) {
+      if (ZERO_B4(z)->status.element == ELEMENT_FLAME) {
         CreateWeaponSaber(z, SABER_TENRETUJIN_FIRE);
       } else {
         CreateWeaponSaber(z, SABER_TENRETUJIN);
       }
-      (z->unk_b4).attackState8[2]++;
+      ZERO_B4(z)->attackState8[2]++;
     }
   }
 
   if (IsSpriteAnimEnd(z)) {
-    (z->s).mode[1] = ZERO_AIR;
-    (z->s).mode[2] = 0;
-    (z->s).mode[3] = 4;
-    (z->unk_b4).attackState8[1] = 5;
-    (z->unk_b4).attackState8[2] = 0;
+    z->mode[1] = ZERO_AIR;
+    z->mode[2] = AIR_JUMP;
+    z->mode[3] = SPLIT_HEAVENS_JUMP;
+    ZERO_B4(z)->attackState8[1] = AIR_SABER_SPLIT_HEAVENS;
+    ZERO_B4(z)->attackState8[2] = 0;
   }
 }
 
-static void saber_8(struct Zero* z) {
-  motion_t m;
-  if ((z->unk_b4).attackState8[2] == 0) {
-    SetSpriteAnimation(z, MOTION(DM027_ZERO_SABER_SMASH, 1));
-    (z->unk_b4).attackState8[2]++;
+// 落砕牙で着地した後の斬り
+static void Zero_IdleSaberSmash(Player* z) {
+  MotionID m;
+  if (ZERO_B4(z)->attackState8[2] == 0) {
+    SetSpriteAnimation(z, MOTION(CM027_ZERO_SABER_SMASH, 1));
+    ZERO_B4(z)->attackState8[2]++;
   }
 
-  KeepMotion(z, MOTION(DM027_ZERO_SABER_SMASH, 1));
+  Zero_KeepMotion(z, MOTION(CM027_ZERO_SABER_SMASH, 1));
   m = MOTION_VALUE(z);
-  if (m != MOTION(DM027_ZERO_SABER_SMASH, 1)) {
-    GotoMotion(&z->s, MOTION(DM027_ZERO_SABER_SMASH, 1), z->motionCmdIdx, z->motionDuration);
+  if (m != MOTION(CM027_ZERO_SABER_SMASH, 1)) {
+    GotoSpriteAnimation(z, MOTION(CM027_ZERO_SABER_SMASH, 1), ZERO_B4(z)->motionCmdIdx, ZERO_B4(z)->motionDuration);
   }
 
   if (IsSpriteAnimEnd(z)) {
-    (z->unk_b4).attackState8[0] = 0;
-    SetSpriteAnimation(z, GetDefaultMotion(z));
+    ZERO_B4(z)->attackState8[0] = ATTACK_STATE_INIT;
+    SetSpriteAnimation(z, Player_GetDefaultMotion(z));
   }
 }
 
-// ------------------------------------------------------------------------------------------------------------------------------------
+static void Zero_IdleHandleRodInput(Player*);
+static void Zero_IdleRodHorizontal0(Player*);
+static void Zero_IdleRodHorizontal1(Player*);
+static void Zero_IdleRodUp0(Player*);
+static void Zero_IdleRodUp1(Player*);
+static void Zero_IdleRodDown0(Player*);
+static void Zero_IdleRodDown1(Player*);
+static void Zero_IdleRodChargeHorizontal(Player*);
+static void Zero_IdleRodChargeUp(Player*);
+static void Zero_IdleRodChargeDown(Player*);
+static void Zero_IdleRodNop(Player*);
+static void Zero_IdleThousandSlash(Player*);
 
-static void handle_rod_input(struct Zero* z);
-static void rod_horizontal0(struct Zero* z);
-static void rod_horizontal1(struct Zero* z);
-static void rod_up0(struct Zero* z);
-static void rod_up1(struct Zero* z);
-static void rod_down0(struct Zero* z);
-static void rod_down1(struct Zero* z);
-static void rod_charge_down(struct Zero* z);
-static void rod_charge_up(struct Zero* z);
-static void rod_charge_horizontal(struct Zero* z);
-static void nop_0802dd84(struct Zero* _);
-static void rod_1000slash(struct Zero* z);
-
-void FUN_080322dc(struct Zero* z, motion_t m, u8 r2);
-void FUN_080325e8(struct Zero* z, motion_t m);
-
-// 0x0802da20
-void recoilAttack(struct Zero* z) {
-  // clang-format off
-  static ZeroFunc const sRoutines[] = {
-      [0]  = handle_rod_input,
-      [1]  = rod_horizontal0,
-      [2]  = rod_horizontal1,
-      [3]  = rod_up0,
-      [4]  = rod_up1,
-      [5]  = rod_down0,
-      [6]  = rod_down1,
-      [7]  = rod_charge_down,
-      [8]  = rod_charge_up,
-      [9]  = rod_charge_horizontal,
-      [10] = nop_0802dd84,
-      [11] = rod_1000slash,
+// 0x0802DA20
+// ロッドを振っている間は動けない, 振り方の段階 (attackState8[1]) ごとの処理を呼ぶ
+void Zero_IdleOnRod(Player* z) {
+  static const PlayerFunc sRoutines[] = {
+      [ROD_INPUT] = Zero_IdleHandleRodInput,
+      [ROD_HORIZONTAL_0] = Zero_IdleRodHorizontal0,
+      [ROD_HORIZONTAL_1] = Zero_IdleRodHorizontal1,
+      [ROD_UP_0] = Zero_IdleRodUp0,
+      [ROD_UP_1] = Zero_IdleRodUp1,
+      [ROD_DOWN_0] = Zero_IdleRodDown0,
+      [ROD_DOWN_1] = Zero_IdleRodDown1,
+      [ROD_CHARGE_HORIZONTAL] = Zero_IdleRodChargeHorizontal,
+      [ROD_CHARGE_UP] = Zero_IdleRodChargeUp,
+      [ROD_CHARGE_DOWN] = Zero_IdleRodChargeDown,
+      [ROD_RECOIL_JUMP] = Zero_IdleRodNop,
+      [ROD_THOUSAND_SLASH] = Zero_IdleThousandSlash,
   };
-  // clang-format on
-
-  struct Zero_b4* b4 = &(z->unk_b4);
-
-  (z->restriction).move = TRUE;
-  if ((b4->status).weapons[0] == WEAPON_ROD) {
-    (z->restriction).mainCharge = TRUE;
+  ZERO_B4(z)->cannotMove = TRUE;
+  if (ZERO_B4(z)->status.weapons[0] == WEAPON_ROD) {
+    ZERO_B4(z)->mainAttacking = TRUE;
   } else {
-    (z->restriction).subCharge = TRUE;
+    ZERO_B4(z)->subAttacking = TRUE;
   }
-  (sRoutines[(z->unk_b4).attackState8[1]])(z);
+  (sRoutines[ZERO_B4(z)->attackState8[1]])(z);
 }
 
-// 0x0802da64
-NAKED static void handle_rod_input(struct Zero* z) {
-  asm(".syntax unified\n\
-	push {r4, lr}\n\
-	adds r4, r0, #0\n\
-	adds r0, #0xb4\n\
-	ldrb r0, [r0, #0xc]\n\
-	cmp r0, #2\n\
-	bne _0802DA76\n\
-	adds r0, r4, #0\n\
-	movs r1, #0\n\
-	b _0802DA7A\n\
-_0802DA76:\n\
-	adds r0, r4, #0\n\
-	movs r1, #1\n\
-_0802DA7A:\n\
-	bl GetWeaponCharge\n\
-	lsls r0, r0, #0x18\n\
-	lsrs r1, r0, #0x18\n\
-	ldr r2, _0802DAA4 @ =0x00000133\n\
-	adds r0, r4, r2\n\
-	movs r2, #0\n\
-	strb r2, [r0]\n\
-	ldr r3, _0802DAA8 @ =0x00000225\n\
-	adds r0, r4, r3\n\
-	ldrb r0, [r0]\n\
-	cmp r0, #3\n\
-	bne _0802DAAC\n\
-	adds r1, r4, #0\n\
-	adds r1, #0xed\n\
-	movs r0, #7\n\
-	strb r0, [r1]\n\
-	adds r0, r4, #0\n\
-	adds r0, #0xee\n\
-	strb r2, [r0]\n\
-	b _0802DB54\n\
-	.align 2, 0\n\
-_0802DAA4: .4byte 0x00000133\n\
-_0802DAA8: .4byte 0x00000225\n\
-_0802DAAC:\n\
-	ldr r3, _0802DAC8 @ =0x0000022B\n\
-	adds r0, r4, r3\n\
-	ldrb r0, [r0]\n\
-	cmp r0, #3\n\
-	bne _0802DACC\n\
-	adds r1, r4, #0\n\
-	adds r1, #0xed\n\
-	movs r0, #8\n\
-	strb r0, [r1]\n\
-	adds r0, r4, #0\n\
-	adds r0, #0xee\n\
-	strb r2, [r0]\n\
-	b _0802DB1E\n\
-	.align 2, 0\n\
-_0802DAC8: .4byte 0x0000022B\n\
-_0802DACC:\n\
-	ldr r3, _0802DAF8 @ =0x0000022D\n\
-	adds r0, r4, r3\n\
-	ldrb r0, [r0]\n\
-	cmp r0, #3\n\
-	bne _0802DAFC\n\
-	adds r0, r4, #0\n\
-	bl CalcDx\n\
-	movs r2, #0x9c\n\
-	lsls r2, r2, #1\n\
-	adds r1, r4, r2\n\
-	movs r2, #0\n\
-	strh r0, [r1]\n\
-	adds r1, r4, #0\n\
-	adds r1, #0xed\n\
-	movs r0, #9\n\
-	strb r0, [r1]\n\
-	adds r0, r4, #0\n\
-	adds r0, #0xee\n\
-	strb r2, [r0]\n\
-	b _0802DB44\n\
-	.align 2, 0\n\
-_0802DAF8: .4byte 0x0000022D\n\
-_0802DAFC:\n\
-	cmp r1, #2\n\
-	bne _0802DB5C\n\
-	adds r0, r4, #0\n\
-	adds r0, #0xee\n\
-	strb r2, [r0]\n\
-	movs r3, #0x86\n\
-	lsls r3, r3, #2\n\
-	adds r0, r4, r3\n\
-	ldr r1, [r0]\n\
-	movs r0, #0x40\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	beq _0802DB26\n\
-	adds r1, r4, #0\n\
-	adds r1, #0xed\n\
-	movs r0, #8\n\
-	strb r0, [r1]\n\
-_0802DB1E:\n\
-	adds r0, r4, #0\n\
-	bl rod_charge_up\n\
-	b _0802DC1A\n\
-_0802DB26:\n\
-	movs r0, #0x80\n\
-	ands r1, r0\n\
-	cmp r1, #0\n\
-	beq _0802DB4C\n\
-	adds r0, r4, #0\n\
-	bl CalcDx\n\
-	movs r2, #0x9c\n\
-	lsls r2, r2, #1\n\
-	adds r1, r4, r2\n\
-	strh r0, [r1]\n\
-	adds r1, r4, #0\n\
-	adds r1, #0xed\n\
-	movs r0, #9\n\
-	strb r0, [r1]\n\
-_0802DB44:\n\
-	adds r0, r4, #0\n\
-	bl rod_charge_horizontal\n\
-	b _0802DC1A\n\
-_0802DB4C:\n\
-	adds r1, r4, #0\n\
-	adds r1, #0xed\n\
-	movs r0, #7\n\
-	strb r0, [r1]\n\
-_0802DB54:\n\
-	adds r0, r4, #0\n\
-	bl rod_charge_down\n\
-	b _0802DC1A\n\
-_0802DB5C:\n\
-	adds r0, r4, #0\n\
-	adds r0, #0xee\n\
-	strb r2, [r0]\n\
-	adds r0, r4, #0\n\
-	bl Is1000Slash\n\
-	lsls r0, r0, #0x18\n\
-	cmp r0, #0\n\
-	beq _0802DB7E\n\
-	adds r1, r4, #0\n\
-	adds r1, #0xed\n\
-	movs r0, #0xb\n\
-	strb r0, [r1]\n\
-	adds r0, r4, #0\n\
-	bl rod_1000slash\n\
-	b _0802DC1A\n\
-_0802DB7E:\n\
-	ldr r3, _0802DBA8 @ =0x0000013B\n\
-	adds r0, r4, r3\n\
-	ldrb r0, [r0]\n\
-	cmp r0, #0\n\
-	beq _0802DBD4\n\
-	movs r1, #0x86\n\
-	lsls r1, r1, #2\n\
-	adds r0, r4, r1\n\
-	ldr r1, [r0]\n\
-	movs r0, #0x40\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	beq _0802DBAC\n\
-	adds r1, r4, #0\n\
-	adds r1, #0xed\n\
-	movs r0, #4\n\
-	strb r0, [r1]\n\
-	adds r0, r4, #0\n\
-	bl rod_up1\n\
-	b _0802DC1A\n\
-	.align 2, 0\n\
-_0802DBA8: .4byte 0x0000013B\n\
-_0802DBAC:\n\
-	movs r0, #0x80\n\
-	ands r1, r0\n\
-	cmp r1, #0\n\
-	beq _0802DBC4\n\
-	adds r1, r4, #0\n\
-	adds r1, #0xed\n\
-	movs r0, #6\n\
-	strb r0, [r1]\n\
-	adds r0, r4, #0\n\
-	bl rod_down1\n\
-	b _0802DC1A\n\
-_0802DBC4:\n\
-	adds r1, r4, #0\n\
-	adds r1, #0xed\n\
-	movs r0, #2\n\
-	strb r0, [r1]\n\
-	adds r0, r4, #0\n\
-	bl rod_horizontal1\n\
-	b _0802DC1A\n\
-_0802DBD4:\n\
-	movs r2, #0x86\n\
-	lsls r2, r2, #2\n\
-	adds r0, r4, r2\n\
-	ldr r1, [r0]\n\
-	movs r0, #0x40\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	beq _0802DBF4\n\
-	adds r1, r4, #0\n\
-	adds r1, #0xed\n\
-	movs r0, #3\n\
-	strb r0, [r1]\n\
-	adds r0, r4, #0\n\
-	bl rod_up0\n\
-	b _0802DC1A\n\
-_0802DBF4:\n\
-	movs r0, #0x80\n\
-	ands r1, r0\n\
-	cmp r1, #0\n\
-	beq _0802DC0C\n\
-	adds r1, r4, #0\n\
-	adds r1, #0xed\n\
-	movs r0, #5\n\
-	strb r0, [r1]\n\
-	adds r0, r4, #0\n\
-	bl rod_down0\n\
-	b _0802DC1A\n\
-_0802DC0C:\n\
-	adds r1, r4, #0\n\
-	adds r1, #0xed\n\
-	movs r0, #1\n\
-	strb r0, [r1]\n\
-	adds r0, r4, #0\n\
-	bl rod_horizontal0\n\
-_0802DC1A:\n\
-	pop {r4}\n\
-	pop {r0}\n\
-	bx r0\n\
- .syntax divided\n");
-}
+// 0x0802DA64
+// 地上のリコイルロッドの入力を見て, チャージの有無とコマンドや十字キーの向きで振り方を決める
+static void Zero_IdleHandleRodInput(Player* z) {
+  u8 charge;
+  if (ZERO_B4(z)->status.weapons[0] == WEAPON_ROD) {
+    charge = Zero_GetWeaponCharge(z, FALSE);
+  } else {
+    charge = Zero_GetWeaponCharge(z, TRUE);
+  }
+  ZERO_B4(z)->rodBufferedInputs = 0;
 
-static void rod_horizontal0(struct Zero* z) {
-  if (z->rodToggle != 0) {
-    (z->unk_b4).attackState8[1] = 2;
-    rod_horizontal1(z);
+  // アルティメットモードのコマンド (↓→, →↑, →↓) ならその向きのチャージリコイルロッド
+  if (ZERO_B4(z)->input.cmdDownForward.step == COMMAND_STEP_DONE) {
+    ZERO_B4(z)->attackState8[1] = ROD_CHARGE_HORIZONTAL;
+    ZERO_B4(z)->attackState8[2] = 0;
+    Zero_IdleRodChargeHorizontal(z);
     return;
   }
-  z->rodID = 0;
-  FUN_080322dc(z, MOTION(DM030_ZERO_ROD, 0x00), 0);
-}
-
-static void rod_horizontal1(struct Zero* z) {
-  z->rodID = 1;
-  FUN_080322dc(z, MOTION(DM030_ZERO_ROD, 0x01), 1);
-}
-
-static void rod_up0(struct Zero* z) {
-  if (z->rodToggle != 0) {
-    (z->unk_b4).attackState8[1] = 4;
-    rod_up1(z);
+  if (ZERO_B4(z)->input.cmdForwardUp.step == COMMAND_STEP_DONE) {
+    ZERO_B4(z)->attackState8[1] = ROD_CHARGE_UP;
+    ZERO_B4(z)->attackState8[2] = 0;
+    Zero_IdleRodChargeUp(z);
     return;
   }
-  z->rodID = 2;
-  FUN_080322dc(z, MOTION(DM031_ZERO_ROD_UP, 0x00), 0);
-}
+  if (ZERO_B4(z)->input.cmdForwardDown.step == COMMAND_STEP_DONE) {
+    ZERO_B4(z)->recoilJumpDx = CalcDx(z);
+    ZERO_B4(z)->attackState8[1] = ROD_CHARGE_DOWN;
+    ZERO_B4(z)->attackState8[2] = 0;
+    Zero_IdleRodChargeDown(z);
+    return;
+  }
 
-static void rod_up1(struct Zero* z) {
-  z->rodID = 3;
-  FUN_080322dc(z, MOTION(DM031_ZERO_ROD_UP, 0x01), 1);
-}
+  if (charge == FULL_CHARGE) {
+    // ↑ と ↓ で突く向きを変える, 下に突くとリコイルジャンプになるので跳ぶ速さを覚える
+    ZERO_B4(z)->attackState8[2] = 0;
+    if (ZERO_B4(z)->input.pad & PAD_UP) {
+      ZERO_B4(z)->attackState8[1] = ROD_CHARGE_UP;
+      Zero_IdleRodChargeUp(z);
+    } else if (ZERO_B4(z)->input.pad & PAD_DOWN) {
+      ZERO_B4(z)->recoilJumpDx = CalcDx(z);
+      ZERO_B4(z)->attackState8[1] = ROD_CHARGE_DOWN;
+      Zero_IdleRodChargeDown(z);
+    } else {
+      ZERO_B4(z)->attackState8[1] = ROD_CHARGE_HORIZONTAL;
+      Zero_IdleRodChargeHorizontal(z);
+    }
+    return;
+  }
 
-static void rod_down0(struct Zero* z) {
-  z->rodID = 4;
-  FUN_080322dc(z, MOTION(DM032_ZERO_ROD_DOWN, 0x00), 0);
-}
-
-static void rod_down1(struct Zero* z) {
-  z->rodID = 5;
-  FUN_080322dc(z, MOTION(DM032_ZERO_ROD_DOWN, 0x01), 1);
-}
-
-static void rod_charge_down(struct Zero* z) {
-  z->rodID = 11;
-  FUN_080325e8(z, MOTION(DM055_ZERO_ROD_CHARGE, 0x00));
-}
-
-static void rod_charge_up(struct Zero* z) {
-  z->rodID = 12;
-  FUN_080325e8(z, MOTION(DM056_ZERO_ROD_CHARGE_UP, 0x00));
-}
-
-static void rod_charge_horizontal(struct Zero* z) {
-  z->rodID = 13;
-  FUN_080325e8(z, MOTION(DM057_ZERO_ROD_CHARGE_DOWN, 0x00));
-  if (z->unk_135 != 0) {
-    (z->s).mode[1] = 1;
-    (z->s).mode[2] = 0;
-    (z->s).mode[3] = 3;
-    (z->unk_b4).attackState8[1] = 10;
-    (z->unk_b4).attackState8[2] = 0;
+  ZERO_B4(z)->attackState8[2] = 0;
+  if (Zero_Is1000Slash(z)) {
+    ZERO_B4(z)->attackState8[1] = ROD_THOUSAND_SLASH;
+    Zero_IdleThousandSlash(z);
+  } else if (ZERO_B4(z)->rodToggle) {
+    // 続けて振るときは 2 振り目のモーション
+    if (ZERO_B4(z)->input.pad & PAD_UP) {
+      ZERO_B4(z)->attackState8[1] = ROD_UP_1;
+      Zero_IdleRodUp1(z);
+    } else if (ZERO_B4(z)->input.pad & PAD_DOWN) {
+      ZERO_B4(z)->attackState8[1] = ROD_DOWN_1;
+      Zero_IdleRodDown1(z);
+    } else {
+      ZERO_B4(z)->attackState8[1] = ROD_HORIZONTAL_1;
+      Zero_IdleRodHorizontal1(z);
+    }
+  } else {
+    if (ZERO_B4(z)->input.pad & PAD_UP) {
+      ZERO_B4(z)->attackState8[1] = ROD_UP_0;
+      Zero_IdleRodUp0(z);
+    } else if (ZERO_B4(z)->input.pad & PAD_DOWN) {
+      ZERO_B4(z)->attackState8[1] = ROD_DOWN_0;
+      Zero_IdleRodDown0(z);
+    } else {
+      ZERO_B4(z)->attackState8[1] = ROD_HORIZONTAL_0;
+      Zero_IdleRodHorizontal0(z);
+    }
   }
 }
 
-static void nop_0802dd84(struct Zero* _ UNUSED) { return; }
+// 前に突く, 続けて振るときは 2 振り目のモーションにする
+static void Zero_IdleRodHorizontal0(Player* z) {
+  if (ZERO_B4(z)->rodToggle != 0) {
+    ZERO_B4(z)->attackState8[1] = ROD_HORIZONTAL_1;
+    Zero_IdleRodHorizontal1(z);
+    return;
+  }
+  ZERO_B4(z)->rodID = ROD_ID_IDLE_HORIZONTAL_0;
+  Zero_IdleSwingRod(z, MOTION(CM030_ZERO_ROD, 0), 0);
+}
 
-NON_MATCH static void rod_1000slash(struct Zero* z) {
-#if MODERN
-  motion_t m;
-  weapon_t w[4];
+static void Zero_IdleRodHorizontal1(Player* z) {
+  ZERO_B4(z)->rodID = ROD_ID_IDLE_HORIZONTAL_1;
+  Zero_IdleSwingRod(z, MOTION(CM030_ZERO_ROD, 1), 1);
+}
 
-  z->rodID = 21;
-  (z->restriction).shield = TRUE;
+// 上に突く, 続けて振るときは 2 振り目のモーションにする
+static void Zero_IdleRodUp0(Player* z) {
+  if (ZERO_B4(z)->rodToggle != 0) {
+    ZERO_B4(z)->attackState8[1] = ROD_UP_1;
+    Zero_IdleRodUp1(z);
+    return;
+  }
+  ZERO_B4(z)->rodID = ROD_ID_IDLE_UP_0;
+  Zero_IdleSwingRod(z, MOTION(CM031_ZERO_ROD_UP, 0), 0);
+}
 
-  if ((z->unk_b4).attackState8[2] == 0) {
-    SetSpriteAnimation(z, MOTION(DM030_ZERO_ROD, 2));
-    z->unk_rod_133 = 0;
+static void Zero_IdleRodUp1(Player* z) {
+  ZERO_B4(z)->rodID = ROD_ID_IDLE_UP_1;
+  Zero_IdleSwingRod(z, MOTION(CM031_ZERO_ROD_UP, 1), 1);
+}
+
+static void Zero_IdleRodDown0(Player* z) {
+  ZERO_B4(z)->rodID = ROD_ID_IDLE_DOWN_0;
+  Zero_IdleSwingRod(z, MOTION(CM032_ZERO_ROD_DOWN, 0), 0);
+}
+
+static void Zero_IdleRodDown1(Player* z) {
+  ZERO_B4(z)->rodID = ROD_ID_IDLE_DOWN_1;
+  Zero_IdleSwingRod(z, MOTION(CM032_ZERO_ROD_DOWN, 1), 1);
+}
+
+static void Zero_IdleRodChargeHorizontal(Player* z) {
+  ZERO_B4(z)->rodID = ROD_ID_IDLE_CHARGE_HORIZONTAL;
+  Zero_IdleChargeRod(z, MOTION(CM055_ZERO_ROD_CHARGE, 0));
+}
+
+static void Zero_IdleRodChargeUp(Player* z) {
+  ZERO_B4(z)->rodID = ROD_ID_IDLE_CHARGE_UP;
+  Zero_IdleChargeRod(z, MOTION(CM056_ZERO_ROD_CHARGE_UP, 0));
+}
+
+// チャージしたロッドを下に突く, 床を突いたらリコイルジャンプで跳び上がる
+static void Zero_IdleRodChargeDown(Player* z) {
+  ZERO_B4(z)->rodID = ROD_ID_IDLE_CHARGE_DOWN;
+  Zero_IdleChargeRod(z, MOTION(CM057_ZERO_ROD_CHARGE_DOWN, 0));
+  if (ZERO_B4(z)->recoilJumpState != RECOIL_JUMP_NONE) {
+    z->mode[1] = ZERO_AIR;
+    z->mode[2] = AIR_JUMP;
+    z->mode[3] = ROD_JUMP;
+    ZERO_B4(z)->attackState8[1] = ROD_RECOIL_JUMP;
+    ZERO_B4(z)->attackState8[2] = 0;
+  }
+}
+
+static void Zero_IdleRodNop(Player* z) {}
+
+NON_MATCH static void Zero_IdleThousandSlash(Player* z) {
+#ifdef NONMATCHING_C
+  MotionID m;
+  WeaponIDu8 w[4];
+
+  ZERO_B4(z)->rodID = ROD_ID_THOUSAND_SLASH;
+  ZERO_B4(z)->cannotShield = TRUE;
+
+  if (ZERO_B4(z)->attackState8[2] == 0) {
+    SetSpriteAnimation(z, MOTION(CM030_ZERO_ROD, 2));
+    ZERO_B4(z)->rodBufferedInputs = 0;
     CreateWeaponRod(z);
-    (z->unk_b4).attackState8[2]++;
+    ZERO_B4(z)->attackState8[2]++;
     return;
   }
 
-  KeepMotion(z, MOTION(DM030_ZERO_ROD, 2));
+  Zero_KeepMotion(z, MOTION(CM030_ZERO_ROD, 2));
   m = MOTION_VALUE(z);
-  if (m != MOTION(DM030_ZERO_ROD, 2)) {
-    GotoMotion(&z->s, MOTION(DM030_ZERO_ROD, 2), z->motionCmdIdx, z->motionDuration);
+  if (m != MOTION(CM030_ZERO_ROD, 2)) {
+    GotoSpriteAnimation(z, MOTION(CM030_ZERO_ROD, 2), ZERO_B4(z)->motionCmdIdx, ZERO_B4(z)->motionDuration);
   }
 
   if (IsSpriteAnimEnd(z)) {
-    if ((z->unk_rod_133 != 0) && (z->unk_rod_133 > 2)) {
-      (z->unk_b4).attackState8[2] = 0;
+    if ((ZERO_B4(z)->rodBufferedInputs != 0) && (ZERO_B4(z)->rodBufferedInputs > 2)) {
+      ZERO_B4(z)->attackState8[2] = 0;
       return;
     }
 
-    (z->unk_b4).attackState8[0] = 0;
-    SetSpriteAnimation(z, GetDefaultMotion(z));
-    z->rodID = 0xFF;
+    ZERO_B4(z)->attackState8[0] = ATTACK_STATE_INIT;
+    SetSpriteAnimation(z, Player_GetDefaultMotion(z));
+    ZERO_B4(z)->rodID = ROD_ID_NONE;
     return;
   }
 
-  if (IsAttackOK(z, w) && w[0] == WEAPON_ROD) {
-    z->unk_rod_133++;
+  if (Zero_IsAttackOK(z, w) && w[0] == WEAPON_ROD) {
+    ZERO_B4(z)->rodBufferedInputs++;
   }
 #else
-  INCCODE("asm/wip/rod_1000slash.inc");
+  INCFUNC("asm/func/Zero_IdleThousandSlash.inc");
 #endif
 }
 
-// ------------------------------------------------------------------------------------------------------------------------------------
+static void Zero_IdleHandleShieldInput(Player*);
+static void Zero_IdleShield1(Player*);
+static void Zero_IdleShield2(Player*);
 
-static void shield_0(struct Zero* z);
-static void shield_1(struct Zero* z);
-static void shield_2(struct Zero* z);
-
-void shieldAttack(struct Zero* z) {
-  // clang-format off
-  static ZeroFunc const gZeroShieldRoutine[] = {
-      shield_0,
-      shield_1,
-      shield_2,
-      shield_throw,
-      shield_0802e1c8,
-      zero_shield_0802e268,
+// シールドを構えている間はダッシュできない, シールドをどちらの枠にも入れていなければやめる
+void Zero_IdleOnShield(Player* z) {
+  static const PlayerFunc sShieldRoutines[] = {
+      [SHIELD_INPUT] = Zero_IdleHandleShieldInput,
+      [SHIELD_GUARD] = Zero_IdleShield1,
+      [SHIELD_UNGUARD] = Zero_IdleShield2,
+      [SHIELD_THROW] = Zero_IdleShieldThrow,
+      [SHIELD_SWEEP] = Zero_IdleShieldSweep,
+      [SHIELD_ORBIT] = Zero_IdleOrbitShield,
   };
-  // clang-format on
-  struct Zero_b4* b4 = &(z->unk_b4);
-
-  if (((b4->status).weapons[0] != WEAPON_SHIELD) && ((b4->status).weapons[1] != WEAPON_SHIELD)) {
-    (z->unk_b4).attackState8[0] = 0;
-    SetSpriteAnimation(z, GetDefaultMotion(z));
+  if ((ZERO_B4(z)->status.weapons[0] != WEAPON_SHIELD) && (ZERO_B4(z)->status.weapons[1] != WEAPON_SHIELD)) {
+    ZERO_B4(z)->attackState8[0] = ATTACK_STATE_INIT;
+    SetSpriteAnimation(z, Player_GetDefaultMotion(z));
     return;
   }
 
-  (z->restriction).dash = TRUE;
-  (gZeroShieldRoutine[(z->unk_b4).attackState8[1]])(z);
+  ZERO_B4(z)->cannotDash = TRUE;
+  (sShieldRoutines[ZERO_B4(z)->attackState8[1]])(z);
 }
 
-NAKED static void shield_0(struct Zero* z) {
-  asm(".syntax unified\n\
-	push {r4, r5, r6, r7, lr}\n\
-	adds r4, r0, #0\n\
-	movs r7, #0\n\
-	adds r5, r4, #0\n\
-	adds r5, #0xb4\n\
-	ldrb r0, [r5, #0xc]\n\
-	cmp r0, #3\n\
-	bne _0802DF0A\n\
-	adds r0, r4, #0\n\
-	movs r1, #0\n\
-	bl GetWeaponCharge\n\
-	lsls r0, r0, #0x18\n\
-	lsrs r3, r0, #0x18\n\
-	movs r0, #0x86\n\
-	lsls r0, r0, #2\n\
-	adds r2, r4, r0\n\
-	ldr r0, [r2]\n\
-	movs r1, #0x80\n\
-	lsls r1, r1, #6\n\
-	ands r0, r1\n\
-	adds r6, r2, #0\n\
-	cmp r0, #0\n\
-	bne _0802DF2A\n\
-	b _0802DF2E\n\
-_0802DF0A:\n\
-	adds r0, r4, #0\n\
-	movs r1, #1\n\
-	bl GetWeaponCharge\n\
-	lsls r0, r0, #0x18\n\
-	lsrs r3, r0, #0x18\n\
-	movs r0, #0x86\n\
-	lsls r0, r0, #2\n\
-	adds r2, r4, r0\n\
-	ldr r0, [r2]\n\
-	movs r1, #0x80\n\
-	lsls r1, r1, #8\n\
-	ands r0, r1\n\
-	adds r6, r2, #0\n\
-	cmp r0, #0\n\
-	beq _0802DF2E\n\
-_0802DF2A:\n\
-	movs r3, #0\n\
-	b _0802DF54\n\
-_0802DF2E:\n\
-	ldr r1, _0802DF90 @ =0x00000225\n\
-	adds r0, r4, r1\n\
-	ldrb r0, [r0]\n\
-	cmp r0, #3\n\
-	bne _0802DF3A\n\
-	movs r3, #2\n\
-_0802DF3A:\n\
-	ldrh r1, [r5, #0x12]\n\
-	movs r0, #0x80\n\
-	lsls r0, r0, #4\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	beq _0802DF54\n\
-	ldr r1, _0802DF94 @ =0x0000022D\n\
-	adds r0, r4, r1\n\
-	ldrb r0, [r0]\n\
-	cmp r0, #3\n\
-	bne _0802DF54\n\
-	movs r3, #2\n\
-	movs r7, #1\n\
-_0802DF54:\n\
-	cmp r3, #2\n\
-	bne _0802DFD6\n\
-	adds r2, r4, #0\n\
-	adds r2, #0xb4\n\
-	ldrh r1, [r2, #0x12]\n\
-	movs r0, #0x80\n\
-	lsls r0, r0, #4\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	beq _0802DF98\n\
-	ldr r0, [r6]\n\
-	movs r1, #0x80\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	bne _0802DF76\n\
-	cmp r7, #0\n\
-	beq _0802DF98\n\
-_0802DF76:\n\
-	adds r2, r4, #0\n\
-	adds r2, #0xed\n\
-	movs r1, #0\n\
-	movs r0, #5\n\
-	strb r0, [r2]\n\
-	adds r0, r4, #0\n\
-	adds r0, #0xee\n\
-	strb r1, [r0]\n\
-	adds r0, r4, #0\n\
-	bl zero_shield_0802e268\n\
-	b _0802E018\n\
-	.align 2, 0\n\
-_0802DF90: .4byte 0x00000225\n\
-_0802DF94: .4byte 0x0000022D\n\
-_0802DF98:\n\
-	ldrh r1, [r2, #0x12]\n\
-	movs r0, #0x80\n\
-	lsls r0, r0, #3\n\
-	ands r0, r1\n\
-	lsls r0, r0, #0x10\n\
-	lsrs r2, r0, #0x1a\n\
-	cmp r2, #0\n\
-	beq _0802DFC0\n\
-	adds r2, r4, #0\n\
-	adds r2, #0xed\n\
-	movs r1, #0\n\
-	movs r0, #4\n\
-	strb r0, [r2]\n\
-	adds r0, r4, #0\n\
-	adds r0, #0xee\n\
-	strb r1, [r0]\n\
-	adds r0, r4, #0\n\
-	bl shield_0802e1c8\n\
-	b _0802E018\n\
-_0802DFC0:\n\
-	adds r1, r4, #0\n\
-	adds r1, #0xed\n\
-	movs r0, #3\n\
-	strb r0, [r1]\n\
-	adds r0, r4, #0\n\
-	adds r0, #0xee\n\
-	strb r2, [r0]\n\
-	adds r0, r4, #0\n\
-	bl shield_throw\n\
-	b _0802E018\n\
-_0802DFD6:\n\
-	adds r0, r4, #0\n\
-	movs r1, #0\n\
-	bl IsAttackOK\n\
-	lsls r0, r0, #0x18\n\
-	lsrs r0, r0, #0x18\n\
-	cmp r0, #2\n\
-	bne _0802DFFE\n\
-	adds r2, r4, #0\n\
-	adds r2, #0xed\n\
-	movs r1, #0\n\
-	movs r0, #1\n\
-	strb r0, [r2]\n\
-	adds r0, r4, #0\n\
-	adds r0, #0xee\n\
-	strb r1, [r0]\n\
-	adds r0, r4, #0\n\
-	bl shield_1\n\
-	b _0802E018\n\
-_0802DFFE:\n\
-	adds r1, r4, #0\n\
-	adds r1, #0xec\n\
-	movs r0, #0\n\
-	strb r0, [r1]\n\
-	adds r0, r4, #0\n\
-	bl GetDefaultMotion\n\
-	adds r1, r0, #0\n\
-	lsls r1, r1, #0x10\n\
-	lsrs r1, r1, #0x10\n\
-	adds r0, r4, #0\n\
-	bl SetMotion\n\
-_0802E018:\n\
-	pop {r4, r5, r6, r7}\n\
-	pop {r0}\n\
-	bx r0\n\
- .syntax divided\n");
-}
+// 地上でシールドの入力を見て, チャージやコマンドと EX スキルでシールドの使い方を決める
+static void Zero_IdleHandleShieldInput(Player* z) {
+  u8 charge;
+  bool8 orbitCmd = FALSE;
 
-static void shield_1(struct Zero* z) {
-  motion_t m = MOTION_VALUE(z);
-  if (m != MOTION(DM040_ZERO_SHIELD_GUARD, 0x00)) {
-    SetSpriteAnimation(z, MOTION(DM040_ZERO_SHIELD_GUARD, 0x00));
+  // シールドのボタンを押したままのあいだはチャージしたシールドを投げない
+  if (ZERO_B4(z)->status.weapons[0] == WEAPON_SHIELD) {
+    charge = Zero_GetWeaponCharge(z, FALSE);
+    if (ZERO_B4(z)->input.pad & PAD_MAIN) {
+      charge = NO_CHARGE;
+    } else {
+      CHECK_SHIELD_COMMAND(z, ZERO_B4(z), charge, orbitCmd);
+    }
+  } else {
+    charge = Zero_GetWeaponCharge(z, TRUE);
+    if (ZERO_B4(z)->input.pad & PAD_SUB) {
+      charge = NO_CHARGE;
+    } else {
+      CHECK_SHIELD_COMMAND(z, ZERO_B4(z), charge, orbitCmd);
+    }
   }
 
-  z->unk_12e = 0;
-  if ((z->unk_b4).attackState8[2] == 0) {
-    CreateWeaponShieldGuard(z, 0);
-    (z->unk_b4).attackState8[2]++;
+  // チャージしていれば EX スキルに応じて投げ方を変え, そうでなければ構える
+  if (charge == FULL_CHARGE) {
+    if ((ZERO_B4(z)->status.exSkill & (1 << EXSKILL_ID_ORBIT)) && ((ZERO_B4(z)->input.pad & PAD_DOWN) || orbitCmd)) {
+      ZERO_B4(z)->attackState8[1] = SHIELD_ORBIT;
+      ZERO_B4(z)->attackState8[2] = 0;
+      Zero_IdleOrbitShield(z);
+    } else if ((ZERO_B4(z)->status.exSkill & (1 << EXSKILL_ID_SWEEP)) >> EXSKILL_ID_SWEEP) {
+      ZERO_B4(z)->attackState8[1] = SHIELD_SWEEP;
+      ZERO_B4(z)->attackState8[2] = 0;
+      Zero_IdleShieldSweep(z);
+    } else {
+      ZERO_B4(z)->attackState8[1] = SHIELD_THROW;
+      ZERO_B4(z)->attackState8[2] = 0;
+      Zero_IdleShieldThrow(z);
+    }
+  } else if (Zero_IsAttackOK(z, NULL) == ATTACK_INPUT_SHIELD_HOLD) {
+    ZERO_B4(z)->attackState8[1] = SHIELD_GUARD;
+    ZERO_B4(z)->attackState8[2] = 0;
+    Zero_IdleShield1(z);
   } else {
-    u8 ok = IsAttackOK(z, &z->usingWeapon);
-    if (ok == 1) {
-      (z->unk_b4).attackState8[0] = 3;
-      (z->unk_b4).attackState8[1] = 0;
-      zeroAttack(z);
-    } else if (ok != 2) {
-      (z->unk_b4).attackState8[1] = 2;
-      (z->unk_b4).attackState8[2] = 0;
-      shield_2(z);
+    ZERO_B4(z)->attackState8[0] = ATTACK_STATE_INIT;
+    SetSpriteAnimation(z, Player_GetDefaultMotion(z));
+  }
+}
+
+// シールドを構える, 構えている間にほかの武器で攻撃したらそちらへ, ボタンを離したら構えを解く
+static void Zero_IdleShield1(Player* z) {
+  MotionID m = MOTION_VALUE(z);
+  if (m != MOTION(CM040_ZERO_SHIELD_GUARD, 0)) {
+    SetSpriteAnimation(z, MOTION(CM040_ZERO_SHIELD_GUARD, 0));
+  }
+
+  ZERO_B4(z)->shieldGuardID = SHIELD_GUARD_IDLE;
+  if (ZERO_B4(z)->attackState8[2] == 0) {
+    CreateWeaponShieldGuard(z, SHIELD_GUARD_IDLE);
+    ZERO_B4(z)->attackState8[2]++;
+  } else {
+    u8 ok = Zero_IsAttackOK(z, &ZERO_B4(z)->usingWeapon);
+    if (ok == ATTACK_INPUT_PRESSED) {
+      ZERO_B4(z)->attackState8[0] = ATTACK_STATE_ATTACKING;
+      ZERO_B4(z)->attackState8[1] = ATTACK_STEP_START;
+      Zero_IdleAttack(z);
+    } else if (ok != ATTACK_INPUT_SHIELD_HOLD) {
+      ZERO_B4(z)->attackState8[1] = SHIELD_UNGUARD;
+      ZERO_B4(z)->attackState8[2] = 0;
+      Zero_IdleShield2(z);
     }
   }
 }
 
-static void shield_2(struct Zero* z) {
-  if ((z->unk_b4).attackState8[2] == 0) {
-    SetSpriteAnimation(z, MOTION(DM040_ZERO_SHIELD_GUARD, 0x02));
-    (z->unk_b4).attackState8[2]++;
+// 構えを解くモーション, その間も次の攻撃を受け付ける
+static void Zero_IdleShield2(Player* z) {
+  if (ZERO_B4(z)->attackState8[2] == 0) {
+    SetSpriteAnimation(z, MOTION(CM040_ZERO_SHIELD_GUARD, 2));
+    ZERO_B4(z)->attackState8[2]++;
   }
 
-  (z->restriction).shield = TRUE;
+  ZERO_B4(z)->cannotShield = TRUE;
 
-  if (IsAttackOK(z, &z->usingWeapon)) {
-    (z->unk_b4).attackState8[0] = 3;
-    (z->unk_b4).attackState8[1] = 0;
-    zeroAttack(z);
+  if (Zero_IsAttackOK(z, &ZERO_B4(z)->usingWeapon)) {
+    ZERO_B4(z)->attackState8[0] = ATTACK_STATE_ATTACKING;
+    ZERO_B4(z)->attackState8[1] = ATTACK_STEP_START;
+    Zero_IdleAttack(z);
     return;
   }
 
   if (IsSpriteAnimEnd(z)) {
-    (z->unk_b4).attackState8[0] = 0;
-    SetSpriteAnimation(z, GetDefaultMotion(z));
+    ZERO_B4(z)->attackState8[0] = ATTACK_STATE_INIT;
+    SetSpriteAnimation(z, Player_GetDefaultMotion(z));
   }
 }
 
-void shield_throw(struct Zero* z) {
-  motion_t m;
+// チャージしたシールドを投げる
+void Zero_IdleShieldThrow(Player* z) {
+  MotionID m;
 
-  z->unk_127 = 0;
-  if ((z->unk_b4).attackState8[2] == 0) {
-    SetSpriteAnimation(z, MOTION(DM041_ZERO_SHIELD_THROW, 0x00));
-    CreateWeaponShieldFly(z, 0);
-    (z->unk_b4).attackState8[2]++;
+  ZERO_B4(z)->shieldThrowID = SHIELD_THROW_IDLE;
+  if (ZERO_B4(z)->attackState8[2] == 0) {
+    SetSpriteAnimation(z, MOTION(CM041_ZERO_SHIELD_THROW, 0));
+    CreateWeaponShieldFly(z, SHIELD_FLY_NORMAL);
+    ZERO_B4(z)->attackState8[2]++;
   }
 
-  (z->restriction).move = TRUE;
+  ZERO_B4(z)->cannotMove = TRUE;
 
-  KeepMotion(z, MOTION(DM041_ZERO_SHIELD_THROW, 0x00));
+  Zero_KeepMotion(z, MOTION(CM041_ZERO_SHIELD_THROW, 0));
 
   m = MOTION_VALUE(z);
-  if (m != MOTION(DM041_ZERO_SHIELD_THROW, 0x00)) {
-    GotoMotion(&z->s, MOTION(DM041_ZERO_SHIELD_THROW, 0x00), z->motionCmdIdx, z->motionDuration);
+  if (m != MOTION(CM041_ZERO_SHIELD_THROW, 0)) {
+    GotoSpriteAnimation(z, MOTION(CM041_ZERO_SHIELD_THROW, 0), ZERO_B4(z)->motionCmdIdx, ZERO_B4(z)->motionDuration);
   }
 
   if (IsSpriteAnimEnd(z)) {
-    z->unk_127 = 0xFF;
-    (z->unk_b4).attackState8[0] = 0;
-    SetSpriteAnimation(z, GetDefaultMotion(z));
+    ZERO_B4(z)->shieldThrowID = SHIELD_THROW_NONE;
+    ZERO_B4(z)->attackState8[0] = ATTACK_STATE_INIT;
+    SetSpriteAnimation(z, Player_GetDefaultMotion(z));
   }
 }
 
-void shield_0802e1c8(struct Zero* z) {
-  motion_t m;
+// EX スキルのクロールシールド, 地形に沿って転がるシールドを投げる
+void Zero_IdleShieldSweep(Player* z) {
+  MotionID m;
 
-  z->unk_127 = 0;
-  if ((z->unk_b4).attackState8[2] == 0) {
-    SetSpriteAnimation(z, MOTION(DM041_ZERO_SHIELD_THROW, 0x01));
-    CreateWeaponShieldFly(z, 1);
-    (z->unk_b4).attackState8[2]++;
+  ZERO_B4(z)->shieldThrowID = SHIELD_THROW_IDLE;
+  if (ZERO_B4(z)->attackState8[2] == 0) {
+    SetSpriteAnimation(z, MOTION(CM041_ZERO_SHIELD_THROW, 1));
+    CreateWeaponShieldFly(z, SHIELD_FLY_SWEEP);
+    ZERO_B4(z)->attackState8[2]++;
   }
 
-  (z->restriction).move = TRUE;
+  ZERO_B4(z)->cannotMove = TRUE;
 
-  KeepMotion(z, MOTION(DM041_ZERO_SHIELD_THROW, 0x01));
+  Zero_KeepMotion(z, MOTION(CM041_ZERO_SHIELD_THROW, 1));
 
   m = MOTION_VALUE(z);
-  if (m != MOTION(DM041_ZERO_SHIELD_THROW, 0x01)) {
-    GotoMotion(&z->s, MOTION(DM041_ZERO_SHIELD_THROW, 0x01), z->motionCmdIdx, z->motionDuration);
+  if (m != MOTION(CM041_ZERO_SHIELD_THROW, 1)) {
+    GotoSpriteAnimation(z, MOTION(CM041_ZERO_SHIELD_THROW, 1), ZERO_B4(z)->motionCmdIdx, ZERO_B4(z)->motionDuration);
   }
 
   if (IsSpriteAnimEnd(z)) {
-    z->unk_127 = 0xFF;
-    (z->unk_b4).attackState8[0] = 0;
-    SetSpriteAnimation(z, GetDefaultMotion(z));
+    ZERO_B4(z)->shieldThrowID = SHIELD_THROW_NONE;
+    ZERO_B4(z)->attackState8[0] = ATTACK_STATE_INIT;
+    SetSpriteAnimation(z, Player_GetDefaultMotion(z));
   }
 }
 
-void zero_shield_0802e268(struct Zero* z) {
-  motion_t m;
+// EX スキルのサーキュラシールド, ゼロの周りを回るシールドを投げる
+void Zero_IdleOrbitShield(Player* z) {
+  MotionID m;
 
-  z->unk_127 = 0;
-  if ((z->unk_b4).attackState8[2] == 0) {
-    SetSpriteAnimation(z, MOTION(DM041_ZERO_SHIELD_THROW, 0x01));
-    CreateWeaponShieldFly(z, 2);
-    (z->unk_b4).attackState8[2]++;
+  ZERO_B4(z)->shieldThrowID = SHIELD_THROW_IDLE;
+  if (ZERO_B4(z)->attackState8[2] == 0) {
+    SetSpriteAnimation(z, MOTION(CM041_ZERO_SHIELD_THROW, 1));
+    CreateWeaponShieldFly(z, SHIELD_FLY_ORBIT);
+    ZERO_B4(z)->attackState8[2]++;
   }
 
-  (z->restriction).move = TRUE;
+  ZERO_B4(z)->cannotMove = TRUE;
 
-  KeepMotion(z, MOTION(DM041_ZERO_SHIELD_THROW, 0x01));
+  Zero_KeepMotion(z, MOTION(CM041_ZERO_SHIELD_THROW, 1));
 
   m = MOTION_VALUE(z);
-  if (m != MOTION(DM041_ZERO_SHIELD_THROW, 0x01)) {
-    GotoMotion(&z->s, MOTION(DM041_ZERO_SHIELD_THROW, 0x01), z->motionCmdIdx, z->motionDuration);
+  if (m != MOTION(CM041_ZERO_SHIELD_THROW, 1)) {
+    GotoSpriteAnimation(z, MOTION(CM041_ZERO_SHIELD_THROW, 1), ZERO_B4(z)->motionCmdIdx, ZERO_B4(z)->motionDuration);
   }
 
   if (IsSpriteAnimEnd(z)) {
-    z->unk_127 = 0xFF;
-    (z->unk_b4).attackState8[0] = 0;
-    SetSpriteAnimation(z, GetDefaultMotion(z));
+    ZERO_B4(z)->shieldThrowID = SHIELD_THROW_NONE;
+    ZERO_B4(z)->attackState8[0] = ATTACK_STATE_INIT;
+    SetSpriteAnimation(z, Player_GetDefaultMotion(z));
   }
 }

@@ -1,7 +1,13 @@
-#include "gba/gba.h"
 #include "trig.h"
 
+#include "gba/gba.h"
+
+// Converts a number to Q8.8 fixed-point format
+#define Q_8_8(n) ((s16)((n) * 256))
+
 // Values of sin(x*(π/128)) as Q8.8 fixed-point
+// 置き場所は保留: ROM ではほかのファイルの .data をリンク順に並べた所 (ld_script.ld の .data の塊) の先頭 (0x080FEA74) にある
+// 三角関数のコード (math.c) はリンク順で最後なので math.c の .data とは考えにくい, データだけのファイルとしてリンクの先頭に並んでいたのか, .data とは別の塊だったのかは決める材料がない
 const s16 gSineTable[256] = {
     Q_8_8(0),            // sin(0*(π/128))
     Q_8_8(0.0234375),    // sin(1*(π/128))

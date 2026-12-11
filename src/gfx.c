@@ -2,14 +2,46 @@
 
 #include "gba/gba.h"
 #include "global.h"
+#include "graphic.h"
 #include "motion.h"
 
 // GraphicTransfer.type
 enum TransferType {
-  TT_GRAPHIC,    // struct Graphic
+  TT_GRAPHIC,    // Graphic
   TT_BG_MAP,     // BG map
   TT_VRAM_FILL,  // VRAM fill
 };
+
+/**
+ * @brief 0x080036cc の関数で src -> dst に転送が行われる (Transfer gfx data from src to dest by 0x080036cc)
+ * @details Graphic構造体、Bgmapなどさまざまなグラフィックデータを転送する (gfx data is Graphic struct, Bgmap, etc...)
+ */
+typedef struct GraphicTransfer {
+  u32 type : 2;       // 0x00.0, see TransferType
+  u32 bytesize : 30;  // 0x00.2
+  void* dst;          // 0x04
+  void* src;          // 0x08
+} GraphicTransfer;
+static_assert(sizeof(GraphicTransfer) == 12);
+
+typedef struct {
+  u32 bytesize;  // 0x00, buffer のサイズ
+  void* buffer;  // 0x04, BGマップのバッファ
+  u32 dst;       // 0x08, buffer の転送先
+  u32 backdrop;  // 0x0C, BG0に何も描画されないときのデフォルトカラー
+} BG0Manager;
+static_assert(sizeof(GraphicTransfer) == 12);
+
+// グラフィックデータを転送するタスクマネージャ (Graphic transfer task manager)
+// 毎フレーム、ここに入っているタスクが 関数 0x080036cc で実行されグラフィックデータが転送される
+typedef struct GraphicTransferManager {
+  s32 len;                    // 0x00, .tasks のうち、有効なタスク数(.tasks length)
+  GraphicTransfer tasks[16];  // 0x04
+  BG0Manager bg0;             // 0xC4
+} GraphicTransferManager;
+static_assert(sizeof(GraphicTransferManager) == 212);
+
+static GraphicTransferManager gGraphicTransferManager;  // 0x02001F00
 
 /**
  * @brief VRAM全体を 0x11111111 で埋める (Reset VRAM by filling 0x11111111)
@@ -25,7 +57,7 @@ void ClearVRAM(void) {
  */
 void doGraphicTransferTasks(void) {
   s32 i;
-  struct GraphicTransferManager* gtman = &gGraphicTransferManager;
+  GraphicTransferManager* gtman = &gGraphicTransferManager;
   s32 len = gtman->len;
 
   if ((gtman->bg0).buffer != NULL) {
@@ -35,7 +67,7 @@ void doGraphicTransferTasks(void) {
   }
 
   while (len != 0) {
-    struct GraphicTransfer* t = &gGraphicTransferManager.tasks[--len];
+    GraphicTransfer* t = &gGraphicTransferManager.tasks[--len];
     u32 type = t->type;
     if (type != TT_GRAPHIC) {
       if (type == TT_BG_MAP) {
@@ -50,20 +82,20 @@ void doGraphicTransferTasks(void) {
         CpuFastFill(t->src, VRAM + t->dst, t->bytesize);
       }
     } else {
-      LoadGraphic((void*)t->src, t->dst);  // 0: struct Graphic
+      LoadGraphic((void*)t->src, t->dst);  // 0: Graphic
     }
   }
 
   gGraphicTransferManager.len = 0;
 }
 
-// このグラフィックを構成するタイル1枚あたりのバイト数(e.g. 4bpp: TILESIZE(g) = 32, 8bpp: 64)
-#define TILESIZE(g) ((u32)g->tilesize << 3)
+// このグラフィックを構成するGBAタイル1枚あたりのバイト数(e.g. 4bpp: AGB_TILESIZE(g) = 32, 8bpp: 64)
+#define AGB_TILESIZE(g) ((u32)g->tilesize << 3)
 
-// 0x080037c0
-void LoadGraphic(const struct Graphic* g, void* dst_vram_offset) {
+// 0x080037C0
+void LoadGraphic(const Graphic* g, void* dst_vram_offset) {
   if (g->size != 0) {
-    dst_vram_offset += g->tileId * TILESIZE(g);
+    dst_vram_offset += g->tileId * AGB_TILESIZE(g);
 
     // VRAM layout
     if (g->map2d) {
@@ -85,7 +117,7 @@ void LoadGraphic(const struct Graphic* g, void* dst_vram_offset) {
             CpuFastCopy(src + 4, VRAM + dst_vram_offset, g->rowsize);
           }
           // Next row
-          dst_vram_offset += TILESIZE(g) << 5;  // BGマップは 1行32タイルなので (<< 5) で次の行に移動
+          dst_vram_offset += AGB_TILESIZE(g) << 5;  // BGマップは 1行32タイルなので (<< 5) で次の行に移動
           size -= (*(u32*)src) & 0x7FFFFFFF;
           src += (*(u32*)src) & 0x7FFFFFFF;
         }
@@ -102,7 +134,7 @@ void LoadGraphic(const struct Graphic* g, void* dst_vram_offset) {
             CpuFastCopy(src + 4, VRAM + dst_vram_offset, g->rowsize);
           }
           // Next row
-          dst_vram_offset += TILESIZE(g) << 5;  // BGマップは 1行32タイルなので (<< 5) で次の行に移動
+          dst_vram_offset += AGB_TILESIZE(g) << 5;  // BGマップは 1行32タイルなので (<< 5) で次の行に移動
           size -= (*(u32*)src) & 0x7FFFFFFF;
           src += (*(u32*)src) & 0x7FFFFFFF;
         }
@@ -111,7 +143,7 @@ void LoadGraphic(const struct Graphic* g, void* dst_vram_offset) {
         while (size > 0) {
           CpuFastCopy((void*)src, VRAM + dst_vram_offset, g->rowsize);
           // Next row
-          dst_vram_offset += TILESIZE(g) << 5;  // BGマップは 1行32タイルなので (<< 5) で次の行に移動
+          dst_vram_offset += AGB_TILESIZE(g) << 5;  // BGマップは 1行32タイルなので (<< 5) で次の行に移動
           src += g->rowsize;
           size -= g->rowsize;
         }
@@ -138,7 +170,7 @@ s32 RequestGraphicTransfer(const void* g, void* dst_vram_offset) {
 
   // Check same request
   for (i = 0; i < gGraphicTransferManager.len; i++) {
-    if (((struct Graphic*)gGraphicTransferManager.tasks[i].src == g) && (gGraphicTransferManager.tasks[i].dst == dst_vram_offset)) {
+    if (((Graphic*)gGraphicTransferManager.tasks[i].src == g) && (gGraphicTransferManager.tasks[i].dst == dst_vram_offset)) {
       return 0;  // Already requested
     }
   }
@@ -155,7 +187,7 @@ s32 RequestGraphicTransfer(const void* g, void* dst_vram_offset) {
 /**
  * @brief BGマップを gGraphicTransferManager(0x02001f00) に追加する
  * @return 0(success), -1(fail)
- * @note 0x080039ac
+ * @note 0x080039AC
  */
 s32 RequestBgMapTransfer(u16* src, void* dst_vram_offset, s32 bytesize) {
   const s32 len = gGraphicTransferManager.len;
@@ -172,7 +204,7 @@ s32 RequestBgMapTransfer(u16* src, void* dst_vram_offset, s32 bytesize) {
 
 /**
  * @return 0(success), -1(fail)
- * @note 0x08003a08
+ * @note 0x08003A08
  * @remark バイル研究所くらいでしか使ってない
  */
 s32 RequestVRAMFill(u32 fillval, void* dst_vram_offset, s32 bytesize) {
@@ -188,8 +220,8 @@ s32 RequestVRAMFill(u32 fillval, void* dst_vram_offset, s32 bytesize) {
   return -1;
 }
 
-// 0x08003a64
-void EnableBG0(u32* buffer, u32 dst, u32 bytesize, u16 backdrop) {
+// 0x08003A64
+void EnableBG0(BgMapEntry* buffer, u32 dst, u32 bytesize, u16 backdrop) {
   gGraphicTransferManager.bg0.buffer = (void*)buffer;
   gGraphicTransferManager.bg0.dst = dst;
   gGraphicTransferManager.bg0.bytesize = bytesize;

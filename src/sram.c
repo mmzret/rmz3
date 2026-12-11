@@ -1,23 +1,35 @@
 #include "sram.h"
 
 #include "global.h"
-#include "syssav.h"
+#include "system_data.h"
 
-static const SectorHeader sDummySectorHeader = {
-  INTI : 0x20202020,
+// SramState.step
+enum {
+  STEP_NONE = 0,   // 何もしない
+  STEP_WRITE = 1,  // 書き込み
+  STEP_READ = 2,   // 読み込み
 };
 
-static const u8 sINTI[] = "INTI";
+SramState gSramState;  // 0x02001EE0
 
-void clear0x02001ee0(void) {
-  gSramState.unk_00 = 0;
-  *((u16*)&gSramState.status) = 0;
+static SectorHeader gSaveHeader;  // 0x02000010, Sram_ReadStep がセクタのヘッダを読む先
+
+static SectorHeader sDummySectorHeader = {magic : 0x20202020};  // 0x080FECAC
+static u8 sINTI[] = "INTI";                                     // 0x080FECBC
+
+void Sram_Reset(void) {
+  gSramState.mode = 0;
+  *((u16*)&gSramState.step) = 0;
 }
 
-void UpdateSram(void) {
-  struct SramState* s = &gSramState;
-  (gSramRoutine[s->status])(s);
-  return;
+void Sram_Update(void) {
+  static void (*const sSramRoutine[3])(SramState*) = {
+      [STEP_NONE] = nop_080033d4,
+      [STEP_WRITE] = Sram_WriteStep,
+      [STEP_READ] = Sram_ReadStep,
+  };  // 0x08338CC0
+  SramState* s = &gSramState;
+  (sSramRoutine[s->step])(s);
 }
 
 /**
@@ -25,7 +37,7 @@ void UpdateSram(void) {
  * @return TRUE: ok, FALSE: broken or none
  * @note 0x08003228
  */
-bool32 ValidateSector(u8 sector, s32 datasize) {
+bool32 Sram_ValidateSector(u8 sector, s32 datasize) {
   u16 retry;
   SectorHeader h = sDummySectorHeader;
 
@@ -33,11 +45,11 @@ bool32 ValidateSector(u8 sector, s32 datasize) {
 
   for (retry = SRAM_RETRY_MAX; retry != 0; retry--) {
     ReadSram(SRAM_START + (SECTOR_SIZE * sector), (u8*)&h, sizeof(SectorHeader));
-    if ((h.INTI == *(u32*)sINTI) && (h.size == datasize) && (h.unk_c == 11) && (h.sector == sector)) {
+    if ((h.magic == *(u32*)sINTI) && (h.size == datasize) && (h.unk_c == 11) && (h.sector == sector)) {
       return TRUE;
     }
     ReadSram(SRAM_START + (SECTOR_SIZE * (6 + sector)), (u8*)&h, sizeof(SectorHeader));
-    if ((h.INTI == *(u32*)sINTI) && (h.size == datasize) && (h.unk_c == 11) && (h.sector == sector)) {
+    if ((h.magic == *(u32*)sINTI) && (h.size == datasize) && (h.unk_c == 11) && (h.sector == sector)) {
       return TRUE;
     }
   }
@@ -51,7 +63,7 @@ bool32 ValidateSector(u8 sector, s32 datasize) {
  * @return 0: ok, -1: error
  * @note 0x080032E4
  */
-s32 DeleteSector(u8 sector) {
+s32 Sram_DeleteSector(u8 sector) {
   bool32 ok1, ok2;
   vu32 dummy = 0;
 
@@ -61,407 +73,180 @@ s32 DeleteSector(u8 sector) {
   return ok1 | ok2;
 }
 
-s32 sram_08003330(u8 sector, void* data, u32 bytesize) {
+s32 Sram_StartWrite(u8 sector, void* data, u32 bytesize) {
   if (sector >= SECTOR_NUM) return -1;
-  if (gSramState.unk_00 != 0) return -1;
+  if (gSramState.mode != 0) return -1;
   if (bytesize > (SECTOR_SIZE + 16)) return -1;
   gSramState.sector = sector;
   gSramState.start = data;
   gSramState.length = bytesize;
-  gSramState.unk_1c = 0;
-  gSramState.unk_00 = 2;
-  *((u16*)&gSramState.status) = 1;
+  gSramState.writeResult = 0;
+  gSramState.mode = 2;
+  *((u16*)&gSramState.step) = STEP_WRITE;
   return 0;
 }
 
-s32 sram_08003378(u8 sector, void* data, u32 bytesize) {
+s32 Sram_StartRead(u8 sector, void* data, u32 bytesize) {
   if (sector >= SECTOR_NUM) return -1;
-  if (gSramState.unk_00 != 0) return -1;
-  if (!ValidateSector(sector, bytesize)) return -1;
+  if (gSramState.mode != 0) return -1;
+  if (!Sram_ValidateSector(sector, bytesize)) return -1;
   if (bytesize > (SECTOR_SIZE + 16)) return -1;
   gSramState.sector = sector;
   gSramState.start = data;
   gSramState.length = bytesize;
-  gSramState.health = 0;
-  gSramState.unk_00 = 1;
-  *((u16*)&gSramState.status) = 2;
+  gSramState.readResult = 0;
+  gSramState.mode = 1;
+  *((u16*)&gSramState.step) = STEP_READ;
   return 0;
 }
 
-void nop_080033d4(struct SramState* _ UNUSED) { return; }
+void nop_080033d4(SramState* _) { return; }
 
-NAKED void saveSram(struct SramState* s) {
-  asm(".syntax unified\n\
-	push {r4, r5, r6, lr}\n\
-	sub sp, #0x10\n\
-	adds r4, r0, #0\n\
-	movs r5, #0x82\n\
-	lsls r5, r5, #4\n\
-	ldrb r1, [r4, #3]\n\
-	cmp r1, #1\n\
-	beq _08003408\n\
-	cmp r1, #1\n\
-	bgt _080033F2\n\
-	cmp r1, #0\n\
-	beq _080033FE\n\
-	b _08003526\n\
-_080033F2:\n\
-	cmp r1, #2\n\
-	beq _080034A0\n\
-	cmp r1, #3\n\
-	bne _080033FC\n\
-	b _08003500\n\
-_080033FC:\n\
-	b _08003526\n\
-_080033FE:\n\
-	movs r0, #3\n\
-	strh r0, [r4, #4]\n\
-	strh r1, [r4, #6]\n\
-	movs r0, #1\n\
-	strb r0, [r4, #3]\n\
-_08003408:\n\
-	ldr r0, [r4, #8]\n\
-	str r0, [r4, #0xc]\n\
-	ldrh r1, [r4, #6]\n\
-	lsls r0, r1, #1\n\
-	adds r0, r0, r1\n\
-	lsls r0, r0, #1\n\
-	ldrb r1, [r4, #1]\n\
-	adds r0, r0, r1\n\
-	ldr r1, _08003484 @ =0x00000AAA\n\
-	muls r0, r1, r0\n\
-	movs r2, #0xe0\n\
-	lsls r2, r2, #0x14\n\
-	adds r0, r0, r2\n\
-	str r0, [r4, #0x10]\n\
-	ldr r0, [r4, #0x14]\n\
-	str r0, [r4, #0x18]\n\
-	adds r5, r0, #0\n\
-	ldr r0, _08003488 @ =sINTI\n\
-	ldr r0, [r0]\n\
-	str r0, [sp]\n\
-	movs r0, #0\n\
-	str r0, [sp, #4]\n\
-	adds r3, r5, #0\n\
-	ldrb r6, [r4, #1]\n\
-	cmp r5, #0\n\
-	beq _08003450\n\
-_0800343C:\n\
-	ldr r0, [r4, #0xc]\n\
-	ldrb r2, [r0]\n\
-	ldr r1, [sp, #4]\n\
-	adds r1, r1, r2\n\
-	str r1, [sp, #4]\n\
-	adds r0, #1\n\
-	str r0, [r4, #0xc]\n\
-	subs r5, #1\n\
-	cmp r5, #0\n\
-	bne _0800343C\n\
-_08003450:\n\
-	str r3, [sp, #8]\n\
-	mov r1, sp\n\
-	movs r0, #0xb\n\
-	strb r0, [r1, #0xc]\n\
-	movs r0, #6\n\
-	strb r0, [r1, #0xd]\n\
-	mov r0, sp\n\
-	strb r6, [r0, #0xe]\n\
-	movs r0, #1\n\
-	strb r0, [r1, #0xf]\n\
-	ldr r1, [r4, #0x10]\n\
-	mov r0, sp\n\
-	movs r2, #0x10\n\
-	bl WriteSramEx\n\
-	cmp r0, #0\n\
-	beq _08003490\n\
-	ldrh r0, [r4, #4]\n\
-	subs r0, #1\n\
-	strh r0, [r4, #4]\n\
-	ldr r1, _0800348C @ =0x0000FFFF\n\
-	adds r2, r1, #0\n\
-	lsls r0, r0, #0x10\n\
-	cmp r0, #0\n\
-	bne _08003526\n\
-	b _080034D4\n\
-	.align 2, 0\n\
-_08003484: .4byte 0x00000AAA\n\
-_08003488: .4byte sINTI\n\
-_0800348C: .4byte 0x0000FFFF\n\
-_08003490:\n\
-	ldr r0, [r4, #8]\n\
-	str r0, [r4, #0xc]\n\
-	ldr r0, [r4, #0x10]\n\
-	adds r0, #0x10\n\
-	str r0, [r4, #0x10]\n\
-	movs r0, #2\n\
-	strb r0, [r4, #3]\n\
-	b _08003526\n\
-_080034A0:\n\
-	ldr r0, [r4, #0x18]\n\
-	cmp r0, r5\n\
-	bhi _080034AC\n\
-	adds r5, r0, #0\n\
-	movs r0, #3\n\
-	strb r0, [r4, #3]\n\
-_080034AC:\n\
-	ldr r0, [r4, #0xc]\n\
-	ldr r1, [r4, #0x10]\n\
-	adds r2, r5, #0\n\
-	bl WriteSramEx\n\
-	cmp r0, #0\n\
-	beq _080034E8\n\
-	ldrh r0, [r4, #4]\n\
-	subs r0, #1\n\
-	strh r0, [r4, #4]\n\
-	ldr r1, _080034D0 @ =0x0000FFFF\n\
-	adds r2, r1, #0\n\
-	lsls r0, r0, #0x10\n\
-	cmp r0, #0\n\
-	beq _080034D4\n\
-	movs r0, #1\n\
-	strb r0, [r4, #3]\n\
-	b _08003526\n\
-	.align 2, 0\n\
-_080034D0: .4byte 0x0000FFFF\n\
-_080034D4:\n\
-	ldr r0, _080034E4 @ =gSramState\n\
-	ldrh r1, [r0, #0x1c]\n\
-	orrs r1, r2\n\
-	strh r1, [r0, #0x1c]\n\
-	movs r0, #3\n\
-	strb r0, [r4, #3]\n\
-	b _08003526\n\
-	.align 2, 0\n\
-_080034E4: .4byte gSramState\n\
-_080034E8:\n\
-	ldr r0, [r4, #0xc]\n\
-	movs r1, #0x82\n\
-	lsls r1, r1, #4\n\
-	adds r0, r0, r1\n\
-	str r0, [r4, #0xc]\n\
-	ldr r0, [r4, #0x10]\n\
-	adds r0, r0, r1\n\
-	str r0, [r4, #0x10]\n\
-	ldr r0, [r4, #0x18]\n\
-	subs r0, r0, r5\n\
-	str r0, [r4, #0x18]\n\
-	b _08003526\n\
-_08003500:\n\
-	ldrh r0, [r4, #6]\n\
-	cmp r0, #0\n\
-	bne _08003512\n\
-	strh r1, [r4, #4]\n\
-	movs r1, #1\n\
-	movs r0, #1\n\
-	strh r0, [r4, #6]\n\
-	strb r1, [r4, #3]\n\
-	b _08003526\n\
-_08003512:\n\
-	ldr r1, _08003530 @ =gSramState\n\
-	movs r2, #0x1c\n\
-	ldrsh r0, [r1, r2]\n\
-	cmp r0, #0\n\
-	bne _08003520\n\
-	movs r0, #1\n\
-	strh r0, [r1, #0x1c]\n\
-_08003520:\n\
-	movs r0, #0\n\
-	strb r0, [r4]\n\
-	strh r0, [r4, #2]\n\
-_08003526:\n\
-	add sp, #0x10\n\
-	pop {r4, r5, r6}\n\
-	pop {r0}\n\
-	bx r0\n\
-	.align 2, 0\n\
-_08003530: .4byte gSramState\n\
-   .syntax divided\n");
+// セーブデータを 1 フレームに少しずつ書く, ヘッダ, データの順に書き, 終わったらバックアップのセクタにも同じことをする
+// 残差は 2 つ, 書き込み失敗で gSramState.writeResult に入れる値が原典では ldrh/orrs 0xFFFF/strh (0xFFFF は retryCount を減らした直後に作られる) なのに, |= -1 や |= 0xFFFF は定数の代入に畳まれる, もう 1 つはヘッダのループで数える変数と h.size に残す値のレジスタが逆
+// 試済: |= -1, |= 0xFFFF, writeResult を vs16, retryCount を u16, h.size をループ後に s->length から読む形 (いずれも 0xFFFF は出ない), 未: OR する値が木の段階で定数にならない書き方
+NON_MATCH void Sram_WriteStep(SramState* s) {
+#ifdef NONMATCHING_C
+  u32 size = SRAM_BATCH_SIZE;
+  switch (s->busStatus) {
+    case SRAM_BUS_START: {
+      s->retryCount = SRAM_RETRY_MAX;
+      s->useBackup = 0;
+      s->busStatus = SRAM_BUS_HEADER;
+      FALLTHROUGH;
+    }
+    case SRAM_BUS_HEADER: {
+      SectorHeader h;
+      u32 i;
+      s->wramAddr = s->start;
+      s->sramAddr = SRAM_START + (SECTOR_SIZE * (s->useBackup * SECTOR_NUM + s->sector));
+      s->remaining = size = s->length;
+      h.magic = *(u32*)sINTI;
+      h.checksum = 0;
+      for (i = size; i != 0; i--) {
+        h.checksum += *s->wramAddr++;
+      }
+      h.size = size;
+      h.unk_c = 11;
+      h.unk_d = 6;
+      h.sector = s->sector;
+      h.unk_f = 1;
+      if (WriteSramEx((u8*)&h, s->sramAddr, sizeof(SectorHeader))) {
+        if (--s->retryCount == 0) {
+          gSramState.writeResult |= 0xFFFF;
+          s->busStatus = SRAM_BUS_END;
+        }
+      } else {
+        s->wramAddr = s->start;
+        s->sramAddr += sizeof(SectorHeader);
+        s->busStatus = SRAM_BUS_DATA;
+      }
+      break;
+    }
+    case SRAM_BUS_DATA: {
+      if (s->remaining <= size) {
+        size = s->remaining;
+        s->busStatus = SRAM_BUS_END;
+      }
+      if (WriteSramEx(s->wramAddr, s->sramAddr, size)) {
+        if (--s->retryCount != 0) {
+          s->busStatus = SRAM_BUS_HEADER;
+        } else {
+          gSramState.writeResult |= 0xFFFF;
+          s->busStatus = SRAM_BUS_END;
+        }
+      } else {
+        s->wramAddr += SRAM_BATCH_SIZE;
+        s->sramAddr += SRAM_BATCH_SIZE;
+        s->remaining -= size;
+      }
+      break;
+    }
+    case SRAM_BUS_END: {
+      if (s->useBackup == 0) {
+        s->retryCount = SRAM_RETRY_MAX;
+        s->useBackup = 1;
+        s->busStatus = SRAM_BUS_HEADER;
+      } else {
+        if (gSramState.writeResult == 0) gSramState.writeResult = 1;
+        s->mode = 0;
+        *((u16*)&s->step) = 0;
+      }
+      break;
+    }
+  }
+#else
+  INCFUNC("asm/func/Sram_WriteStep.inc");
+#endif
 }
 
-NAKED void loadSram(struct SramState* s) {
-  asm(".syntax unified\n\
-	push {r4, r5, r6, r7, lr}\n\
-	adds r5, r0, #0\n\
-	ldrb r1, [r5, #3]\n\
-	cmp r1, #1\n\
-	beq _0800355C\n\
-	cmp r1, #1\n\
-	bgt _08003548\n\
-	cmp r1, #0\n\
-	beq _08003552\n\
-	b _0800368E\n\
-_08003548:\n\
-	cmp r1, #2\n\
-	beq _080035D0\n\
-	cmp r1, #3\n\
-	beq _08003602\n\
-	b _0800368E\n\
-_08003552:\n\
-	movs r0, #3\n\
-	strh r0, [r5, #4]\n\
-	strh r1, [r5, #6]\n\
-	movs r0, #1\n\
-	strb r0, [r5, #3]\n\
-_0800355C:\n\
-	ldr r0, [r5, #8]\n\
-	str r0, [r5, #0xc]\n\
-	ldr r0, [r5, #0x14]\n\
-	str r0, [r5, #0x18]\n\
-	ldrh r1, [r5, #6]\n\
-	lsls r0, r1, #1\n\
-	adds r0, r0, r1\n\
-	lsls r0, r0, #1\n\
-	ldrb r1, [r5, #1]\n\
-	adds r0, r0, r1\n\
-	ldr r1, _080035B0 @ =0x00000AAA\n\
-	muls r0, r1, r0\n\
-	movs r2, #0xe0\n\
-	lsls r2, r2, #0x14\n\
-	adds r0, r0, r2\n\
-	str r0, [r5, #0x10]\n\
-	ldr r4, _080035B4 @ =gSaveHeader\n\
-	adds r1, r4, #0\n\
-	movs r2, #0x10\n\
-	bl ReadSram\n\
-	ldr r0, _080035B8 @ =sINTI\n\
-	ldr r1, [r4]\n\
-	ldr r0, [r0]\n\
-	cmp r1, r0\n\
-	beq _080035C4\n\
-	ldrh r0, [r5, #4]\n\
-	subs r0, #1\n\
-	strh r0, [r5, #4]\n\
-	ldr r1, _080035BC @ =0x0000FFFF\n\
-	adds r2, r1, #0\n\
-	lsls r0, r0, #0x10\n\
-	cmp r0, #0\n\
-	bne _0800368E\n\
-	ldr r0, _080035C0 @ =gSramState\n\
-	ldrh r1, [r0, #0x1e]\n\
-	orrs r1, r2\n\
-	strh r1, [r0, #0x1e]\n\
-	movs r0, #3\n\
-	strb r0, [r5, #3]\n\
-	b _0800368E\n\
-	.align 2, 0\n\
-_080035B0: .4byte 0x00000AAA\n\
-_080035B4: .4byte gSaveHeader\n\
-_080035B8: .4byte sINTI\n\
-_080035BC: .4byte 0x0000FFFF\n\
-_080035C0: .4byte gSramState\n\
-_080035C4:\n\
-	ldr r0, [r5, #0x10]\n\
-	adds r0, #0x10\n\
-	str r0, [r5, #0x10]\n\
-	movs r0, #2\n\
-	strb r0, [r5, #3]\n\
-	b _0800368E\n\
-_080035D0:\n\
-	movs r4, #0x82\n\
-	lsls r4, r4, #4\n\
-	ldr r0, [r5, #0x18]\n\
-	cmp r0, r4\n\
-	bhi _080035E0\n\
-	adds r4, r0, #0\n\
-	movs r0, #3\n\
-	strb r0, [r5, #3]\n\
-_080035E0:\n\
-	ldr r0, [r5, #0x10]\n\
-	ldr r1, [r5, #0xc]\n\
-	adds r2, r4, #0\n\
-	bl ReadSram\n\
-	ldr r0, [r5, #0xc]\n\
-	movs r1, #0x82\n\
-	lsls r1, r1, #4\n\
-	adds r0, r0, r1\n\
-	str r0, [r5, #0xc]\n\
-	ldr r0, [r5, #0x10]\n\
-	adds r0, r0, r1\n\
-	str r0, [r5, #0x10]\n\
-	ldr r0, [r5, #0x18]\n\
-	subs r0, r0, r4\n\
-	str r0, [r5, #0x18]\n\
-	b _0800368E\n\
-_08003602:\n\
-	ldr r0, _0800364C @ =gSramState\n\
-	movs r2, #0x1e\n\
-	ldrsh r1, [r0, r2]\n\
-	adds r6, r0, #0\n\
-	cmp r1, #0\n\
-	bne _08003666\n\
-	ldr r0, [r5, #8]\n\
-	str r0, [r5, #0xc]\n\
-	ldr r4, [r5, #0x14]\n\
-	ldr r7, _08003650 @ =gSaveHeader\n\
-	cmp r4, #0\n\
-	beq _08003630\n\
-	adds r3, r7, #0\n\
-_0800361C:\n\
-	ldr r0, [r5, #0xc]\n\
-	ldrb r2, [r0]\n\
-	ldr r1, [r3, #4]\n\
-	subs r1, r1, r2\n\
-	str r1, [r3, #4]\n\
-	adds r0, #1\n\
-	str r0, [r5, #0xc]\n\
-	subs r4, #1\n\
-	cmp r4, #0\n\
-	bne _0800361C\n\
-_08003630:\n\
-	ldr r0, [r7, #4]\n\
-	cmp r0, #0\n\
-	beq _0800365E\n\
-	ldrh r0, [r5, #4]\n\
-	subs r0, #1\n\
-	strh r0, [r5, #4]\n\
-	ldr r2, _08003654 @ =0x0000FFFF\n\
-	adds r1, r2, #0\n\
-	lsls r0, r0, #0x10\n\
-	cmp r0, #0\n\
-	beq _08003658\n\
-	movs r0, #1\n\
-	strb r0, [r5, #3]\n\
-	b _0800368E\n\
-	.align 2, 0\n\
-_0800364C: .4byte gSramState\n\
-_08003650: .4byte gSaveHeader\n\
-_08003654: .4byte 0x0000FFFF\n\
-_08003658:\n\
-	ldrh r0, [r6, #0x1e]\n\
-	orrs r0, r1\n\
-	strh r0, [r6, #0x1e]\n\
-_0800365E:\n\
-	movs r1, #0x1e\n\
-	ldrsh r0, [r6, r1]\n\
-	cmp r0, #0\n\
-	beq _08003684\n\
-_08003666:\n\
-	ldrh r0, [r5, #6]\n\
-	cmp r0, #0\n\
-	bne _0800367C\n\
-	strh r0, [r6, #0x1e]\n\
-	movs r0, #3\n\
-	strh r0, [r5, #4]\n\
-	movs r1, #1\n\
-	movs r0, #1\n\
-	strh r0, [r5, #6]\n\
-	strb r1, [r5, #3]\n\
-	b _0800368E\n\
-_0800367C:\n\
-	movs r2, #0x1e\n\
-	ldrsh r0, [r6, r2]\n\
-	cmp r0, #0\n\
-	bne _08003688\n\
-_08003684:\n\
-	movs r0, #1\n\
-	strh r0, [r6, #0x1e]\n\
-_08003688:\n\
-	movs r0, #0\n\
-	strb r0, [r5]\n\
-	strh r0, [r5, #2]\n\
-_0800368E:\n\
-	pop {r4, r5, r6, r7}\n\
-	pop {r0}\n\
-	bx r0\n\
- .syntax divided\n");
+// セーブデータを 1 フレームに少しずつ読む, ヘッダの印を確かめてからデータを読み, チェックサムが合わなければ再試行し, だめならバックアップのセクタを読む
+// 残差は Sram_WriteStep と同じ, 読み込み失敗で gSramState.readResult に入れる値が原典では ldrh/orrs 0xFFFF/strh (0xFFFF は retryCount を減らした直後に作られる) なのに, |= 0xFFFF は定数の代入に畳まれる, ほかはチェックサムのループで数える変数とヘッダのアドレスのレジスタが逆なだけ
+// 試済: |= 0xFFFF, readResult を s32 : 16, ループ変数を関数の先頭で宣言, agbcc 単体で |= の値を 0xFFFF / (u16)~0 / ~0U>>16 / 0x10000-1 / ~x / 局所変数 / retryCount から作る形 (いずれも比較の前に 0xFFFF を作らない), 未: OR する値が木の段階で定数にならず比較の前に作られる書き方
+NON_MATCH void Sram_ReadStep(SramState* s) {
+#ifdef NONMATCHING_C
+  switch (s->busStatus) {
+    case SRAM_BUS_START: {
+      s->retryCount = SRAM_RETRY_MAX;
+      s->useBackup = 0;
+      s->busStatus = SRAM_BUS_HEADER;
+      FALLTHROUGH;
+    }
+    case SRAM_BUS_HEADER: {
+      s->wramAddr = s->start;
+      s->remaining = s->length;
+      s->sramAddr = SRAM_START + (SECTOR_SIZE * (s->useBackup * SECTOR_NUM + s->sector));
+      ReadSram(s->sramAddr, (u8*)&gSaveHeader, sizeof(SectorHeader));
+      if (gSaveHeader.magic == *(u32*)sINTI) {
+        s->sramAddr += sizeof(SectorHeader);
+        s->busStatus = SRAM_BUS_DATA;
+      } else if (--s->retryCount == 0) {
+        gSramState.readResult |= 0xFFFF;
+        s->busStatus = SRAM_BUS_END;
+      }
+      break;
+    }
+    case SRAM_BUS_DATA: {
+      u32 size = SRAM_BATCH_SIZE;
+      if (s->remaining <= size) {
+        size = s->remaining;
+        s->busStatus = SRAM_BUS_END;
+      }
+      ReadSram(s->sramAddr, s->wramAddr, size);
+      s->wramAddr += SRAM_BATCH_SIZE;
+      s->sramAddr += SRAM_BATCH_SIZE;
+      s->remaining -= size;
+      break;
+    }
+    case SRAM_BUS_END: {
+      if (gSramState.readResult == 0) {
+        u32 i;
+        s->wramAddr = s->start;
+        for (i = s->length; i != 0; i--) {
+          gSaveHeader.checksum -= *s->wramAddr++;
+        }
+        if (gSaveHeader.checksum != 0) {
+          if (--s->retryCount != 0) {
+            s->busStatus = SRAM_BUS_HEADER;
+            break;
+          }
+          gSramState.readResult |= 0xFFFF;
+        }
+      }
+      if (gSramState.readResult != 0 && s->useBackup == 0) {
+        gSramState.readResult = 0;
+        s->retryCount = SRAM_RETRY_MAX;
+        s->useBackup = 1;
+        s->busStatus = SRAM_BUS_HEADER;
+        break;
+      }
+      if (gSramState.readResult == 0) gSramState.readResult = 1;
+      s->mode = 0;
+      *((u16*)&s->step) = 0;
+      break;
+    }
+  }
+#else
+  INCFUNC("asm/func/Sram_ReadStep.inc");
+#endif
 }

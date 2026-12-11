@@ -16,8 +16,8 @@ const Subcommands = {
   // e.g. ./tools/misc/hardcode.ts collision asm/boss/volteel.inc 0x08362330 24
   'collision': new Command().name('collision')
     .argument('<srcPath:string>', 'アセンブリファイル')
-    .argument('<collisions:string>', 'sCollisions のアドレス')
-    .argument('<length:number>', 'sCollisions の要素数')
+    .argument('<collisions:string>', 'sHitboxDefs のアドレス')
+    .argument('<length:number>', 'sHitboxDefs の要素数')
     .action((_, srcPath: string, collisions: string, length: number) => {
       if (srcPath === '') {
         console.error('asmファイルのパスを指定してください。');
@@ -28,7 +28,7 @@ const Subcommands = {
       const lines = src.split('\n');
 
       const start = Number(collisions);
-      const SIZE = 24; // sizeof(struct Collision)
+      const SIZE = 24; // sizeof(struct HitboxDef)
       const end = start + SIZE * length;
 
       let isModified = false;
@@ -41,9 +41,9 @@ const Subcommands = {
           if (address >= start && address < end) {
             const offset = address - start;
             const index = Math.floor(offset / SIZE);
-            // console.log(`symbol: ${match[1]}, address: ${match[2]}, after: sCollisions+(${index}*24)`);
+            // console.log(`symbol: ${match[1]}, address: ${match[2]}, after: sHitboxDefs+(${index}*24)`);
             // replace the line
-            const newLine = `${match[1]}: .4byte sCollisions${index > 0 ? `+(${index}*${SIZE})` : ''}`;
+            const newLine = `${match[1]}: .4byte sHitboxDefs${index > 0 ? `+(${index}*${SIZE})` : ''}`;
             lines[i] = newLine;
             isModified = true;
           }

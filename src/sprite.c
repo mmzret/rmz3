@@ -1,16 +1,17 @@
 #include "sprite.h"
 
 #include "entity.h"
+#include "gfx.h"
 #include "global.h"
-#include "overworld.h"
+#include "oam.h"
+#include "progress.h"
 #include "renderer.h"
-#include "story.h"
 
-void ResetPivot(struct Pivot* pivot, Coords32* c, u32 _, void* nullVal) {
+void ViewCenter_Init(ViewCenter* p, Coords32* pos, u32 _, void* nullVal) {
   static const Coords32 offset = {0x0, 0x0};
-  pivot->coord = c;
-  pivot->offset = (Coords32*)&offset;
-  pivot->_ = nullVal;
+  p->pos = pos;
+  p->offset = (Coords32*)&offset;
+  p->_ = nullVal;
 }
 
 static void unused_080046ac(u16* param_1) {
@@ -26,46 +27,45 @@ static void unused_080046ac(u16* param_1) {
 
 static void unused_080046c8(u16* p, u32 x, u32 y) { p[4] = x, p[5] = y; }
 
-void CreateDrawPivot(struct DrawPivot* dp, struct Pivot* p, void* _ UNUSED) {
-  if (p != NULL) {
-    (dp->coord).x = (p->coord)->x;
-    (dp->coord).y = (p->coord)->y;
+void Viewport_Compute(Viewport* p, ViewCenter* center, void* _) {
+  if (center != NULL) {
+    (p->center).x = (center->pos)->x;
+    (p->center).y = (center->pos)->y;
 
-    (dp->lefttop).x = PIXEL((p->coord->x >> 8) + ((p->offset)->x >> 8) - 120);
-    (dp->lefttop).y = PIXEL((p->coord->y >> 8) + ((p->offset)->y >> 8) - 80);
+    (p->topLeft).x = PIXEL((center->pos->x >> 8) + ((center->offset)->x >> 8) - (DISPLAY_WIDTH / 2));
+    (p->topLeft).y = PIXEL((center->pos->y >> 8) + ((center->offset)->y >> 8) - (DISPLAY_HEIGHT / 2));
 
-    (dp->offset).x = (p->offset)->x;
-    (dp->offset).y = (p->offset)->y;
+    (p->offset).x = (center->offset)->x;
+    (p->offset).y = (center->offset)->y;
     return;
   }
 
-  (dp->coord).x = (dp->coord).y = 0;
-  (dp->lefttop).x = (dp->lefttop).y = 0;
-  (dp->offset).x = (dp->offset).y = 0;
+  (p->center).x = (p->center).y = 0;
+  (p->topLeft).x = (p->topLeft).y = 0;
+  (p->offset).x = (p->offset).y = 0;
 }
 
 void SetTaskCallback(RenderNode* t, void* cb) { t->fn = cb; }
 
-static void unused_ClearTaskCallback(RenderNode* t) { t->fn = NULL; }
+static void UNUSED ClearTaskCallback(RenderNode* t) { t->fn = NULL; }
+
 static void unused_08004730(RenderNode* t) { t->next = NULL; }
 
 static void unused_08004738(u32* a, u32* b) { *b = *a, *a = (u32)b; }
 
 static void unused_08004740(u32* a, u32 b, u32* c) { *c = *a, *a = b; }
 
-// --------------------------------------------
-
-void InitNonAffineSprite(struct Sprite* s, struct MetaspriteHeader* sprites, Coords32* c) {
+void Sprite_InitRegular(Sprite* s, Metasprite* sprites, Coords32* c) {
   MemFill32(0, &s->sprites, 24);  // Clear 8..32 bytes
 
-  SetTaskCallback((void*)s, TaskCB_DrawNoAffineSprite);
+  SetTaskCallback((void*)s, TaskCB_DrawRegularSprite);
   (s->oam).mosaic = 1;
   (s->oam).priority = 2;
   s->sprites = sprites;
   s->c = c;
 }
 
-void InitRotatableSprite(struct Sprite* s, struct MetaspriteHeader* sprites, Coords32* c) {
+void Sprite_InitRotatable(Sprite* s, Metasprite* sprites, Coords32* c) {
   MemFill32(0, &s->sprites, 24);  // Clear 8..32 bytes
 
   SetTaskCallback((void*)s, TaskCB_DrawRotatableSprite);
@@ -76,535 +76,114 @@ void InitRotatableSprite(struct Sprite* s, struct MetaspriteHeader* sprites, Coo
   (s->oam).affineMode = ST_OAM_AFFINE_DOUBLE;
 }
 
-void InitScalerotSprite1(struct Sprite* s, struct MetaspriteHeader* sprites, Coords32* c) {
+void Sprite_InitScaleRotateDouble(Sprite* s, Metasprite* sprites, Coords32* c) {
   MemFill32(0, &s->sprites, 24);  // Clear 8..32 bytes
 
-  SetTaskCallback((void*)s, TaskCB_SetMetaspriteTileNum1);
+  SetTaskCallback((void*)s, TaskCB_DrawScaleRotateSpriteDouble);
   (s->oam).mosaic = 1;
   (s->oam).priority = 2;
   s->sprites = sprites;
   s->c = c;
-  s->mag.x = 0x100;
-  s->mag.y = 0x100;
+  s->mag.x = Q8(1), s->mag.y = Q8(1);
   (s->oam).affineMode = ST_OAM_AFFINE_DOUBLE;
 }
 
-void InitScalerotSprite2(struct Sprite* s, struct MetaspriteHeader* sprites, Coords32* c) {
-  _CpuFastFill(0, s, 32);
-  SetTaskCallback((void*)s, TaskCB_SetMetaspriteTileNum2);
+void Sprite_InitScaleRotate(Sprite* s, Metasprite* sprites, Coords32* c) {
+  MemFill32(0, s, 32);
+  SetTaskCallback((void*)s, TaskCB_DrawScaleRotateSprite);
   (s->oam).mosaic = 1;
   (s->oam).priority = 2;
   s->sprites = sprites;
   s->c = c;
-  s->mag.x = 0x100;
-  s->mag.y = 0x100;
+  s->mag.x = Q8(1), s->mag.y = Q8(1);
   (s->oam).affineMode = ST_OAM_AFFINE_NORMAL;
 }
 
-static const s16 s16_ARRAY_08338cd4[12] = {
-    0x0400, 0x0800, 0x1000, 0x2000, 0x0800, 0x1000, 0x1000, 0x2000, 0x0400, 0x0400, 0x0800, 0x1000,
+// 拡大回転するスプライトの半分の幅 (Q8), 添字は shape * 4 + size
+static const s16 sSpriteHalfWidths[12] = {0x0400, 0x0800, 0x1000, 0x2000, 0x0800, 0x1000, 0x1000, 0x2000, 0x0400, 0x0400, 0x0800, 0x1000};
+
+// 拡大回転するスプライトの半分の高さ (Q8), 添字は shape * 4 + size
+static const s16 sSpriteHalfHeights[12] = {0x0400, 0x0800, 0x1000, 0x2000, 0x0400, 0x0400, 0x0800, 0x1000, 0x0800, 0x1000, 0x1000, 0x2000};
+
+const s16 s16_ARRAY_08338d04[24] = {
+    0x0001, 0x0000, 0xFFFF, 0xFFFF, 0x0000, 0x0000, 0x0000, 0x0000, 0xFC00, 0xF000, 0x1800, 0x2000, 0x0001, 0x0000, 0xFFFF, 0xFFFF, 0x0000, 0x0000, 0x0000, 0x0000, 0xFC00, 0xF000, 0x1800, 0x2000,
 };
 
-static const s16 s16_ARRAY_08338cec[36] = {
-    0x0400, 0x0800, 0x1000, 0x2000, 0x0400, 0x0400, 0x0800, 0x1000, 0x0800, 0x1000, 0x1000, 0x2000, 0x0001, 0x0000, 0xFFFF, 0xFFFF, 0x0000, 0x0000, 0x0000, 0x0000, 0xFC00, 0xF000, 0x1800, 0x2000, 0x0001, 0x0000, 0xFFFF, 0xFFFF, 0x0000, 0x0000, 0x0000, 0x0000, 0xFC00, 0xF000, 0x1800, 0x2000,
-};
-
-NAKED void TaskCB_SetMetaspriteTileNum1(struct Sprite* s, struct DrawPivot* r1) {
-  asm(".syntax unified\n\
-	push {r4, r5, r6, r7, lr}\n\
-	mov r7, sl\n\
-	mov r6, sb\n\
-	mov r5, r8\n\
-	push {r5, r6, r7}\n\
-	sub sp, #0x20\n\
-	str r1, [sp]\n\
-	mov ip, r0\n\
-	ldrb r1, [r0, #0x1a]\n\
-	lsls r1, r1, #2\n\
-	ldr r2, [r0, #8]\n\
-	adds r1, r2, r1\n\
-	ldrh r0, [r1]\n\
-	adds r2, r2, r0\n\
-	str r2, [sp, #4]\n\
-	ldr r2, _08004AD0 @ =gOamManager\n\
-	movs r3, #0x80\n\
-	lsls r3, r3, #3\n\
-	adds r0, r2, r3\n\
-	ldr r4, [r0]\n\
-	str r4, [sp, #8]\n\
-	subs r0, r0, r4\n\
-	lsrs r0, r0, #3\n\
-	ldrb r1, [r1, #2]\n\
-	cmp r0, r1\n\
-	bhs _0800492E\n\
-	b _08004ABE\n\
-_0800492E:\n\
-	str r1, [sp, #0xc]\n\
-	cmp r1, #0\n\
-	bne _08004936\n\
-	b _08004AB2\n\
-_08004936:\n\
-	mov r0, ip\n\
-	ldr r0, [r0, #0xc]\n\
-	str r0, [sp, #0x1c]\n\
-_0800493C:\n\
-	mov r2, ip\n\
-	ldrb r1, [r2, #0x18]\n\
-	ldrb r0, [r2, #0x19]\n\
-	eors r1, r0\n\
-	lsls r2, r1, #8\n\
-	subs r2, r2, r1\n\
-	mov r3, ip\n\
-	ldrb r0, [r3, #0x1b]\n\
-	eors r2, r0\n\
-	adds r2, r2, r1\n\
-	lsls r2, r2, #0x18\n\
-	lsrs r2, r2, #0x18\n\
-	ldr r4, [sp, #4]\n\
-	ldr r0, [r4]\n\
-	lsls r1, r0, #0x10\n\
-	lsrs r1, r1, #0x1e\n\
-	lsls r1, r1, #2\n\
-	lsls r0, r0, #0x12\n\
-	lsrs r0, r0, #0x1e\n\
-	orrs r1, r0\n\
-	movs r0, #2\n\
-	ldrsb r0, [r4, r0]\n\
-	lsls r0, r0, #8\n\
-	str r0, [sp, #0x10]\n\
-	lsls r1, r1, #1\n\
-	ldr r3, _08004AD4 @ =s16_ARRAY_08338cd4\n\
-	adds r0, r1, r3\n\
-	movs r4, #0\n\
-	ldrsh r0, [r0, r4]\n\
-	ldr r3, [sp, #0x10]\n\
-	adds r3, r3, r0\n\
-	mov sl, r3\n\
-	ldr r4, [sp, #4]\n\
-	movs r3, #3\n\
-	ldrsb r3, [r4, r3]\n\
-	lsls r3, r3, #8\n\
-	ldr r0, _08004AD8 @ =s16_ARRAY_08338cec\n\
-	adds r1, r1, r0\n\
-	movs r4, #0\n\
-	ldrsh r0, [r1, r4]\n\
-	adds r0, r0, r3\n\
-	mov r8, r0\n\
-	mov r0, ip\n\
-	ldrb r7, [r0, #0x18]\n\
-	lsls r5, r7, #0x1f\n\
-	asrs r5, r5, #0x1f\n\
-	mov r1, sl\n\
-	eors r5, r1\n\
-	adds r5, r5, r7\n\
-	lsls r0, r2, #1\n\
-	ldr r4, _08004ADC @ =gSineTable\n\
-	adds r0, r0, r4\n\
-	movs r4, #0\n\
-	ldrsh r1, [r0, r4]\n\
-	str r1, [sp, #0x14]\n\
-	muls r5, r1, r5\n\
-	mov r0, ip\n\
-	ldrh r0, [r0, #0x1c]\n\
-	str r0, [sp, #0x18]\n\
-	muls r5, r0, r5\n\
-	asrs r5, r5, #8\n\
-	mov r1, ip\n\
-	ldrb r6, [r1, #0x19]\n\
-	lsls r4, r6, #0x1f\n\
-	asrs r4, r4, #0x1f\n\
-	mov r0, r8\n\
-	eors r4, r0\n\
-	adds r4, r4, r6\n\
-	adds r2, #0x40\n\
-	lsls r2, r2, #0x18\n\
-	lsrs r2, r2, #0x17\n\
-	ldr r1, _08004ADC @ =gSineTable\n\
-	adds r2, r2, r1\n\
-	movs r0, #0\n\
-	ldrsh r2, [r2, r0]\n\
-	muls r4, r2, r4\n\
-	mov r1, ip\n\
-	ldrh r1, [r1, #0x1e]\n\
-	mov sb, r1\n\
-	mov r0, sb\n\
-	muls r0, r4, r0\n\
-	adds r4, r0, #0\n\
-	asrs r4, r4, #8\n\
-	adds r5, r5, r4\n\
-	asrs r5, r5, #8\n\
-	mov r1, r8\n\
-	subs r3, r3, r1\n\
-	lsls r3, r3, #1\n\
-	adds r5, r5, r3\n\
-	asrs r5, r5, #8\n\
-	ldr r3, [sp, #0x1c]\n\
-	ldr r0, [r3, #4]\n\
-	ldr r4, [sp]\n\
-	ldr r1, [r4, #0xc]\n\
-	subs r0, r0, r1\n\
-	asrs r0, r0, #8\n\
-	adds r5, r5, r0\n\
-	adds r0, r5, #0\n\
-	adds r0, #0x40\n\
-	cmp r0, #0xdf\n\
-	bhi _08004A9C\n\
-	lsls r3, r7, #0x1f\n\
-	asrs r3, r3, #0x1f\n\
-	mov r0, sl\n\
-	eors r3, r0\n\
-	adds r3, r3, r7\n\
-	muls r3, r2, r3\n\
-	ldr r1, [sp, #0x18]\n\
-	muls r3, r1, r3\n\
-	asrs r3, r3, #8\n\
-	lsls r4, r6, #0x1f\n\
-	asrs r4, r4, #0x1f\n\
-	mov r2, r8\n\
-	eors r4, r2\n\
-	adds r4, r4, r6\n\
-	ldr r1, [sp, #0x14]\n\
-	rsbs r0, r1, #0\n\
-	muls r4, r0, r4\n\
-	mov r2, sb\n\
-	muls r2, r4, r2\n\
-	adds r4, r2, #0\n\
-	asrs r4, r4, #8\n\
-	adds r3, r3, r4\n\
-	asrs r3, r3, #8\n\
-	ldr r4, [sp, #0x10]\n\
-	mov r1, sl\n\
-	subs r0, r4, r1\n\
-	lsls r0, r0, #1\n\
-	adds r3, r3, r0\n\
-	asrs r3, r3, #8\n\
-	ldr r2, [sp, #0x1c]\n\
-	ldr r0, [r2]\n\
-	ldr r4, [sp]\n\
-	ldr r1, [r4, #8]\n\
-	subs r0, r0, r1\n\
-	asrs r0, r0, #8\n\
-	adds r3, r3, r0\n\
-	adds r1, r3, #0\n\
-	adds r1, #0x80\n\
-	ldr r0, _08004AE0 @ =0x0000016F\n\
-	cmp r1, r0\n\
-	bhi _08004A9C\n\
-	mov r0, ip\n\
-	ldr r2, [r0, #0x10]\n\
-	ldr r4, [sp, #4]\n\
-	ldrh r1, [r4]\n\
-	movs r0, #0xf0\n\
-	lsls r0, r0, #6\n\
-	ands r0, r1\n\
-	lsls r4, r0, #0x12\n\
-	movs r0, #0xc0\n\
-	lsls r0, r0, #8\n\
-	ands r0, r1\n\
-	orrs r4, r0\n\
-	movs r0, #0xff\n\
-	ands r5, r0\n\
-	orrs r4, r5\n\
-	ldr r0, _08004AE4 @ =0x000001FF\n\
-	ands r3, r0\n\
-	lsls r0, r3, #0x10\n\
-	orrs r4, r0\n\
-	orrs r2, r4\n\
-	ldr r0, [sp, #8]\n\
-	str r2, [r0]\n\
-	mov r2, ip\n\
-	ldrh r1, [r2, #0x14]\n\
-	strh r1, [r0, #4]\n\
-	ldr r3, [sp, #4]\n\
-	ldrh r2, [r3]\n\
-	ldr r0, _08004AE8 @ =0x000003FF\n\
-	ands r0, r2\n\
-	adds r1, r1, r0\n\
-	ldr r4, [sp, #8]\n\
-	strh r1, [r4, #4]\n\
-	adds r4, #8\n\
-	str r4, [sp, #8]\n\
-_08004A9C:\n\
-	ldr r0, [sp, #4]\n\
-	adds r0, #4\n\
-	str r0, [sp, #4]\n\
-	ldr r0, [sp, #0xc]\n\
-	subs r0, #1\n\
-	lsls r0, r0, #0x18\n\
-	lsrs r0, r0, #0x18\n\
-	str r0, [sp, #0xc]\n\
-	cmp r0, #0\n\
-	beq _08004AB2\n\
-	b _0800493C\n\
-_08004AB2:\n\
-	ldr r1, _08004AD0 @ =gOamManager\n\
-	movs r2, #0x80\n\
-	lsls r2, r2, #3\n\
-	adds r0, r1, r2\n\
-	ldr r3, [sp, #8]\n\
-	str r3, [r0]\n\
-_08004ABE:\n\
-	add sp, #0x20\n\
-	pop {r3, r4, r5}\n\
-	mov r8, r3\n\
-	mov sb, r4\n\
-	mov sl, r5\n\
-	pop {r4, r5, r6, r7}\n\
-	pop {r0}\n\
-	bx r0\n\
-	.align 2, 0\n\
-_08004AD0: .4byte gOamManager\n\
-_08004AD4: .4byte s16_ARRAY_08338cd4\n\
-_08004AD8: .4byte s16_ARRAY_08338cec\n\
-_08004ADC: .4byte gSineTable\n\
-_08004AE0: .4byte 0x0000016F\n\
-_08004AE4: .4byte 0x000001FF\n\
-_08004AE8: .4byte 0x000003FF\n\
- .syntax divided\n");
+// 242 対 235 命令, 22 hunk, TaskCB_DrawScaleRotateSprite と同じ形で, 違いは中心からのずれを 2 倍して足すところだけ, 残差もあちらと同じ (角度の符号反転, 形の添字の読み方, 割り当て)
+NON_MATCH void TaskCB_DrawScaleRotateSpriteDouble(Sprite* s, Viewport* vp) {
+#ifdef NONMATCHING_C
+  Metasprite* h = &s->sprites[s->spriteIdx];
+  Subsprite* ss = (Subsprite*)((u8*)s->sprites + h->subspriteOfs);
+  OamData* oam = gOamManager.next;
+  if ((PTR_U32(&gOamManager.next) - PTR_U32(oam)) / sizeof(OamData) >= (u8)h->subspriteCount) {
+    u8 len;
+    Coords32* c;
+    for (len = h->subspriteCount, c = s->c; len != 0; len--) {
+      u8 flip = s->xflip ^ s->yflip;
+      u8 angle = (s->angle ^ -flip) + flip;
+      u32 shape = ((*(u16*)ss >> 14) << 2) | ((*(u16*)ss >> 12) & 3);
+      s32 sx = ss->x << 8;
+      s32 cx = sx + sSpriteHalfWidths[shape];
+      s32 sy = ss->y << 8;
+      s32 cy = sSpriteHalfHeights[shape] + sy;
+      s32 sin = SIN(angle);
+      s32 cos = COS(angle);
+      s32 X, Y;
+      Y = (((((((cx ^ -(s->xflip & 1)) + s->xflip) * sin * s->mag.x >> 8) + (((cy ^ -(s->yflip & 1)) + s->yflip) * cos * s->mag.y >> 8)) >> 8) + (sy - cy) * 2) >> 8) + ((c->y - (vp->topLeft).y) >> 8);
+      if ((Y >= -64) && (Y < DISPLAY_HEIGHT)) {
+        X = (((((((cx ^ -(s->xflip & 1)) + s->xflip) * cos * s->mag.x >> 8) + (((cy ^ -(s->yflip & 1)) + s->yflip) * -sin * s->mag.y >> 8)) >> 8) + (sx - cx) * 2) >> 8) + ((c->x - (vp->topLeft).x) >> 8);
+        if ((X >= -128) && (X < DISPLAY_WIDTH)) {
+          *(u32*)oam = *(u32*)&s->oam | (((*(u16*)ss & 0x3C00) << 18) | (*(u16*)ss & 0xC000) | (Y & 0xFF) | ((X & 0x1FF) << 16));
+          *((u16*)oam + 2) = *((u16*)&s->oam + 2);
+          *((u16*)oam + 2) += *(u16*)ss & 0x3FF;
+          oam++;
+        }
+      }
+      ss++;
+    }
+    gOamManager.next = oam;
+  }
+#else
+  INCFUNC("asm/func/TaskCB_DrawScaleRotateSpriteDouble.inc");
+#endif
 }
 
-NAKED void TaskCB_SetMetaspriteTileNum2(struct Sprite* s, struct DrawPivot* r1) {
-  asm(".syntax unified\n\
-	push {r4, r5, r6, r7, lr}\n\
-	mov r7, sl\n\
-	mov r6, sb\n\
-	mov r5, r8\n\
-	push {r5, r6, r7}\n\
-	sub sp, #0x1c\n\
-	str r1, [sp]\n\
-	adds r7, r0, #0\n\
-	ldrb r1, [r7, #0x1a]\n\
-	lsls r1, r1, #2\n\
-	ldr r2, [r7, #8]\n\
-	adds r1, r2, r1\n\
-	ldrh r0, [r1]\n\
-	adds r2, r2, r0\n\
-	str r2, [sp, #4]\n\
-	ldr r2, _08004CB4 @ =gOamManager\n\
-	movs r3, #0x80\n\
-	lsls r3, r3, #3\n\
-	adds r0, r2, r3\n\
-	ldr r4, [r0]\n\
-	str r4, [sp, #8]\n\
-	subs r0, r0, r4\n\
-	lsrs r0, r0, #3\n\
-	ldrb r1, [r1, #2]\n\
-	cmp r0, r1\n\
-	bhs _08004B22\n\
-	b _08004CA2\n\
-_08004B22:\n\
-	str r1, [sp, #0xc]\n\
-	cmp r1, #0\n\
-	bne _08004B2A\n\
-	b _08004C96\n\
-_08004B2A:\n\
-	ldr r0, [r7, #0xc]\n\
-	str r0, [sp, #0x18]\n\
-_08004B2E:\n\
-	ldrb r1, [r7, #0x18]\n\
-	ldrb r0, [r7, #0x19]\n\
-	eors r1, r0\n\
-	lsls r2, r1, #8\n\
-	subs r2, r2, r1\n\
-	ldrb r0, [r7, #0x1b]\n\
-	eors r2, r0\n\
-	adds r2, r2, r1\n\
-	lsls r2, r2, #0x18\n\
-	lsrs r2, r2, #0x18\n\
-	ldr r1, [sp, #4]\n\
-	ldr r0, [r1]\n\
-	lsls r1, r0, #0x10\n\
-	lsrs r1, r1, #0x1e\n\
-	lsls r1, r1, #2\n\
-	lsls r0, r0, #0x12\n\
-	lsrs r0, r0, #0x1e\n\
-	orrs r1, r0\n\
-	ldr r3, [sp, #4]\n\
-	movs r0, #2\n\
-	ldrsb r0, [r3, r0]\n\
-	lsls r0, r0, #8\n\
-	str r0, [sp, #0x10]\n\
-	lsls r1, r1, #1\n\
-	ldr r4, _08004CB8 @ =s16_ARRAY_08338cd4\n\
-	adds r0, r1, r4\n\
-	movs r3, #0\n\
-	ldrsh r0, [r0, r3]\n\
-	ldr r4, [sp, #0x10]\n\
-	adds r4, r4, r0\n\
-	mov sb, r4\n\
-	ldr r0, [sp, #4]\n\
-	movs r3, #3\n\
-	ldrsb r3, [r0, r3]\n\
-	lsls r3, r3, #8\n\
-	ldr r4, _08004CBC @ =s16_ARRAY_08338cec\n\
-	adds r1, r1, r4\n\
-	movs r4, #0\n\
-	ldrsh r0, [r1, r4]\n\
-	adds r0, r0, r3\n\
-	mov ip, r0\n\
-	ldrb r6, [r7, #0x18]\n\
-	lsls r5, r6, #0x1f\n\
-	asrs r5, r5, #0x1f\n\
-	mov r0, sb\n\
-	eors r5, r0\n\
-	adds r5, r5, r6\n\
-	lsls r0, r2, #1\n\
-	ldr r1, _08004CC0 @ =gSineTable\n\
-	adds r0, r0, r1\n\
-	movs r1, #0\n\
-	ldrsh r4, [r0, r1]\n\
-	str r4, [sp, #0x14]\n\
-	muls r5, r4, r5\n\
-	ldrh r4, [r7, #0x1c]\n\
-	mov sl, r4\n\
-	mov r0, sl\n\
-	muls r0, r5, r0\n\
-	adds r5, r0, #0\n\
-	asrs r5, r5, #8\n\
-	ldrb r1, [r7, #0x19]\n\
-	lsls r4, r1, #0x1f\n\
-	asrs r4, r4, #0x1f\n\
-	mov r0, ip\n\
-	eors r4, r0\n\
-	adds r4, r4, r1\n\
-	adds r2, #0x40\n\
-	lsls r2, r2, #0x18\n\
-	lsrs r2, r2, #0x17\n\
-	ldr r0, _08004CC0 @ =gSineTable\n\
-	adds r2, r2, r0\n\
-	movs r0, #0\n\
-	ldrsh r2, [r2, r0]\n\
-	muls r4, r2, r4\n\
-	ldrh r0, [r7, #0x1e]\n\
-	mov r8, r0\n\
-	mov r0, r8\n\
-	muls r0, r4, r0\n\
-	adds r4, r0, #0\n\
-	asrs r4, r4, #8\n\
-	adds r5, r5, r4\n\
-	asrs r5, r5, #8\n\
-	mov r4, ip\n\
-	subs r3, r3, r4\n\
-	adds r5, r5, r3\n\
-	ldr r3, [sp, #0x18]\n\
-	ldr r0, [r3, #4]\n\
-	adds r5, r5, r0\n\
-	ldr r4, [sp]\n\
-	ldr r0, [r4, #0xc]\n\
-	subs r5, r5, r0\n\
-	asrs r5, r5, #8\n\
-	adds r0, r5, #0\n\
-	adds r0, #0x40\n\
-	cmp r0, #0xdf\n\
-	bhi _08004C80\n\
-	lsls r3, r6, #0x1f\n\
-	asrs r3, r3, #0x1f\n\
-	mov r0, sb\n\
-	eors r3, r0\n\
-	adds r3, r3, r6\n\
-	muls r3, r2, r3\n\
-	mov r2, sl\n\
-	muls r2, r3, r2\n\
-	adds r3, r2, #0\n\
-	asrs r3, r3, #8\n\
-	lsls r4, r1, #0x1f\n\
-	asrs r4, r4, #0x1f\n\
-	mov r0, ip\n\
-	eors r4, r0\n\
-	adds r4, r4, r1\n\
-	ldr r1, [sp, #0x14]\n\
-	rsbs r0, r1, #0\n\
-	muls r4, r0, r4\n\
-	mov r2, r8\n\
-	muls r2, r4, r2\n\
-	adds r4, r2, #0\n\
-	asrs r4, r4, #8\n\
-	adds r3, r3, r4\n\
-	asrs r3, r3, #8\n\
-	ldr r4, [sp, #0x10]\n\
-	mov r1, sb\n\
-	subs r0, r4, r1\n\
-	adds r3, r3, r0\n\
-	ldr r2, [sp, #0x18]\n\
-	ldr r0, [r2]\n\
-	adds r3, r3, r0\n\
-	ldr r4, [sp]\n\
-	ldr r0, [r4, #8]\n\
-	subs r3, r3, r0\n\
-	asrs r3, r3, #8\n\
-	adds r1, r3, #0\n\
-	adds r1, #0x80\n\
-	ldr r0, _08004CC4 @ =0x0000016F\n\
-	cmp r1, r0\n\
-	bhi _08004C80\n\
-	ldr r2, [r7, #0x10]\n\
-	ldr r0, [sp, #4]\n\
-	ldrh r1, [r0]\n\
-	movs r0, #0xf0\n\
-	lsls r0, r0, #6\n\
-	ands r0, r1\n\
-	lsls r4, r0, #0x12\n\
-	movs r0, #0xc0\n\
-	lsls r0, r0, #8\n\
-	ands r0, r1\n\
-	orrs r4, r0\n\
-	movs r0, #0xff\n\
-	ands r5, r0\n\
-	orrs r4, r5\n\
-	ldr r0, _08004CC8 @ =0x000001FF\n\
-	ands r3, r0\n\
-	lsls r0, r3, #0x10\n\
-	orrs r4, r0\n\
-	orrs r2, r4\n\
-	ldr r1, [sp, #8]\n\
-	str r2, [r1]\n\
-	ldrh r1, [r7, #0x14]\n\
-	ldr r2, [sp, #8]\n\
-	strh r1, [r2, #4]\n\
-	ldr r3, [sp, #4]\n\
-	ldrh r2, [r3]\n\
-	ldr r0, _08004CCC @ =0x000003FF\n\
-	ands r0, r2\n\
-	adds r1, r1, r0\n\
-	ldr r4, [sp, #8]\n\
-	strh r1, [r4, #4]\n\
-	adds r4, #8\n\
-	str r4, [sp, #8]\n\
-_08004C80:\n\
-	ldr r0, [sp, #4]\n\
-	adds r0, #4\n\
-	str r0, [sp, #4]\n\
-	ldr r0, [sp, #0xc]\n\
-	subs r0, #1\n\
-	lsls r0, r0, #0x18\n\
-	lsrs r0, r0, #0x18\n\
-	str r0, [sp, #0xc]\n\
-	cmp r0, #0\n\
-	beq _08004C96\n\
-	b _08004B2E\n\
-_08004C96:\n\
-	ldr r1, _08004CB4 @ =gOamManager\n\
-	movs r2, #0x80\n\
-	lsls r2, r2, #3\n\
-	adds r0, r1, r2\n\
-	ldr r3, [sp, #8]\n\
-	str r3, [r0]\n\
-_08004CA2:\n\
-	add sp, #0x1c\n\
-	pop {r3, r4, r5}\n\
-	mov r8, r3\n\
-	mov sb, r4\n\
-	mov sl, r5\n\
-	pop {r4, r5, r6, r7}\n\
-	pop {r0}\n\
-	bx r0\n\
-	.align 2, 0\n\
-_08004CB4: .4byte gOamManager\n\
-_08004CB8: .4byte s16_ARRAY_08338cd4\n\
-_08004CBC: .4byte s16_ARRAY_08338cec\n\
-_08004CC0: .4byte gSineTable\n\
-_08004CC4: .4byte 0x0000016F\n\
-_08004CC8: .4byte 0x000001FF\n\
-_08004CCC: .4byte 0x000003FF\n\
- .syntax divided\n");
+// 232 対 227 命令, 18 hunk, 形は大筋で合っているが, 原典は角度の符号反転を flip * 255 で作り, 形の添字を Subsprite を u32 で読んで作る, ほかはレジスタとスタックの割り当て
+// 試済: 角度を (angle ^ flip * 0xFF) + flip, 形を *(u32*) で読む (どちらも 237 命令に増える), 未: Tier B-C
+NON_MATCH void TaskCB_DrawScaleRotateSprite(Sprite* s, Viewport* vp) {
+#ifdef NONMATCHING_C
+  Metasprite* h = &s->sprites[s->spriteIdx];
+  Subsprite* ss = (Subsprite*)((u8*)s->sprites + h->subspriteOfs);
+  OamData* oam = gOamManager.next;
+  if ((PTR_U32(&gOamManager.next) - PTR_U32(oam)) / sizeof(OamData) >= (u8)h->subspriteCount) {
+    u8 len;
+    Coords32* c;
+    for (len = h->subspriteCount, c = s->c; len != 0; len--) {
+      u8 flip = s->xflip ^ s->yflip;
+      u8 angle = (s->angle ^ -flip) + flip;
+      u32 shape = ((*(u16*)ss >> 14) << 2) | ((*(u16*)ss >> 12) & 3);
+      s32 sx = ss->x << 8;
+      s32 cx = sx + sSpriteHalfWidths[shape];
+      s32 sy = ss->y << 8;
+      s32 cy = sSpriteHalfHeights[shape] + sy;
+      s32 sin = SIN(angle);
+      s32 cos = COS(angle);
+      s32 X, Y;
+      Y = ((((((cx ^ -(s->xflip & 1)) + s->xflip) * sin * s->mag.x >> 8) + (((cy ^ -(s->yflip & 1)) + s->yflip) * cos * s->mag.y >> 8)) >> 8) + (sy - cy) + c->y - (vp->topLeft).y) >> 8;
+      if ((Y >= -64) && (Y < DISPLAY_HEIGHT)) {
+        X = ((((((cx ^ -(s->xflip & 1)) + s->xflip) * cos * s->mag.x >> 8) + (((cy ^ -(s->yflip & 1)) + s->yflip) * -sin * s->mag.y >> 8)) >> 8) + (sx - cx) + c->x - (vp->topLeft).x) >> 8;
+        if ((X >= -128) && (X < DISPLAY_WIDTH)) {
+          *(u32*)oam = *(u32*)&s->oam | (((*(u16*)ss & 0x3C00) << 18) | (*(u16*)ss & 0xC000) | (Y & 0xFF) | ((X & 0x1FF) << 16));
+          *((u16*)oam + 2) = *((u16*)&s->oam + 2);
+          *((u16*)oam + 2) += *(u16*)ss & 0x3FF;
+          oam++;
+        }
+      }
+      ss++;
+    }
+    gOamManager.next = oam;
+  }
+#else
+  INCFUNC("asm/func/TaskCB_DrawScaleRotateSprite.inc");
+#endif
 }

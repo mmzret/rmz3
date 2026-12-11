@@ -1,810 +1,325 @@
-#include "collision.h"
 #include "entity.h"
+#include "entity_pool.h"
 #include "global.h"
-#include "overworld.h"
+#include "hitbox.h"
+#include "mod.h"
+#include "player.h"
+#include "progress.h"
 #include "solid.h"
-#include "syssav.h"
-#include "zero.h"
+#include "stage/sunken_library.h"
+#include "stagerun.h"
+#include "system_data.h"
+#include "vm.h"
+#include "world_collision.h"
 
-void FUN_08008eb8(s32 x, s32 y, Coords32* c);
+// Z軸方向にある上ボタンで入れるドア
+// 水没した図書館のデータの落ちてる部屋のドアの一部分(スプライト部分)
+typedef struct Door3D {
+  HITBOX_ENTITY_HDR;  // 0x00
+  Player* z;          // 0xB4
+  union {
+    Coords32* ptr;   // ワープの行き先
+  } dest;            // 0xB8, 原典でも共用体だったと見られる (読むたびにメモリから読み直されるため)
+  bool8 allowXFlip;  // 0xBC, 左右反転が許されているか
+  u16 msgID;         // 0xBE
+  u8 unk_c0;         // 0xC0
+  u8 unk_c1;         // 0xC1
+  u16 unk_c2;        // 0xC2
+} Door3D;            // 196 bytes
+static_assert(sizeof(Door3D) == sizeof(Solid));
 
-/*
-  Z軸方向にある上ボタンで入れるドア
-  水没した図書館のデータの落ちてる部屋のドアの一部分(スプライト部分)
-*/
+typedef void (*Door3DFunc)(Door3D*);
 
-struct Door3D {
-  struct Entity s;
-  struct Body body;
-  struct Zero* z;
-  Coords32* c;
-  bool8 allowXFlip;  // 左右反転が許されているか
-  u16 msgID;
-  u8 unk_bc;
-  u8 unk_bd;
-  s16 unk_be;
-  u8 unk_c0;
-  u8 unk_c1;
-  u16 unk_c2;
-};  // 196 bytes
+// ドアの種類 (work[0]), sDoor3DMotions の添字, 偶数は閉まる音が SE_UNK_111, 奇数は SE_RBASE_DOOR_CLOSE
+enum Door3DKind {
+  DOOR_OLD_RESIDENTIAL,   // 旧住宅地のドア (CM192_OLA_DOOR)
+  DOOR_RBASE,             // レジスタンスベースのドア (CM193_BASE_DOOR)
+  DOOR_SUNKEN_LIB,        // 水没した図書館のドア (CM195_UNK), 出た先は SunkenLibrary_GetReturnCoord で決める
+  DOOR_RBASE_ANDREW_1UP,  // ベースのドア, 改造カード MOD_ANDREW_1UP が有効なときだけ出る
+  DOOR_3D_4,              // CM195_UNK のドア
+  DOOR_RBASE_5,           // ベースのドア, ミサイル工場をクリアしてから後半の 4 つのミッションを終えるまでは出ない
+};
 
-static const struct Collision sCollisions[6];
-static const motion_t sMotions[6][4];
+// ドアの動き (mode[1]), Door3D_Update の関数表の添字
+enum Door3DMode {
+  DOOR_3D_ENTER,  // ゼロが前で上を押すのを待ち, ドアを開けて行き先へ移す
+  DOOR_3D_CLOSE,  // 開いたドアを閉める
+  DOOR_3D_WARP,   // ゼロが入ったら画面を暗くして行き先へ移す (work[1] が 0 でない当たり判定だけの片割れ)
+};
 
-static void onCollision(struct Body* body, Coords32* r1 UNUSED, Coords32* r2 UNUSED);
-
-Coords32* FUN_0801f7a4(Coords32* _ UNUSED);
+void GetMetatileOriginOffset(s32 x, s32 y, Coords32* c);
+Coords32* GetWarpDestination1(Coords32* c);
 Coords32* GetWarpDestination2(Coords32* c);
 
-// ------------------------------------------------------------------------------------------------------------------------------------
+static const HitboxDef sDoor3DHitboxDefs[6];
+static const MotionID sDoor3DMotions[6][4];
 
-static void Door3D_Init(struct Solid* p);
-static void Door3D_Update(struct Entity* p);
-static void Door3D_Die(struct Solid* p);
+static void Door3D_OnHit(HitboxBody*, Coords32*, Coords32*);
 
-// clang-format off
+static void Door3D_Init(Door3D*);
+static void Door3D_Update(Door3D*);
+static void Door3D_Die(Door3D*);
+
 const SolidRoutine gDoor3DRoutine = {
-    [ENTITY_INIT] =      (void*)Door3D_Init,
-    [ENTITY_UPDATE] =    (void*)Door3D_Update,
-    [ENTITY_DIE] =       (void*)Door3D_Die,
+    [ENTITY_INIT] = (void*)Door3D_Init,
+    [ENTITY_UPDATE] = (void*)Door3D_Update,
+    [ENTITY_DIE] = (void*)Door3D_Die,
     [ENTITY_DISAPPEAR] = (void*)DeleteSolid,
-    [ENTITY_EXIT] =      (void*)DeleteEntity,
+    [ENTITY_EXIT] = (void*)DeleteEntity,
 };
-// clang-format on
 
-// --------------------------------------------
+#define ALL_DISKS_UNLOCKED(disks) (IS_DISK_UNLOCKED(disks, DISK_ID(DISK_FILE_D)) && IS_DISK_UNLOCKED(disks, DISK_ID(DISK_FILE_K)) && IS_DISK_UNLOCKED(disks, DISK_ID(DISK_FILE_J)) && IS_DISK_UNLOCKED(disks, DISK_ID(DISK_FILE_L)))
 
-NAKED static void Door3D_Init(struct Solid* p) {
-  asm(".syntax unified\n\
-	push {r4, r5, r6, lr}\n\
-	sub sp, #8\n\
-	adds r6, r0, #0\n\
-	ldrb r0, [r6, #0x11]\n\
-	cmp r0, #0\n\
-	beq _080CD16C\n\
-	ldrb r0, [r6, #0x10]\n\
-	cmp r0, #2\n\
-	bne _080CD104\n\
-	ldr r0, _080CD15C @ =gStageDiskManager\n\
-	ldr r2, [r0]\n\
-	ldrb r1, [r2, #2]\n\
-	movs r5, #0xf\n\
-	adds r0, r5, #0\n\
-	ands r0, r1\n\
-	lsrs r0, r0, #1\n\
-	movs r4, #1\n\
-	ands r0, r4\n\
-	cmp r0, #0\n\
-	beq _080CD104\n\
-	ldrb r3, [r2, #4]\n\
-	movs r0, #1\n\
-	ands r0, r3\n\
-	cmp r0, #0\n\
-	beq _080CD104\n\
-	ldrb r1, [r2, #3]\n\
-	adds r0, r5, #0\n\
-	ands r0, r1\n\
-	lsrs r0, r0, #3\n\
-	ands r0, r4\n\
-	cmp r0, #0\n\
-	beq _080CD104\n\
-	adds r0, r5, #0\n\
-	ands r0, r3\n\
-	lsrs r0, r0, #1\n\
-	ands r0, r4\n\
-	cmp r0, #0\n\
-	bne _080CD1D6\n\
-_080CD104:\n\
-	ldrb r1, [r6, #0xa]\n\
-	movs r0, #2\n\
-	movs r5, #0\n\
-	orrs r0, r1\n\
-	movs r1, #4\n\
-	orrs r0, r1\n\
-	strb r0, [r6, #0xa]\n\
-	adds r4, r6, #0\n\
-	adds r4, #0x74\n\
-	ldr r1, _080CD160 @ =0x08370064\n\
-	adds r2, r6, #0\n\
-	adds r2, #0x54\n\
-	adds r0, r4, #0\n\
-	movs r3, #0\n\
-	bl InitBody\n\
-	str r6, [r4, #0x2c]\n\
-	ldr r0, _080CD164 @ =onCollision\n\
-	str r0, [r4, #0x24]\n\
-	adds r0, r6, #0\n\
-	adds r0, #0xb4\n\
-	str r5, [r0]\n\
-	ldr r0, [r6, #0x58]\n\
-	movs r1, #0x80\n\
-	lsls r1, r1, #4\n\
-	adds r0, r0, r1\n\
-	str r0, [r6, #0x58]\n\
-	ldr r1, _080CD168 @ =gSolidFnTable\n\
-	ldrb r0, [r6, #9]\n\
-	lsls r0, r0, #2\n\
-	adds r0, r0, r1\n\
-	movs r1, #1\n\
-	str r1, [r6, #0xc]\n\
-	ldr r0, [r0]\n\
-	ldr r0, [r0, #4]\n\
-	str r0, [r6, #0x14]\n\
-	movs r0, #2\n\
-	strb r0, [r6, #0xd]\n\
-	strb r5, [r6, #0xf]\n\
-	strb r5, [r6, #0xe]\n\
-	adds r0, r6, #0\n\
-	bl Door3D_Update\n\
-	b _080CD2CA\n\
-	.align 2, 0\n\
-_080CD15C: .4byte gStageDiskManager\n\
-_080CD160: .4byte sCollisions+48\n\
-_080CD164: .4byte onCollision\n\
-_080CD168: .4byte gSolidFnTable\n\
-_080CD16C:\n\
-	ldrb r0, [r6, #0x10]\n\
-	adds r4, r0, #0\n\
-	adds r3, r0, #0\n\
-	cmp r4, #3\n\
-	bne _080CD1BC\n\
-	ldr r0, _080CD1B4 @ =gSystemSavedata\n\
-	ldrb r1, [r0, #0xb]\n\
-	movs r0, #0x10\n\
-	ands r0, r1\n\
-	lsls r0, r0, #0x18\n\
-	lsrs r2, r0, #0x18\n\
-	cmp r2, #0\n\
-	bne _080CD1BC\n\
-	ldrb r1, [r6, #0xa]\n\
-	movs r0, #0xfe\n\
-	ands r0, r1\n\
-	movs r1, #0xfd\n\
-	ands r0, r1\n\
-	strb r0, [r6, #0xa]\n\
-	adds r0, r6, #0\n\
-	adds r0, #0x8c\n\
-	str r2, [r0]\n\
-	adds r0, #4\n\
-	str r2, [r0]\n\
-	adds r0, #4\n\
-	strb r2, [r0]\n\
-	ldrb r1, [r6, #0xa]\n\
-	movs r0, #0xfb\n\
-	ands r0, r1\n\
-	strb r0, [r6, #0xa]\n\
-	ldr r1, _080CD1B8 @ =gSolidFnTable\n\
-	ldrb r0, [r6, #9]\n\
-	lsls r0, r0, #2\n\
-	adds r0, r0, r1\n\
-	str r4, [r6, #0xc]\n\
-	b _080CD206\n\
-	.align 2, 0\n\
-_080CD1B4: .4byte gSystemSavedata\n\
-_080CD1B8: .4byte gSolidFnTable\n\
-_080CD1BC:\n\
-	lsls r0, r3, #0x18\n\
-	lsrs r0, r0, #0x18\n\
-	cmp r0, #5\n\
-	bne _080CD218\n\
-	ldr r0, _080CD210 @ =gCurStory\n\
-	ldr r0, [r0, #4]\n\
-	movs r1, #0x82\n\
-	lsls r1, r1, #0xb\n\
-	ands r0, r1\n\
-	movs r1, #0x80\n\
-	lsls r1, r1, #5\n\
-	cmp r0, r1\n\
-	bne _080CD218\n\
-_080CD1D6:\n\
-	ldrb r1, [r6, #0xa]\n\
-	movs r0, #0xfe\n\
-	ands r0, r1\n\
-	movs r2, #0\n\
-	movs r1, #0xfd\n\
-	ands r0, r1\n\
-	strb r0, [r6, #0xa]\n\
-	adds r0, r6, #0\n\
-	adds r0, #0x8c\n\
-	str r2, [r0]\n\
-	adds r0, #4\n\
-	str r2, [r0]\n\
-	adds r0, #4\n\
-	strb r2, [r0]\n\
-	ldrb r1, [r6, #0xa]\n\
-	movs r0, #0xfb\n\
-	ands r0, r1\n\
-	strb r0, [r6, #0xa]\n\
-	ldr r1, _080CD214 @ =gSolidFnTable\n\
-	ldrb r0, [r6, #9]\n\
-	lsls r0, r0, #2\n\
-	adds r0, r0, r1\n\
-	movs r1, #3\n\
-	str r1, [r6, #0xc]\n\
-_080CD206:\n\
-	ldr r0, [r0]\n\
-	ldr r0, [r0, #0xc]\n\
-	str r0, [r6, #0x14]\n\
-	b _080CD2CA\n\
-	.align 2, 0\n\
-_080CD210: .4byte gCurStory\n\
-_080CD214: .4byte gSolidFnTable\n\
-_080CD218:\n\
-	adds r0, r6, #0\n\
-	bl InitNonAffineMotion\n\
-	adds r0, r6, #0\n\
-	bl ResetDynamicMotion\n\
-	ldrb r1, [r6, #0xa]\n\
-	movs r0, #1\n\
-	movs r5, #0\n\
-	orrs r0, r1\n\
-	movs r1, #2\n\
-	orrs r0, r1\n\
-	movs r1, #4\n\
-	orrs r0, r1\n\
-	strb r0, [r6, #0xa]\n\
-	adds r4, r6, #0\n\
-	adds r4, #0x74\n\
-	ldr r1, _080CD2AC @ =sCollisions\n\
-	adds r2, r6, #0\n\
-	adds r2, #0x54\n\
-	adds r0, r4, #0\n\
-	movs r3, #0\n\
-	bl InitBody\n\
-	str r6, [r4, #0x2c]\n\
-	str r5, [r4, #0x24]\n\
-	ldr r0, [r6, #0x54]\n\
-	ldr r1, [r6, #0x58]\n\
-	mov r2, sp\n\
-	bl FUN_08008eb8\n\
-	ldr r2, [r6, #0x54]\n\
-	movs r0, #0x80\n\
-	lsls r0, r0, #4\n\
-	adds r2, r2, r0\n\
-	str r2, [r6, #0x54]\n\
-	ldr r0, [r6, #0x58]\n\
-	ldr r1, _080CD2B0 @ =0x00000FFF\n\
-	adds r0, r0, r1\n\
-	ldr r1, [sp, #4]\n\
-	adds r3, r0, r1\n\
-	str r3, [r6, #0x58]\n\
-	ldr r1, _080CD2B4 @ =gSolidFnTable\n\
-	ldrb r0, [r6, #9]\n\
-	lsls r0, r0, #2\n\
-	adds r0, r0, r1\n\
-	movs r4, #1\n\
-	str r4, [r6, #0xc]\n\
-	ldr r0, [r0]\n\
-	ldr r0, [r0, #4]\n\
-	str r0, [r6, #0x14]\n\
-	ldr r0, _080CD2B8 @ =pZero2\n\
-	ldr r1, [r0]\n\
-	ldr r0, [r1, #0x54]\n\
-	subs r0, r0, r2\n\
-	movs r2, #0x80\n\
-	lsls r2, r2, #6\n\
-	adds r0, r0, r2\n\
-	movs r2, #0x80\n\
-	lsls r2, r2, #7\n\
-	cmp r0, r2\n\
-	bhi _080CD2BC\n\
-	ldr r0, [r1, #0x58]\n\
-	subs r0, r0, r3\n\
-	movs r1, #0x80\n\
-	lsls r1, r1, #6\n\
-	adds r0, r0, r1\n\
-	cmp r0, r2\n\
-	bhi _080CD2BC\n\
-	strb r4, [r6, #0xd]\n\
-	strb r5, [r6, #0xf]\n\
-	strb r5, [r6, #0xe]\n\
-	b _080CD2C4\n\
-	.align 2, 0\n\
-_080CD2AC: .4byte sCollisions\n\
-_080CD2B0: .4byte 0x00000FFF\n\
-_080CD2B4: .4byte gSolidFnTable\n\
-_080CD2B8: .4byte pZero2\n\
-_080CD2BC:\n\
-	movs r0, #0\n\
-	strb r0, [r6, #0xd]\n\
-	strb r0, [r6, #0xf]\n\
-	strb r0, [r6, #0xe]\n\
-_080CD2C4:\n\
-	adds r0, r6, #0\n\
-	bl Door3D_Update\n\
-_080CD2CA:\n\
-	add sp, #8\n\
-	pop {r4, r5, r6}\n\
-	pop {r0}\n\
-	bx r0\n\
- .syntax divided\n");
-}
-
-// --------------------------------------------
-
-static void FUN_080cd354(struct Solid* p);
-static void FUN_080cd674(struct Solid* p);
-static void FUN_080cd720(struct Door3D* p);
-
-static void Door3D_Update(struct Entity* p) {
-  static const EntityFunc sUpdates[] = {
-      (void*)FUN_080cd354,
-      (void*)FUN_080cd674,
-      (void*)FUN_080cd720,
-  };
-  (sUpdates[p->mode[1]])(p);
-}
-
-// --------------------------------------------
-
-static void Door3D_Die(struct Solid* p) {
-  EXIT_BODY(p);
-  (p->s).flags &= ~DISPLAY;
-  SET_SOLID_ROUTINE(p, ENTITY_EXIT);
-}
-
-// 0x080cd320
-static void onCollision(struct Body* body, Coords32* r1 UNUSED, Coords32* r2 UNUSED) {
-  struct Door3D* door = (struct Door3D*)body->parent;
-  Player* player = (Player*)(body->enemy)->parent;
-  if ((player->s).kind == ENTITY_PLAYER) {
-    door->z = player;
-    gStageRun.vm.unk_004 |= (1 << 0);
-    player->isAreaChange = TRUE;
+// 種類と進み具合でドアを出すかを決める, 本体はメタタイルに合わせて置き, ゼロが近くにいれば閉まるところから始める
+static void Door3D_Init(Door3D* p) {
+  if (p->work[1] != 0) {
+    if (p->work[0] == DOOR_SUNKEN_LIB && ALL_DISKS_UNLOCKED(gStageDiskManager.disk)) {
+      p->flags &= ~DISPLAY;
+      p->flags &= ~FLIPABLE;
+      EXIT_BODY(p);
+      SET_SOLID_ROUTINE(p, ENTITY_DISAPPEAR);
+      return;
+    }
+    p->flags |= FLIPABLE;
+    INIT_BODY(p, &sDoor3DHitboxDefs[2], 0, Door3D_OnHit);
+    p->z = NULL;
+    p->pos.y += PIXEL(8);
+    SET_SOLID_ROUTINE(p, ENTITY_UPDATE);
+    p->mode[1] = DOOR_3D_WARP;
+    p->mode[2] = p->mode[3] = 0;
+    Door3D_Update(p);
+    return;
+  }
+  if (p->work[0] == DOOR_RBASE_ANDREW_1UP && !FLAG(gSystemSaveData.flags, MOD_ANDREW_1UP)) {
+    p->flags &= ~DISPLAY;
+    p->flags &= ~FLIPABLE;
+    EXIT_BODY(p);
+    SET_SOLID_ROUTINE(p, ENTITY_DISAPPEAR);
+    return;
+  }
+  if (p->work[0] == DOOR_RBASE_5 && FLAG(gRunProgress.progress.flags, FLAG_MISSILE_DONE) && !FLAG(gRunProgress.progress.flags, FLAG_LATER4_DONE)) {
+    p->flags &= ~DISPLAY;
+    p->flags &= ~FLIPABLE;
+    EXIT_BODY(p);
+    SET_SOLID_ROUTINE(p, ENTITY_DISAPPEAR);
+    return;
+  }
+  {
+    Coords32 c;
+    EnableSpriteAnimation_Normal(p);
+    SetSpriteTableChara(p);
+    p->flags |= DISPLAY;
+    p->flags |= FLIPABLE;
+    INIT_BODY(p, sDoor3DHitboxDefs, 0, NULL);
+    GetMetatileOriginOffset(p->pos.x, p->pos.y, &c);
+    p->pos.x += PIXEL(8);
+    p->pos.y += PIXEL(16) - 1 + c.y;
+    SET_SOLID_ROUTINE(p, ENTITY_UPDATE);
+    if (((pZero2->pos.x - p->pos.x >= -PIXEL(32)) && (pZero2->pos.x - p->pos.x <= PIXEL(32))) && ((pZero2->pos.y - p->pos.y >= -PIXEL(32)) && (pZero2->pos.y - p->pos.y <= PIXEL(32)))) {
+      p->mode[1] = DOOR_3D_CLOSE;
+      p->mode[2] = p->mode[3] = 0;
+    } else {
+      p->mode[1] = DOOR_3D_ENTER;
+      p->mode[2] = p->mode[3] = 0;
+    }
+    Door3D_Update(p);
   }
 }
 
-NAKED static void FUN_080cd354(struct Solid* p) {
-  asm(".syntax unified\n\
-	push {r4, r5, r6, lr}\n\
-	adds r5, r0, #0\n\
-	ldrb r0, [r5, #0xe]\n\
-	cmp r0, #5\n\
-	bls _080CD360\n\
-	b _080CD666\n\
-_080CD360:\n\
-	lsls r0, r0, #2\n\
-	ldr r1, _080CD36C @ =_080CD370\n\
-	adds r0, r0, r1\n\
-	ldr r0, [r0]\n\
-	mov pc, r0\n\
-	.align 2, 0\n\
-_080CD36C: .4byte _080CD370\n\
-_080CD370: @ jump table\n\
-	.4byte _080CD388 @ case 0\n\
-	.4byte _080CD3B4 @ case 1\n\
-	.4byte _080CD4B0 @ case 2\n\
-	.4byte _080CD514 @ case 3\n\
-	.4byte _080CD5EC @ case 4\n\
-	.4byte _080CD64A @ case 5\n\
-_080CD388:\n\
-	ldr r1, _080CD3AC @ =sMotions\n\
-	ldrb r0, [r5, #0x10]\n\
-	lsls r0, r0, #3\n\
-	adds r0, r0, r1\n\
-	ldrh r1, [r0]\n\
-	adds r0, r5, #0\n\
-	bl SetMotion\n\
-	adds r0, r5, #0\n\
-	bl UpdateEntityAnim\n\
-	adds r0, r5, #0\n\
-	adds r0, #0x74\n\
-	ldr r1, _080CD3B0 @ =sCollisions\n\
-	bl SetDDP\n\
-	b _080CD502\n\
-	.align 2, 0\n\
-_080CD3AC: .4byte sMotions\n\
-_080CD3B0: .4byte sCollisions\n\
-_080CD3B4:\n\
-	ldrb r0, [r5, #0xf]\n\
-	cmp r0, #0\n\
-	bne _080CD3D8\n\
-	ldr r0, _080CD3D4 @ =gStageRun+232\n\
-	adds r1, r5, #0\n\
-	adds r1, #0x54\n\
-	bl Camera_GetDistance\n\
-	movs r1, #0xc0\n\
-	lsls r1, r1, #6\n\
-	cmp r0, r1\n\
-	bhi _080CD3EE\n\
-	movs r0, #0xff\n\
-	strb r0, [r5, #0x1f]\n\
-	movs r0, #1\n\
-	b _080CD3EC\n\
-	.align 2, 0\n\
-_080CD3D4: .4byte gStageRun+232\n\
-_080CD3D8:\n\
-	ldr r0, _080CD410 @ =gStageRun+232\n\
-	adds r1, r5, #0\n\
-	adds r1, #0x54\n\
-	bl Camera_GetDistance\n\
-	movs r1, #0xc0\n\
-	lsls r1, r1, #6\n\
-	cmp r0, r1\n\
-	bls _080CD3EE\n\
-	movs r0, #0\n\
-_080CD3EC:\n\
-	strb r0, [r5, #0xf]\n\
-_080CD3EE:\n\
-	adds r0, r5, #0\n\
-	bl UpdateEntityAnim\n\
-	ldr r2, _080CD414 @ =gStageRun\n\
-	ldrh r1, [r2, #8]\n\
-	movs r0, #2\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	beq _080CD41C\n\
-	adds r0, r5, #0\n\
-	adds r0, #0x74\n\
-	ldr r1, _080CD418 @ =sCollisions+96\n\
-	bl SetDDP\n\
-	movs r0, #5\n\
-	strb r0, [r5, #0xe]\n\
-	b _080CD666\n\
-	.align 2, 0\n\
-_080CD410: .4byte gStageRun+232\n\
-_080CD414: .4byte gStageRun\n\
-_080CD418: .4byte sCollisions+96\n\
-_080CD41C:\n\
-	ldr r0, _080CD470 @ =gIsUsingDoor3D\n\
-	ldrb r0, [r0]\n\
-	cmp r0, #0\n\
-	bne _080CD430\n\
-	ldrh r1, [r2, #0x14]\n\
-	movs r0, #1\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	bne _080CD430\n\
-	b _080CD666\n\
-_080CD430:\n\
-	ldr r0, _080CD474 @ =pZero2\n\
-	ldr r2, [r0]\n\
-	ldr r0, [r2, #0x54]\n\
-	ldr r1, [r5, #0x54]\n\
-	subs r0, r0, r1\n\
-	movs r1, #0x80\n\
-	lsls r1, r1, #6\n\
-	adds r0, r0, r1\n\
-	movs r3, #0x80\n\
-	lsls r3, r3, #7\n\
-	cmp r0, r3\n\
-	bhi _080CD468\n\
-	ldr r0, [r2, #0x58]\n\
-	ldr r1, [r5, #0x58]\n\
-	subs r0, r0, r1\n\
-	movs r1, #0x80\n\
-	lsls r1, r1, #6\n\
-	adds r0, r0, r1\n\
-	cmp r0, r3\n\
-	bhi _080CD468\n\
-	adds r0, r5, #0\n\
-	adds r0, #0x8c\n\
-	ldr r0, [r0]\n\
-	movs r1, #0x80\n\
-	lsls r1, r1, #0x17\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	bne _080CD478\n\
-_080CD468:\n\
-	movs r0, #4\n\
-	strb r0, [r5, #0xe]\n\
-	b _080CD666\n\
-	.align 2, 0\n\
-_080CD470: .4byte gIsUsingDoor3D\n\
-_080CD474: .4byte pZero2\n\
-_080CD478:\n\
-	ldrb r1, [r5, #0x10]\n\
-	movs r0, #1\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	bne _080CD490\n\
-	ldr r0, _080CD48C @ =0x00000111\n\
-	bl PlaySound\n\
-	b _080CD498\n\
-	.align 2, 0\n\
-_080CD48C: .4byte 0x00000111\n\
-_080CD490:\n\
-	movs r0, #0xa4\n\
-	lsls r0, r0, #1\n\
-	bl PlaySound\n\
-_080CD498:\n\
-	ldr r1, _080CD4AC @ =sMotions\n\
-	ldrb r0, [r5, #0x10]\n\
-	lsls r0, r0, #3\n\
-	adds r1, #2\n\
-	adds r0, r0, r1\n\
-	ldrh r1, [r0]\n\
-	adds r0, r5, #0\n\
-	bl SetMotion\n\
-	b _080CD502\n\
-	.align 2, 0\n\
-_080CD4AC: .4byte sMotions\n\
-_080CD4B0:\n\
-	adds r0, r5, #0\n\
-	bl UpdateEntityAnim\n\
-	adds r0, r5, #0\n\
-	adds r0, #0x73\n\
-	ldrb r0, [r0]\n\
-	cmp r0, #3\n\
-	beq _080CD4C2\n\
-	b _080CD666\n\
-_080CD4C2:\n\
-	ldr r0, _080CD4E0 @ =pZero2\n\
-	ldr r0, [r0]\n\
-	adds r0, #0x8c\n\
-	ldr r1, [r0]\n\
-	movs r0, #0x80\n\
-	lsls r0, r0, #0x17\n\
-	ands r1, r0\n\
-	cmp r1, #0\n\
-	bne _080CD4E4\n\
-	movs r0, #1\n\
-	strb r0, [r5, #0xd]\n\
-	strb r1, [r5, #0xf]\n\
-	strb r1, [r5, #0xe]\n\
-	b _080CD666\n\
-	.align 2, 0\n\
-_080CD4E0: .4byte pZero2\n\
-_080CD4E4:\n\
-	ldr r1, _080CD50C @ =sMotions\n\
-	ldrb r0, [r5, #0x10]\n\
-	lsls r0, r0, #3\n\
-	adds r1, #4\n\
-	adds r0, r0, r1\n\
-	ldrh r1, [r0]\n\
-	adds r0, r5, #0\n\
-	bl SetMotion\n\
-	ldr r0, _080CD510 @ =gStageRun\n\
-	movs r1, #0xaa\n\
-	lsls r1, r1, #1\n\
-	adds r0, r0, r1\n\
-	movs r1, #2\n\
-	str r1, [r0]\n\
-_080CD502:\n\
-	ldrb r0, [r5, #0xe]\n\
-	adds r0, #1\n\
-	strb r0, [r5, #0xe]\n\
-	b _080CD666\n\
-	.align 2, 0\n\
-_080CD50C: .4byte sMotions\n\
-_080CD510: .4byte gStageRun\n\
-_080CD514:\n\
-	adds r0, r5, #0\n\
-	bl UpdateEntityAnim\n\
-	ldr r0, _080CD544 @ =gStageRun\n\
-	movs r1, #0xaa\n\
-	lsls r1, r1, #1\n\
-	adds r2, r0, r1\n\
-	ldr r1, [r2]\n\
-	cmp r1, #0\n\
-	beq _080CD52A\n\
-	b _080CD666\n\
-_080CD52A:\n\
-	ldr r0, _080CD548 @ =gIsUsingDoor3D\n\
-	strb r1, [r0]\n\
-	movs r0, #1\n\
-	str r0, [r2]\n\
-	ldrb r0, [r5, #0x10]\n\
-	cmp r0, #2\n\
-	beq _080CD54C\n\
-	adds r0, r5, #0\n\
-	adds r0, #0x54\n\
-	bl GetWarpDestination1\n\
-	b _080CD554\n\
-	.align 2, 0\n\
-_080CD544: .4byte gStageRun\n\
-_080CD548: .4byte gIsUsingDoor3D\n\
-_080CD54C:\n\
-	adds r0, r5, #0\n\
-	adds r0, #0x54\n\
-	bl FUN_0801f714\n\
-_080CD554:\n\
-	adds r1, r5, #0\n\
-	adds r1, #0xb8\n\
-	str r0, [r1]\n\
-	ldr r0, [r1]\n\
-	cmp r0, #0\n\
-	bne _080CD562\n\
-	b _080CD666\n\
-_080CD562:\n\
-	ldr r4, _080CD5A0 @ =pZero2\n\
-	ldr r6, [r4]\n\
-	ldr r0, [r0]\n\
-	str r0, [r6, #0x54]\n\
-	ldr r0, [r1]\n\
-	ldr r0, [r0, #4]\n\
-	str r0, [r6, #0x58]\n\
-	ldr r0, [r1]\n\
-	ldr r0, [r0]\n\
-	asrs r0, r0, #8\n\
-	movs r1, #0xf0\n\
-	bl __modsi3\n\
-	cmp r0, #0x77\n\
-	bgt _080CD5A4\n\
-	adds r1, r6, #0\n\
-	adds r1, #0x4c\n\
-	movs r0, #1\n\
-	strb r0, [r1]\n\
-	ldr r1, [r4]\n\
-	adds r1, #0x4a\n\
-	ldrb r0, [r1]\n\
-	movs r2, #0x10\n\
-	orrs r0, r2\n\
-	strb r0, [r1]\n\
-	ldr r1, [r4]\n\
-	ldrb r0, [r1, #0xa]\n\
-	orrs r2, r0\n\
-	strb r2, [r1, #0xa]\n\
-	b _080CD5C2\n\
-	.align 2, 0\n\
-_080CD5A0: .4byte pZero2\n\
-_080CD5A4:\n\
-	adds r1, r6, #0\n\
-	adds r1, #0x4c\n\
-	movs r0, #0\n\
-	strb r0, [r1]\n\
-	ldr r1, [r4]\n\
-	adds r1, #0x4a\n\
-	ldrb r2, [r1]\n\
-	subs r0, #0x11\n\
-	ands r0, r2\n\
-	strb r0, [r1]\n\
-	ldr r2, [r4]\n\
-	ldrb r1, [r2, #0xa]\n\
-	movs r0, #0xef\n\
-	ands r0, r1\n\
-	strb r0, [r2, #0xa]\n\
-_080CD5C2:\n\
-	ldr r0, [r4]\n\
-	bl resetSateliteElfPosition\n\
-	ldr r1, _080CD5E4 @ =gStageRun\n\
-	ldrh r2, [r1, #0x14]\n\
-	ldr r0, _080CD5E8 @ =0x0000FFFE\n\
-	ands r0, r2\n\
-	movs r3, #0\n\
-	movs r2, #0\n\
-	strh r0, [r1, #0x14]\n\
-	adds r1, #0xe8\n\
-	movs r0, #8\n\
-	strb r0, [r1, #0x19]\n\
-	strh r2, [r1, #0x22]\n\
-	strb r3, [r5, #0xe]\n\
-	b _080CD666\n\
-	.align 2, 0\n\
-_080CD5E4: .4byte gStageRun\n\
-_080CD5E8: .4byte 0x0000FFFE\n\
-_080CD5EC:\n\
-	ldr r0, _080CD634 @ =gIsUsingDoor3D\n\
-	ldrb r0, [r0]\n\
-	cmp r0, #0\n\
-	bne _080CD666\n\
-	ldr r0, _080CD638 @ =gStageRun\n\
-	ldrh r0, [r0, #0x14]\n\
-	movs r3, #1\n\
-	ands r3, r0\n\
-	cmp r3, #0\n\
-	bne _080CD666\n\
-	ldr r0, _080CD63C @ =pZero2\n\
-	ldr r2, [r0]\n\
-	ldr r0, [r2, #0x54]\n\
-	ldr r1, [r5, #0x54]\n\
-	subs r0, r0, r1\n\
-	movs r1, #0x80\n\
-	lsls r1, r1, #6\n\
-	adds r0, r0, r1\n\
-	movs r4, #0x80\n\
-	lsls r4, r4, #7\n\
-	cmp r0, r4\n\
-	bhi _080CD640\n\
-	ldr r0, [r2, #0x58]\n\
-	ldr r1, [r5, #0x58]\n\
-	subs r0, r0, r1\n\
-	movs r1, #0x80\n\
-	lsls r1, r1, #6\n\
-	adds r0, r0, r1\n\
-	cmp r0, r4\n\
-	bhi _080CD640\n\
-	movs r0, #1\n\
-	strb r0, [r5, #0xd]\n\
-	strb r3, [r5, #0xf]\n\
-	strb r3, [r5, #0xe]\n\
-	b _080CD666\n\
-	.align 2, 0\n\
-_080CD634: .4byte gIsUsingDoor3D\n\
-_080CD638: .4byte gStageRun\n\
-_080CD63C: .4byte pZero2\n\
-_080CD640:\n\
-	movs r0, #0\n\
-	strb r0, [r5, #0xd]\n\
-	strb r0, [r5, #0xf]\n\
-	strb r0, [r5, #0xe]\n\
-	b _080CD666\n\
-_080CD64A:\n\
-	ldr r0, _080CD66C @ =gStageRun\n\
-	ldrh r1, [r0, #8]\n\
-	movs r0, #2\n\
-	ands r0, r1\n\
-	lsls r0, r0, #0x10\n\
-	lsrs r4, r0, #0x10\n\
-	cmp r4, #0\n\
-	bne _080CD666\n\
-	adds r0, r5, #0\n\
-	adds r0, #0x74\n\
-	ldr r1, _080CD670 @ =sCollisions\n\
-	bl SetDDP\n\
-	strb r4, [r5, #0xe]\n\
-_080CD666:\n\
-	pop {r4, r5, r6}\n\
-	pop {r0}\n\
-	bx r0\n\
-	.align 2, 0\n\
-_080CD66C: .4byte gStageRun\n\
-_080CD670: .4byte sCollisions\n\
- .syntax divided\n");
+static void Door3D_Enter(Door3D*);
+static void Door3D_Close(Door3D*);
+static void Door3D_Warp(Door3D*);
+
+static void Door3D_Update(Door3D* p) {
+  static const Door3DFunc sDoor3DUpdates[] = {
+      Door3D_Enter,
+      Door3D_Close,
+      Door3D_Warp,
+  };
+  (sDoor3DUpdates[p->mode[1]])(p);
 }
 
-static void FUN_080cd674(struct Solid* p) {
-  switch ((p->s).mode[2]) {
+static void Door3D_Die(Door3D* p) {
+  EXIT_BODY(p);
+  p->flags &= ~DISPLAY;
+  SET_SOLID_ROUTINE(p, ENTITY_EXIT);
+}
+
+// 0x080CD320
+static void Door3D_OnHit(HitboxBody* body, Coords32* c1, Coords32* c2) {
+  Door3D* door = (Door3D*)body->owner;
+  Player* player = (Player*)(body->opponent)->owner;
+  if (player->kind == ENTITY_PLAYER) {
+    door->z = player;
+    gStageRun.vm.areaChange |= AREA_CHANGE_DOOR;
+    ZERO_B4(player)->isAreaChange = TRUE;
+  }
+}
+
+static void Door3D_Enter(Door3D* p) {
+  switch (p->mode[2]) {
     case 0: {
-      SetSpriteAnimation(p, sMotions[(p->s).work[0]][2]);
-      (p->s).work[2] = 30;
-      (p->s).mode[2]++;
-      FALLTHROUGH;
+      SetSpriteAnimation(p, sDoor3DMotions[p->work[0]][0]);
+      UpdateSpriteAnimation(p);
+      Hitbox_SetDefs(&p->body, sDoor3DHitboxDefs);
+      p->mode[2]++;
+      break;
     }
     case 1: {
+      if (p->mode[3] == 0) {
+        if (Camera_GetDistance(CAM, &p->pos) <= PIXEL(48)) {
+          p->texture = 0xFF;
+          p->mode[3] = 1;
+        }
+      } else if (Camera_GetDistance(CAM, &p->pos) > PIXEL(48)) {
+        p->mode[3] = 0;
+      }
       UpdateSpriteAnimation(p);
-      (p->s).work[2]--;
-      if ((p->s).work[2] == 0) {
-        if (((p->s).work[0] & 1) == 0) {
+      if (gStageRun.missionStatus & MISSION_B1) {
+        Hitbox_SetDefs(&p->body, &sDoor3DHitboxDefs[4]);
+        p->mode[2] = 5;
+        break;
+      }
+      if (gIsUsingDoor3D || (gStageRun.vm.areaChange & AREA_CHANGE_DOOR)) {
+        if (!(((pZero2->pos.x - p->pos.x >= -PIXEL(32)) && (pZero2->pos.x - p->pos.x <= PIXEL(32))) && ((pZero2->pos.y - p->pos.y >= -PIXEL(32)) && (pZero2->pos.y - p->pos.y <= PIXEL(32))) && ((p->body).status & BODY_STATUS_DOOR))) {
+          p->mode[2] = 4;
+          break;
+        }
+        if ((p->work[0] & 1) == 0) {
           PlaySound(SE_UNK_111);
         } else {
-          PlaySound(SE_RBASE_DOOR_CLOSE);
+          PlaySound(SE_RBASE_DOOR_OPEN);
         }
-        SetSpriteAnimation(p, sMotions[(p->s).work[0]][3]);
-        (p->s).mode[2]++;
+        SetSpriteAnimation(p, sDoor3DMotions[p->work[0]][1]);
+        p->mode[2]++;
       }
       break;
     }
     case 2: {
       UpdateSpriteAnimation(p);
       if (IsSpriteAnimEnd(p)) {
-        (p->s).mode[1] = 0;
-        (p->s).mode[2] = (p->s).mode[3] = 0;
+        if (!((pZero2->body).status & BODY_STATUS_DOOR)) {
+          p->mode[1] = DOOR_3D_CLOSE;
+          p->mode[2] = p->mode[3] = 0;
+        } else {
+          SetSpriteAnimation(p, sDoor3DMotions[p->work[0]][2]);
+          gStageRun.vm.transition = TRANSITION_OUT;
+          p->mode[2]++;
+        }
+      }
+      break;
+    }
+    case 3: {
+      UpdateSpriteAnimation(p);
+      if (gStageRun.vm.transition == TRANSITION_NONE) {
+        gIsUsingDoor3D = FALSE;
+        gStageRun.vm.transition = TRANSITION_IN;
+        if (p->work[0] != DOOR_SUNKEN_LIB) {
+          p->dest.ptr = GetWarpDestination1(&p->pos);
+        } else {
+          p->dest.ptr = SunkenLibrary_GetDoorDestination(&p->pos);
+        }
+        if (p->dest.ptr != NULL) {
+          pZero2->pos.x = (p->dest.ptr)->x;
+          pZero2->pos.y = (p->dest.ptr)->y;
+          if (((p->dest.ptr)->x >> 8) % 240 < 120) {
+            SET_FACING_2(pZero2, TRUE);
+          } else {
+            SET_FACING_2(pZero2, FALSE);
+          }
+          Player_ResetSatelliteElfPosition(pZero2);
+          gStageRun.vm.areaChange &= ~AREA_CHANGE_DOOR;
+          CAM->chaseMode = CHASE_MODE_B3;
+          CAM->counter = 0;
+          p->mode[2] = 0;
+        }
+      }
+      break;
+    }
+    case 4: {
+      if (!gIsUsingDoor3D && !(gStageRun.vm.areaChange & AREA_CHANGE_DOOR)) {
+        if (((pZero2->pos.x - p->pos.x >= -PIXEL(32)) && (pZero2->pos.x - p->pos.x <= PIXEL(32))) && ((pZero2->pos.y - p->pos.y >= -PIXEL(32)) && (pZero2->pos.y - p->pos.y <= PIXEL(32)))) {
+          p->mode[1] = DOOR_3D_CLOSE;
+          p->mode[2] = p->mode[3] = 0;
+        } else {
+          p->mode[1] = DOOR_3D_ENTER;
+          p->mode[2] = p->mode[3] = 0;
+        }
+      }
+      break;
+    }
+    case 5: {
+      if (!(gStageRun.missionStatus & MISSION_B1)) {
+        Hitbox_SetDefs(&p->body, sDoor3DHitboxDefs);
+        p->mode[2] = 0;
+      }
+      break;
+    }
+  }
+}
+
+static void Door3D_Close(Door3D* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      SetSpriteAnimation(p, sDoor3DMotions[p->work[0]][2]);
+      p->work[2] = 30;
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      UpdateSpriteAnimation(p);
+      p->work[2]--;
+      if (p->work[2] == 0) {
+        if ((p->work[0] & 1) == 0) {
+          PlaySound(SE_UNK_111);
+        } else {
+          PlaySound(SE_RBASE_DOOR_CLOSE);
+        }
+        SetSpriteAnimation(p, sDoor3DMotions[p->work[0]][3]);
+        p->mode[2]++;
+      }
+      break;
+    }
+    case 2: {
+      UpdateSpriteAnimation(p);
+      if (IsSpriteAnimEnd(p)) {
+        p->mode[1] = DOOR_3D_ENTER;
+        p->mode[2] = p->mode[3] = 0;
       }
     }
   }
 }
 
-static void FUN_080cd720(struct Door3D* p) {
-  switch ((p->s).mode[2]) {
+static void Door3D_Warp(Door3D* p) {
+  switch (p->mode[2]) {
     case 0: {
       if (p->z == NULL) {
         return;
       }
-      gStageRun.vm.transition = TRANSITION_BLACKOUT;
-      (p->s).mode[2]++;
+      gStageRun.vm.transition = TRANSITION_OUT;
+      p->mode[2]++;
       FALLTHROUGH;
     }
     case 1: {
       if (gStageRun.vm.transition == TRANSITION_NONE) {
-        (p->z)->isAreaChange = FALSE;
-        gStageRun.vm.transition = TRANSITION_REVERSE;
+        ZERO_B4(p->z)->isAreaChange = FALSE;
+        gStageRun.vm.transition = TRANSITION_IN;
 
-        if ((p->s).work[0] != 2) {
-          p->c = GetWarpDestination2(&(p->s).coord);  // それ以外
+        if (p->work[0] != DOOR_SUNKEN_LIB) {
+          p->dest.ptr = GetWarpDestination2(&p->pos);  // それ以外
         } else {
-          p->c = FUN_0801f7a4(&(p->s).coord);  // 水没した図書館
+          p->dest.ptr = SunkenLibrary_GetReturnCoord(&p->pos);  // 水没した図書館
         }
-        if (p->c != NULL) {
-          (pZero2->s).coord.y = FUN_08009f6c((p->c)->x, (p->c)->y);
-          (pZero2->s).coord.x = (p->c)->x;
-          resetSateliteElfPosition(pZero2);
-          gStageRun.vm.unk_004 &= ~(1 << 0);
+        if (p->dest.ptr != NULL) {
+          pZero2->pos.y = Collision_FindFloorY((p->dest.ptr)->x, (p->dest.ptr)->y);
+          pZero2->pos.x = (p->dest.ptr)->x;
+          Player_ResetSatelliteElfPosition(pZero2);
+          gStageRun.vm.areaChange &= ~AREA_CHANGE_DOOR;
 
-          (&gStageRun.vm.camera)->chaseMode = CHASE_MODE_B3;
-          (&gStageRun.vm.camera)->counter = 0;
+          CAM->chaseMode = CHASE_MODE_B3;
+          CAM->counter = 0;
           p->z = NULL;
-          (p->s).mode[2] = 0;
+          p->mode[2] = 0;
         }
       }
       break;
@@ -812,104 +327,98 @@ static void FUN_080cd720(struct Door3D* p) {
   }
 }
 
-// --------------------------------------------
-
-static const struct Collision sCollisions[6] = {
+static const HitboxDef sDoor3DHitboxDefs[6] = {
     [0] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      special : DOOR_3D,
-      damage : 255,
-      hitzone : 0x00,
-      remaining : 0,
-      layer : 0x00000001,
-      range : {0x0000, -0x0400, 0x0800, 0x0800},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           role : ROLE_DOOR_3D,
+           damage : 255,
+           hitzone : 0x00,
+           remaining : 0,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(0), PIXEL(-4), PIXEL(8), PIXEL(8)},
+           },
     [1] = {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      special : DOOR_3D,
-      damage : 255,
-      LAYER(0xFFFFFFFF),
-      hitzone : 0x00,
-      remaining : 0,
-      range : {0x0000, 0x0000, 0x0000, 0x0000},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ENEMY,
+           role : ROLE_DOOR_3D,
+           damage : 255,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 0x00,
+           remaining : 0,
+           range : {PIXEL(0), PIXEL(0), PIXEL(0), PIXEL(0)},
+           },
     [2] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      damage : 255,
-      hitzone : 0x00,
-      remaining : 0,
-      layer : 0x00000001,
-      range : {0x0000, -0x1000, 0x1200, 0x2000},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           damage : 255,
+           hitzone : 0x00,
+           remaining : 0,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(0), PIXEL(-16), PIXEL(18), PIXEL(32)},
+           },
     [3] = {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      damage : 255,
-      LAYER(0xFFFFFFFF),
-      hitzone : 0x00,
-      remaining : 0,
-      range : {0x0000, 0x0000, 0x0000, 0x0000},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ENEMY,
+           damage : 255,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 0x00,
+           remaining : 0,
+           range : {PIXEL(0), PIXEL(0), PIXEL(0), PIXEL(0)},
+           },
     [4] = {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      LAYER(0xFFFFFFFF),
-      hitzone : 0x00,
-      remaining : 0,
-      range : {0x0000, 0x0000, 0x0000, 0x0000},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ENEMY,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 0x00,
+           remaining : 0,
+           range : {PIXEL(0), PIXEL(0), PIXEL(0), PIXEL(0)},
+           },
     [5] = {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      LAYER(0xFFFFFFFF),
-      hitzone : 0x00,
-      remaining : 0,
-      range : {0x0000, 0x0000, 0x0000, 0x0000},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ENEMY,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 0x00,
+           remaining : 0,
+           range : {PIXEL(0), PIXEL(0), PIXEL(0), PIXEL(0)},
+           },
 };
 
-// --------------------------------------------
-
-// clang-format off
-static const motion_t sMotions[6][4] = {
-  {
-    MOTION(DM192_OLA_DOOR, 0x03),
-    MOTION(DM192_OLA_DOOR, 0x00),
-    MOTION(DM192_OLA_DOOR, 0x01),
-    MOTION(DM192_OLA_DOOR, 0x02),
-  },
-  {
-    MOTION(DM193_BASE_DOOR, 0x03),
-    MOTION(DM193_BASE_DOOR, 0x00),
-    MOTION(DM193_BASE_DOOR, 0x01),
-    MOTION(DM193_BASE_DOOR, 0x02),
-  },
-  {
-    MOTION(DM195_UNK, 0x03),
-    MOTION(DM195_UNK, 0x00),
-    MOTION(DM195_UNK, 0x01),
-    MOTION(DM195_UNK, 0x02),
-  },
-  {
-    MOTION(DM193_BASE_DOOR, 0x03),
-    MOTION(DM193_BASE_DOOR, 0x00),
-    MOTION(DM193_BASE_DOOR, 0x01),
-    MOTION(DM193_BASE_DOOR, 0x02),
-  },
-  {
-    MOTION(DM195_UNK, 0x03),
-    MOTION(DM195_UNK, 0x00),
-    MOTION(DM195_UNK, 0x01),
-    MOTION(DM195_UNK, 0x02),
-  },
-  {
-    MOTION(DM193_BASE_DOOR, 0x03),
-    MOTION(DM193_BASE_DOOR, 0x00),
-    MOTION(DM193_BASE_DOOR, 0x01),
-    MOTION(DM193_BASE_DOOR, 0x02),
-  },
+static const MotionID sDoor3DMotions[6][4] = {
+    {
+     MOTION(CM192_OLA_DOOR,  3),
+     MOTION(CM192_OLA_DOOR,  0),
+     MOTION(CM192_OLA_DOOR,  1),
+     MOTION(CM192_OLA_DOOR,  2),
+     },
+    {
+     MOTION(CM193_BASE_DOOR,                      3),
+     MOTION(CM193_BASE_DOOR, 0),
+     MOTION(CM193_BASE_DOOR, 1),
+     MOTION(CM193_BASE_DOOR, 2),
+     },
+    {
+     MOTION(CM195_UNK, 3),
+     MOTION(CM195_UNK,                      0),
+     MOTION(CM195_UNK,       1),
+     MOTION(CM195_UNK,       2),
+     },
+    {
+     MOTION(CM193_BASE_DOOR,       3),
+     MOTION(CM193_BASE_DOOR,       0),
+     MOTION(CM193_BASE_DOOR,                      1),
+     MOTION(CM193_BASE_DOOR, 2),
+     },
+    {
+     MOTION(CM195_UNK, 3),
+     MOTION(CM195_UNK, 0),
+     MOTION(CM195_UNK, 1),
+     MOTION(CM195_UNK,                      2),
+     },
+    {
+     MOTION(CM193_BASE_DOOR,       3),
+     MOTION(CM193_BASE_DOOR,       0),
+     MOTION(CM193_BASE_DOOR,       1),
+     MOTION(CM193_BASE_DOOR,       2),
+     },
 };
-// clang-format on

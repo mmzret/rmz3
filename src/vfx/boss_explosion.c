@@ -1,662 +1,311 @@
+#include "boss.h"
+#include "element.h"
+#include "entity_pool.h"
+#include "gfx.h"
 #include "global.h"
+#include "graphics/object.h"
 #include "vfx.h"
+#include "vfx/battle.h"
 
-/*
-ボス死亡時の爆発
-爆発時には、火球や漏れ出る光、誘爆のエフェクトなどがあるが、すべてのエフェクトをここで担う
-エフェクトの種類は various (例: 030073ac) で分けている
+// ボス死亡時の爆発, 爆発時には、火球や漏れ出る光、誘爆のエフェクトなどがあるが、すべてのエフェクトをここで担う
+typedef struct BossExplosion {
+  ENTITY_HDR;     // 0x00
+  ENTITY_SPRITE;  // 0x28
+  u8 unk_74[12];  // 0x74
+  u16 timer;      // 0x80, 光や誘爆を出し続ける残りフレーム数
+  u8 unk_82[2];   // 0x82
+} BossExplosion;
+static_assert(sizeof(BossExplosion) == sizeof(VFX));
 
-various:
-  0:
-  1:
-  2: 誘爆エフェクト？
-  3: 火球
-*/
+typedef void (*BossExplosionFunc)(BossExplosion*);
 
-static void BossExplosion_Init(struct Entity* p);
-static void BossExplosion_Update(struct Entity* p);
-static void BossExplosion_Die(struct Entity* p);
-
-// clang-format off
-const VFXRoutine gBossExplosionRoutine = {
-    [ENTITY_INIT] =      (VFXFunc)BossExplosion_Init,
-    [ENTITY_UPDATE] =    (VFXFunc)BossExplosion_Update,
-    [ENTITY_DIE] =       (VFXFunc)BossExplosion_Die,
-    [ENTITY_DISAPPEAR] = (VFXFunc)DeleteVFX,
-    [ENTITY_EXIT] =      (VFXFunc)DeleteEntity,
+// Entity.work[0]
+enum {
+  BOSS_EXPLOSION_MAIN = 0,      // 全体の進行役, ボスを点滅させ, 下の 3 つを出し続ける (CreateBossExplosion)
+  BOSS_EXPLOSION_LIGHT = 1,     // 漏れ出る光の筋 (OM238_BOSS_EXPLOSION_LIGHT), work[1] が向き (4 方向)
+  BOSS_EXPLOSION_MODE_2 = 2,    // 誘爆エフェクト？, work[1] の向きへ飛ぶ
+  BOSS_EXPLOSION_FIREBALL = 3,  // 火球
 };
-// clang-format on
 
-struct Entity* CreateBossExplosion(struct Entity* boss, Coords32* c) {
-  struct Entity* p = AllocEntityLast(gVFXHeaderPtr);
+static void BossExplosion_Init(BossExplosion*);
+static void BossExplosion_Update(BossExplosion*);
+static void BossExplosion_Die(BossExplosion*);
+
+const VFXRoutine gBossExplosionRoutine = {
+    [ENTITY_INIT] = (void*)BossExplosion_Init,
+    [ENTITY_UPDATE] = (void*)BossExplosion_Update,
+    [ENTITY_DIE] = (void*)BossExplosion_Die,
+    [ENTITY_DISAPPEAR] = (void*)DeleteVFX,
+    [ENTITY_EXIT] = (void*)DeleteEntity,
+};
+
+Entity* CreateBossExplosion(Entity* boss, Coords32* c) {
+  BossExplosion* p = AllocEntityLast(gVFXHeaderPtr);
   if (p != NULL) {
     INIT_VFX_ROUTINE(p, VFX_BOSS_EXPLOSION);
-    p->unk_28 = (void*)boss;
-    p->d = *c;
-    p->work[0] = 0;
-    p->work[1] = 0;
+    p->owner = (void*)boss;
+    (*VELOCITY(p)) = *c;
+    p->work[0] = 0, p->work[1] = 0;
   }
-  return p;
+  return (Entity*)p;
 }
 
-static void FUN_080c7984(struct Entity* e, Coords32* c, u8 kind1, u8 kind2) {
-  struct Entity* p = AllocEntityLast(gVFXHeaderPtr);
+static void BossExplosion_CreatePart(Entity* e, Coords32* c, u8 kind, u8 dir) {
+  BossExplosion* p = AllocEntityLast(gVFXHeaderPtr);
   if (p != NULL) {
     INIT_VFX_ROUTINE(p, VFX_BOSS_EXPLOSION);
-    p->unk_28 = (void*)e;
-    p->coord = *c;
-    p->work[0] = kind1;
-    p->work[1] = kind2;
+    p->owner = (void*)e;
+    p->pos = *c;
+    p->work[0] = kind, p->work[1] = dir;
   }
 }
 
-// --------------------------------------------
+static void BossExplosion_InitMain(BossExplosion*);
+static void BossExplosion_InitLight(BossExplosion*);
+static void BossExplosion_InitMode2(BossExplosion*);
+static void BossExplosion_InitFireball(BossExplosion*);
 
-void FUN_080c7a28(struct VFX* p);
-void FUN_080c7a90(struct VFX* p);
-void FUN_080c7bc4(struct VFX* p);
-static void initFireball(struct Entity* p);
-
-static void BossExplosion_Init(struct Entity* p) {
-  static const VFXFunc sInitializers[4] = {
-      (VFXFunc)FUN_080c7a28,
-      (VFXFunc)FUN_080c7a90,
-      (VFXFunc)FUN_080c7bc4,
-      (VFXFunc)initFireball,
-  };  // 0x0836f940
-  (sInitializers[p->work[0]])((void*)p);
+static void BossExplosion_Init(BossExplosion* p) {
+  static const BossExplosionFunc sBossExplosionInitializers[4] = {
+      BossExplosion_InitMain,
+      BossExplosion_InitLight,
+      BossExplosion_InitMode2,
+      BossExplosion_InitFireball,
+  };  // 0x0836F940
+  (sBossExplosionInitializers[p->work[0]])(p);
 }
 
-static void FUN_080c7cc0(struct VFX* p);
-static void FUN_080c7f78(struct VFX* p);
-static void FUN_080c7ff0(struct VFX* p);
-static void updateFireball(struct VFX* p);
+static void BossExplosion_UpdateMain(BossExplosion*);
+static void BossExplosion_UpdateLight(BossExplosion*);
+static void BossExplosion_UpdateMode2(BossExplosion*);
+static void BossExplosion_UpdateFireball(BossExplosion*);
 
-static void BossExplosion_Update(struct Entity* p) {
-  static const VFXFunc sUpdates[4] = {
-      (VFXFunc)FUN_080c7cc0,
-      (VFXFunc)FUN_080c7f78,
-      (VFXFunc)FUN_080c7ff0,
-      (VFXFunc)updateFireball,
-  };  // 0x0836f950
-  (sUpdates[p->work[0]])((void*)p);
+static void BossExplosion_Update(BossExplosion* p) {
+  static const BossExplosionFunc sBossExplosionUpdates[4] = {
+      BossExplosion_UpdateMain,
+      BossExplosion_UpdateLight,
+      BossExplosion_UpdateMode2,
+      BossExplosion_UpdateFireball,
+  };  // 0x0836F950
+  (sBossExplosionUpdates[p->work[0]])(p);
 }
 
-static void FUN_080c8084(struct VFX* p);
-static void FUN_080c810c(struct VFX* p);
-static void FUN_080c8124(struct VFX* p);
-static void deleteFireball(struct VFX* p);
+static void BossExplosion_DeinitMain(BossExplosion*);
+static void BossExplosion_DeinitLight(BossExplosion*);
+static void BossExplosion_DeinitMode2(BossExplosion*);
+static void BossExplosion_DeinitFireball(BossExplosion*);
 
-static void BossExplosion_Die(struct Entity* p) {
-  static const VFXFunc sDeinitializers[4] = {
-      (VFXFunc)FUN_080c8084,
-      (VFXFunc)FUN_080c810c,
-      (VFXFunc)FUN_080c8124,
-      (VFXFunc)deleteFireball,
+static void BossExplosion_Die(BossExplosion* p) {
+  static const BossExplosionFunc sBossExplosionDeinitializers[4] = {
+      BossExplosion_DeinitMain,
+      BossExplosion_DeinitLight,
+      BossExplosion_DeinitMode2,
+      BossExplosion_DeinitFireball,
   };  // 0x0836F960
-  (sDeinitializers[p->work[0]])((void*)p);
+  (sBossExplosionDeinitializers[p->work[0]])(p);
 }
 
-// --------------------------------------------
+static void BossExplosion_InitMain(BossExplosion* p) {
+  Entity* boss = p->owner;
+  p->work[2] = 16;
+  p->work[3] = 0;
+  p->work[1] = 0;
+  gElFxManager.delay = 4;
+  p->pos = boss->pos;
+  if (boss->flags & X_FLIP) {
+    p->pos.x -= VELOCITY(p)->x;
+  } else {
+    p->pos.x += VELOCITY(p)->x;
+  }
+  p->pos.y += VELOCITY(p)->y;
+  SET_VFX_ROUTINE(p, ENTITY_UPDATE);
+  BossExplosion_Update(p);
+}
 
-INCASM("asm/vfx/boss_explosion.inc");
-
-static void initFireball(struct Entity* p) {
+// 向きと大きさを乱数で決めた光の筋を出す, 向きは work[1] の 4 方向のどれかに乱数を足したもの
+// 残差は SET_FACING の後で定数 1 を sb に入れる一時レジスタが r0 (原典は r4) で, そのため 256 を 0x7F + 0x81 で作る 1 命令 (命令数 132 対 133)
+// Tier A-C は試済 (足し算の順, mag の型, 宣言の順, % 2), 未: SET_FACING を展開した書き方
+NON_MATCH static void BossExplosion_InitLight(BossExplosion* p) {
+#ifdef NONMATCHING_C
+  u32 mag;
+  u8 angle;
   EnableSpriteAnimation_Affine(p);
   p->flags |= DISPLAY;
-  ResetDynamicMotion(p);
   p->flags |= FLIPABLE;
-  SetSpriteAnimation(p, MOTION(DM199_BOSS_EXPLOSION, 0));
+  SetSpriteAnimation(p, MOTION(OM238_BOSS_EXPLOSION_LIGHT, 0));
   UpdateSpriteAnimation(p);
-  SET_XFLIP(p, FALSE);
+  SET_FACING(p, RANDOM(gRng) & 1);
+  (p->spr).oam.priority = 0;
+  mag = Q8(1) + (RANDOM(gRng) & 0x7F);
+  angle = p->work[1] * 64 + (RANDOM(gRng) & 0x3F);
+  (p->spr).mag.x = mag;
+  (p->spr).mag.y = mag >> 1;
+  p->angle = angle;
+  p->work[2] = RANDOM(gRng) % 20;
+  p->work[3] = angle;
+  UNK_COORD(p)->x = 128;
+  UNK_COORD(p)->y = 16;
+  SET_VFX_ROUTINE(p, ENTITY_UPDATE);
+  BossExplosion_Update(p);
+#else
+  INCFUNC("asm/func/BossExplosion_InitLight.inc");
+#endif
+}
+
+static void BossExplosion_InitMode2(BossExplosion* p) {
+  EnableSpriteAnimation_Normal(p);
+  p->flags |= DISPLAY;
+  p->flags |= FLIPABLE;
+  SetSpriteAnimation(p, MOTION(OM000_COMMON_FX, 1));
+  UpdateSpriteAnimation(p);
+  VELOCITY(p)->x = COS(p->work[1]), VELOCITY(p)->y = SIN(p->work[1]);
+  SET_VFX_ROUTINE(p, ENTITY_UPDATE);
+  BossExplosion_Update(p);
+}
+
+static void BossExplosion_InitFireball(BossExplosion* p) {
+  EnableSpriteAnimation_Affine(p);
+  p->flags |= DISPLAY;
+  SetSpriteTableChara(p);
+  p->flags |= FLIPABLE;
+  SetSpriteAnimation(p, MOTION(CM199_BOSS_EXPLOSION, 0));
+  UpdateSpriteAnimation(p);
+  SET_FACING(p, FALSE);
   (p->spr).oam.priority = 1;
-  (p->spr).mag.y = (p->spr).mag.x = 0x10;
+  (p->spr).mag.y = (p->spr).mag.x = Q8(0.063);
   p->angle = 0;
   SET_VFX_ROUTINE(p, ENTITY_UPDATE);
-  BossExplosion_Update((void*)p);
+  BossExplosion_Update(p);
 }
 
-// --------------------------------------------
-
-NAKED static void FUN_080c7cc0(struct VFX* p) {
-  asm(".syntax unified\n\
-	push {r4, r5, r6, r7, lr}\n\
-	mov r7, sl\n\
-	mov r6, sb\n\
-	mov r5, r8\n\
-	push {r5, r6, r7}\n\
-	sub sp, #0x10\n\
-	adds r7, r0, #0\n\
-	ldr r0, [r7, #0x28]\n\
-	mov sb, r0\n\
-	ldrb r6, [r7, #0xd]\n\
-	cmp r6, #0\n\
-	beq _080C7CDE\n\
-	cmp r6, #1\n\
-	beq _080C7DA0\n\
-	b _080C7F52\n\
-_080C7CDE:\n\
-	ldrb r0, [r7, #0x13]\n\
-	adds r0, #1\n\
-	strb r0, [r7, #0x13]\n\
-	ldrb r1, [r7, #0x12]\n\
-	lsls r0, r0, #0x18\n\
-	lsrs r0, r0, #0x18\n\
-	cmp r1, r0\n\
-	bhs _080C7D12\n\
-	subs r0, r1, #1\n\
-	strb r0, [r7, #0x12]\n\
-	strb r6, [r7, #0x13]\n\
-	mov r1, sb\n\
-	adds r1, #0x8c\n\
-	ldr r0, [r1]\n\
-	movs r4, #1\n\
-	orrs r0, r4\n\
-	str r0, [r1]\n\
-	adds r1, #4\n\
-	ldr r0, [r1]\n\
-	orrs r0, r4\n\
-	str r0, [r1]\n\
-	mov r0, sb\n\
-	bl PaintEntityWhite\n\
-	strb r4, [r7, #0x11]\n\
-	b _080C7D30\n\
-_080C7D12:\n\
-	mov r1, sb\n\
-	adds r1, #0x8c\n\
-	ldr r0, [r1]\n\
-	movs r2, #2\n\
-	rsbs r2, r2, #0\n\
-	ands r0, r2\n\
-	str r0, [r1]\n\
-	adds r1, #4\n\
-	ldr r0, [r1]\n\
-	ands r0, r2\n\
-	str r0, [r1]\n\
-	mov r0, sb\n\
-	bl UpdateEntityPaletteID\n\
-	strb r6, [r7, #0x11]\n\
-_080C7D30:\n\
-	ldrb r0, [r7, #0x12]\n\
-	cmp r0, #1\n\
-	bls _080C7D38\n\
-	b _080C7F52\n\
-_080C7D38:\n\
-	adds r1, r7, #0\n\
-	adds r1, #0x80\n\
-	movs r0, #0x80\n\
-	strh r0, [r1]\n\
-	movs r0, #0x30\n\
-	bl PlaySound\n\
-	ldr r4, _080C7D8C @ =0x00001298\n\
-	ldr r1, _080C7D90 @ =gStaticMotionGraphics\n\
-	adds r0, r4, r1\n\
-	ldr r1, _080C7D94 @ =wStaticGraphicTilenums\n\
-	movs r5, #0xee\n\
-	lsls r5, r5, #1\n\
-	adds r1, r1, r5\n\
-	ldrh r1, [r1]\n\
-	ldrh r2, [r0, #6]\n\
-	lsrs r2, r2, #6\n\
-	subs r1, r1, r2\n\
-	lsls r1, r1, #5\n\
-	movs r2, #0x80\n\
-	lsls r2, r2, #9\n\
-	adds r1, r1, r2\n\
-	bl LoadGraphic\n\
-	ldr r3, _080C7D98 @ =gStaticMotionGraphics+12\n\
-	adds r4, r4, r3\n\
-	ldr r0, _080C7D9C @ =wStaticMotionPalIDs\n\
-	adds r0, r0, r5\n\
-	ldrh r1, [r0]\n\
-	ldrb r0, [r4, #7]\n\
-	subs r1, r1, r0\n\
-	lsls r1, r1, #5\n\
-	movs r0, #0x80\n\
-	lsls r0, r0, #2\n\
-	adds r1, r1, r0\n\
-	adds r0, r4, #0\n\
-	bl LoadPalette\n\
-	ldrb r0, [r7, #0xd]\n\
-	adds r0, #1\n\
-	strb r0, [r7, #0xd]\n\
-	b _080C7F52\n\
-	.align 2, 0\n\
-_080C7D8C: .4byte 0x00001298\n\
-_080C7D90: .4byte gStaticMotionGraphics\n\
-_080C7D94: .4byte wStaticGraphicTilenums\n\
-_080C7D98: .4byte gStaticMotionGraphics+12\n\
-_080C7D9C: .4byte wStaticMotionPalIDs\n\
-_080C7DA0:\n\
-	ldrb r1, [r7, #0x12]\n\
-	adds r0, r1, #1\n\
-	strb r0, [r7, #0x12]\n\
-	movs r0, #3\n\
-	ands r0, r1\n\
-	cmp r0, #1\n\
-	bls _080C7DCC\n\
-	mov r5, sb\n\
-	adds r5, #0x8c\n\
-	ldr r0, [r5]\n\
-	orrs r0, r6\n\
-	str r0, [r5]\n\
-	mov r4, sb\n\
-	adds r4, #0x90\n\
-	ldr r0, [r4]\n\
-	orrs r0, r6\n\
-	str r0, [r4]\n\
-	mov r0, sb\n\
-	bl PaintEntityWhite\n\
-	strb r6, [r7, #0x11]\n\
-	b _080C7DEE\n\
-_080C7DCC:\n\
-	mov r5, sb\n\
-	adds r5, #0x8c\n\
-	ldr r0, [r5]\n\
-	movs r1, #2\n\
-	rsbs r1, r1, #0\n\
-	ands r0, r1\n\
-	str r0, [r5]\n\
-	mov r4, sb\n\
-	adds r4, #0x90\n\
-	ldr r0, [r4]\n\
-	ands r0, r1\n\
-	str r0, [r4]\n\
-	mov r0, sb\n\
-	bl UpdateEntityPaletteID\n\
-	movs r0, #0\n\
-	strb r0, [r7, #0x11]\n\
-_080C7DEE:\n\
-	str r5, [sp, #8]\n\
-	str r4, [sp, #0xc]\n\
-	movs r1, #0x80\n\
-	adds r1, r1, r7\n\
-	mov sl, r1\n\
-	ldrh r0, [r1]\n\
-	cmp r0, #0x28\n\
-	bne _080C7E12\n\
-	ldr r0, [r7, #0x54]\n\
-	ldr r1, [r7, #0x58]\n\
-	str r0, [sp]\n\
-	str r1, [sp, #4]\n\
-	mov r0, sb\n\
-	mov r1, sp\n\
-	movs r2, #3\n\
-	movs r3, #0\n\
-	bl FUN_080c7984\n\
-_080C7E12:\n\
-	mov r2, sl\n\
-	ldrh r0, [r2]\n\
-	movs r1, #0x12\n\
-	bl __umodsi3\n\
-	lsls r0, r0, #0x10\n\
-	cmp r0, #0\n\
-	bne _080C7E6C\n\
-	ldr r3, _080C7F64 @ =RNG_0202f388\n\
-	mov r8, r3\n\
-	ldr r0, [r3]\n\
-	ldr r5, _080C7F68 @ =0x000343FD\n\
-	adds r1, r0, #0\n\
-	muls r1, r5, r1\n\
-	ldr r3, _080C7F6C @ =0x00269EC3\n\
-	adds r1, r1, r3\n\
-	lsls r1, r1, #1\n\
-	lsrs r6, r1, #1\n\
-	lsrs r1, r1, #0x11\n\
-	movs r4, #0x7f\n\
-	ands r1, r4\n\
-	movs r2, #0x40\n\
-	subs r1, r2, r1\n\
-	lsls r1, r1, #8\n\
-	ldr r0, [r7, #0x54]\n\
-	adds r0, r0, r1\n\
-	str r0, [sp]\n\
-	adds r0, r6, #0\n\
-	muls r0, r5, r0\n\
-	adds r0, r0, r3\n\
-	lsls r0, r0, #1\n\
-	lsrs r1, r0, #1\n\
-	mov r3, r8\n\
-	str r1, [r3]\n\
-	lsrs r0, r0, #0x11\n\
-	ands r0, r4\n\
-	subs r2, r2, r0\n\
-	lsls r2, r2, #8\n\
-	ldr r0, [r7, #0x58]\n\
-	adds r0, r0, r2\n\
-	str r0, [sp, #4]\n\
-	movs r0, #1\n\
-	mov r1, sp\n\
-	bl CreateSmoke\n\
-_080C7E6C:\n\
-	mov r1, sl\n\
-	ldrh r0, [r1]\n\
-	movs r1, #0x12\n\
-	bl __umodsi3\n\
-	lsls r0, r0, #0x10\n\
-	lsrs r0, r0, #0x10\n\
-	cmp r0, #9\n\
-	bne _080C7ED8\n\
-	ldr r2, _080C7F64 @ =RNG_0202f388\n\
-	mov r8, r2\n\
-	ldr r0, [r2]\n\
-	ldr r3, _080C7F68 @ =0x000343FD\n\
-	adds r1, r0, #0\n\
-	muls r1, r3, r1\n\
-	ldr r4, _080C7F6C @ =0x00269EC3\n\
-	adds r1, r1, r4\n\
-	lsls r1, r1, #1\n\
-	lsrs r6, r1, #1\n\
-	lsrs r1, r1, #0x11\n\
-	movs r5, #0x1f\n\
-	ands r1, r5\n\
-	movs r2, #0x10\n\
-	subs r1, r2, r1\n\
-	lsls r1, r1, #8\n\
-	ldr r0, [r7, #0x54]\n\
-	adds r0, r0, r1\n\
-	str r0, [sp]\n\
-	adds r0, r6, #0\n\
-	muls r0, r3, r0\n\
-	adds r0, r0, r4\n\
-	lsls r0, r0, #1\n\
-	lsrs r1, r0, #1\n\
-	lsrs r0, r0, #0x11\n\
-	ands r0, r5\n\
-	subs r2, r2, r0\n\
-	lsls r2, r2, #8\n\
-	ldr r0, [r7, #0x58]\n\
-	adds r0, r0, r2\n\
-	str r0, [sp, #4]\n\
-	muls r3, r1, r3\n\
-	adds r3, r3, r4\n\
-	lsls r3, r3, #1\n\
-	lsrs r0, r3, #1\n\
-	mov r1, r8\n\
-	str r0, [r1]\n\
-	lsrs r3, r3, #0x11\n\
-	lsls r3, r3, #0x18\n\
-	lsrs r3, r3, #0x18\n\
-	adds r0, r7, #0\n\
-	mov r1, sp\n\
-	movs r2, #2\n\
-	bl FUN_080c7984\n\
-_080C7ED8:\n\
-	mov r2, sl\n\
-	ldrh r0, [r2]\n\
-	movs r1, #0x12\n\
-	bl __umodsi3\n\
-	lsls r0, r0, #0x10\n\
-	cmp r0, #0\n\
-	bne _080C7EEE\n\
-	movs r0, #0x35\n\
-	bl PlaySound\n\
-_080C7EEE:\n\
-	mov r3, sl\n\
-	ldrh r0, [r3]\n\
-	movs r1, #6\n\
-	bl __umodsi3\n\
-	lsls r0, r0, #0x10\n\
-	cmp r0, #0\n\
-	bne _080C7F18\n\
-	ldr r0, [r7, #0x54]\n\
-	ldr r1, [r7, #0x58]\n\
-	str r0, [sp]\n\
-	str r1, [sp, #4]\n\
-	ldrb r3, [r7, #0x12]\n\
-	lsrs r3, r3, #1\n\
-	movs r0, #3\n\
-	ands r3, r0\n\
-	adds r0, r7, #0\n\
-	mov r1, sp\n\
-	movs r2, #1\n\
-	bl FUN_080c7984\n\
-_080C7F18:\n\
-	mov r1, sl\n\
-	ldrh r0, [r1]\n\
-	subs r0, #1\n\
-	strh r0, [r1]\n\
-	lsls r0, r0, #0x10\n\
-	ldr r1, _080C7F70 @ =0xFFFF0000\n\
-	cmp r0, r1\n\
-	bne _080C7F52\n\
-	ldr r2, [sp, #8]\n\
-	ldr r0, [r2]\n\
-	movs r1, #1\n\
-	orrs r0, r1\n\
-	str r0, [r2]\n\
-	ldr r3, [sp, #0xc]\n\
-	ldr r0, [r3]\n\
-	orrs r0, r1\n\
-	str r0, [r3]\n\
-	mov r0, sb\n\
-	bl PaintEntityWhite\n\
-	ldr r1, _080C7F74 @ =gVFXFnTable\n\
-	ldrb r0, [r7, #9]\n\
-	lsls r0, r0, #2\n\
-	adds r0, r0, r1\n\
-	movs r1, #2\n\
-	str r1, [r7, #0xc]\n\
-	ldr r0, [r0]\n\
-	ldr r0, [r0, #8]\n\
-	str r0, [r7, #0x14]\n\
-_080C7F52:\n\
-	add sp, #0x10\n\
-	pop {r3, r4, r5}\n\
-	mov r8, r3\n\
-	mov sb, r4\n\
-	mov sl, r5\n\
-	pop {r4, r5, r6, r7}\n\
-	pop {r0}\n\
-	bx r0\n\
-	.align 2, 0\n\
-_080C7F64: .4byte RNG_0202f388\n\
-_080C7F68: .4byte 0x000343FD\n\
-_080C7F6C: .4byte 0x00269EC3\n\
-_080C7F70: .4byte 0xFFFF0000\n\
-_080C7F74: .4byte gVFXFnTable\n\
- .syntax divided\n");
+// ボスの白い点滅の間隔を詰めていき, 詰まりきったら 128 フレームの間, 光の筋や煙, 誘爆, 火球を出し続ける
+static void BossExplosion_UpdateMain(BossExplosion* p) {
+  Boss* boss = (Boss*)p->owner;
+  switch (p->mode[1]) {
+    case 0: {
+      if (p->work[2] < ++p->work[3]) {
+        p->work[2]--;
+        p->work[3] = 0;
+        (boss->body).status |= BODY_STATUS_WHITE;
+        (boss->body).prevStatus |= BODY_STATUS_WHITE;
+        PaintEntityWhite((void*)boss);
+        p->work[1] = 1;
+      } else {
+        (boss->body).status &= ~BODY_STATUS_WHITE;
+        (boss->body).prevStatus &= ~BODY_STATUS_WHITE;
+        UpdateEntityPaletteID((void*)boss);
+        p->work[1] = 0;
+      }
+      if (p->work[2] <= 1) {
+        p->timer = 128;
+        PlaySound(SE_BOSS_EXPLODE);
+        LOAD_OBJECT_GRAPHIC(OM238_BOSS_EXPLOSION_LIGHT);
+        p->mode[1]++;
+      }
+      break;
+    }
+    case 1: {
+      Coords32 c;
+      if ((p->work[2]++ & 3) > 1) {
+        (boss->body).status |= BODY_STATUS_WHITE;
+        (boss->body).prevStatus |= BODY_STATUS_WHITE;
+        PaintEntityWhite((void*)boss);
+        p->work[1] = 1;
+      } else {
+        (boss->body).status &= ~BODY_STATUS_WHITE;
+        (boss->body).prevStatus &= ~BODY_STATUS_WHITE;
+        UpdateEntityPaletteID((void*)boss);
+        p->work[1] = 0;
+      }
+      if (p->timer == 40) {
+        c = p->pos;
+        BossExplosion_CreatePart((Entity*)boss, &c, BOSS_EXPLOSION_FIREBALL, 0);
+      }
+      if (p->timer % 18 == 0) {
+        c.x = p->pos.x + PIXEL(64 - (RANDOM(gRng) & 0x7F));
+        c.y = p->pos.y + PIXEL(64 - (RANDOM(gRng) & 0x7F));
+        CreateBattleVFX(BATTLE_VFX_EXPLOSION, &c);
+      }
+      if (p->timer % 18 == 9) {
+        c.x = p->pos.x + PIXEL(16 - (RANDOM(gRng) & 0x1F));
+        c.y = p->pos.y + PIXEL(16 - (RANDOM(gRng) & 0x1F));
+        BossExplosion_CreatePart((Entity*)p, &c, BOSS_EXPLOSION_MODE_2, RANDOM(gRng));
+      }
+      if (p->timer % 18 == 0) {
+        PlaySound(SE_UNK_35);
+      }
+      if (p->timer % 6 == 0) {
+        c = p->pos;
+        BossExplosion_CreatePart((Entity*)p, &c, BOSS_EXPLOSION_LIGHT, (p->work[2] >> 1) & 3);
+      }
+      if (--p->timer == 0xFFFF) {
+        (boss->body).status |= BODY_STATUS_WHITE;
+        (boss->body).prevStatus |= BODY_STATUS_WHITE;
+        PaintEntityWhite((void*)boss);
+        SET_VFX_ROUTINE(p, ENTITY_DIE);
+      }
+      break;
+    }
+  }
 }
 
-NAKED static void FUN_080c7f78(struct VFX* p) {
-  asm(".syntax unified\n\
-	push {r4, r5, lr}\n\
-	adds r4, r0, #0\n\
-	bl UpdateEntityAnim\n\
-	ldr r2, [r4, #0x64]\n\
-	movs r5, #0xff\n\
-	subs r1, r5, r2\n\
-	lsls r0, r1, #2\n\
-	adds r0, r0, r1\n\
-	lsls r0, r0, #4\n\
-	cmp r0, #0\n\
-	bge _080C7F92\n\
-	adds r0, #0xff\n\
-_080C7F92:\n\
-	asrs r0, r0, #8\n\
-	adds r3, r2, r0\n\
-	str r3, [r4, #0x64]\n\
-	ldr r2, [r4, #0x68]\n\
-	subs r1, r5, r2\n\
-	lsls r0, r1, #1\n\
-	adds r0, r0, r1\n\
-	lsls r0, r0, #2\n\
-	cmp r0, #0\n\
-	bge _080C7FA8\n\
-	adds r0, #0xff\n\
-_080C7FA8:\n\
-	asrs r0, r0, #8\n\
-	adds r0, r2, r0\n\
-	str r0, [r4, #0x68]\n\
-	adds r0, r4, #0\n\
-	adds r0, #0x50\n\
-	strh r3, [r0]\n\
-	ldr r0, [r4, #0x68]\n\
-	adds r1, r4, #0\n\
-	adds r1, #0x52\n\
-	strh r0, [r1]\n\
-	ldrb r0, [r4, #0x13]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #0x13]\n\
-	subs r1, #0x2e\n\
-	strb r0, [r1]\n\
-	ldrb r0, [r4, #0x12]\n\
-	subs r0, #1\n\
-	strb r0, [r4, #0x12]\n\
-	lsls r0, r0, #0x18\n\
-	lsrs r0, r0, #0x18\n\
-	cmp r0, #0xff\n\
-	bne _080C7FE6\n\
-	ldr r1, _080C7FEC @ =gVFXFnTable\n\
-	ldrb r0, [r4, #9]\n\
-	lsls r0, r0, #2\n\
-	adds r0, r0, r1\n\
-	movs r1, #2\n\
-	str r1, [r4, #0xc]\n\
-	ldr r0, [r0]\n\
-	ldr r0, [r0, #8]\n\
-	str r0, [r4, #0x14]\n\
-_080C7FE6:\n\
-	pop {r4, r5}\n\
-	pop {r0}\n\
-	bx r0\n\
-	.align 2, 0\n\
-_080C7FEC: .4byte gVFXFnTable\n\
- .syntax divided\n");
-}
-
-static void FUN_080c7ff0(struct VFX* p) {
+static void BossExplosion_UpdateLight(BossExplosion* p) {
   UpdateSpriteAnimation(p);
-  (p->s).coord.x += (p->s).d.x;
-  (p->s).coord.y += (p->s).d.y;
+  UNK_COORD(p)->x += Q8_MUL(0xFF - UNK_COORD(p)->x, Q8(0.313));
+  UNK_COORD(p)->y += Q8_MUL(0xFF - UNK_COORD(p)->y, Q8(0.05));
+  (p->spr).mag.x = UNK_COORD(p)->x;
+  (p->spr).mag.y = UNK_COORD(p)->y;
+  p->work[3]++;
+  p->angle = p->work[3];
+  p->work[2]--;
+  if (p->work[2] == 0xFF) SET_VFX_ROUTINE(p, ENTITY_DIE);
+}
+
+static void BossExplosion_UpdateMode2(BossExplosion* p) {
+  UpdateSpriteAnimation(p);
+  p->pos.x += VELOCITY(p)->x;
+  p->pos.y += VELOCITY(p)->y;
   if (IsSpriteAnimEnd(p)) SET_VFX_ROUTINE(p, ENTITY_DIE);
 }
 
-NAKED static void updateFireball(struct VFX* p) {
-  asm(".syntax unified\n\
-	push {r4, r5, lr}\n\
-	adds r4, r0, #0\n\
-	ldr r5, [r4, #0x28]\n\
-	bl UpdateEntityAnim\n\
-	adds r2, r4, #0\n\
-	adds r2, #0x50\n\
-	ldrh r1, [r2]\n\
-	ldr r0, _080C807C @ =0x000001FF\n\
-	cmp r1, r0\n\
-	bhi _080C8054\n\
-	adds r0, r1, #4\n\
-	strh r0, [r2]\n\
-	adds r1, r4, #0\n\
-	adds r1, #0x52\n\
-	ldrh r0, [r1]\n\
-	adds r0, #4\n\
-	strh r0, [r1]\n\
-_080C8054:\n\
-	ldrb r0, [r5, #0xc]\n\
-	cmp r0, #4\n\
-	bne _080C8074\n\
-	ldr r1, _080C8080 @ =gVFXFnTable\n\
-	ldrb r0, [r4, #9]\n\
-	lsls r0, r0, #2\n\
-	adds r0, r0, r1\n\
-	movs r1, #2\n\
-	str r1, [r4, #0xc]\n\
-	ldr r0, [r0]\n\
-	ldr r0, [r0, #8]\n\
-	str r0, [r4, #0x14]\n\
-	ldrb r1, [r4, #0xa]\n\
-	movs r0, #0xfe\n\
-	ands r0, r1\n\
-	strb r0, [r4, #0xa]\n\
-_080C8074:\n\
-	pop {r4, r5}\n\
-	pop {r0}\n\
-	bx r0\n\
-	.align 2, 0\n\
-_080C807C: .4byte 0x000001FF\n\
-_080C8080: .4byte gVFXFnTable\n\
-   .syntax divided\n");
+static void BossExplosion_UpdateFireball(BossExplosion* p) {
+  Entity* boss = p->owner;
+  UpdateSpriteAnimation(p);
+  if ((p->spr).mag.x < Q8(2)) {
+    (p->spr).mag.x += Q8(1) / 64;
+    (p->spr).mag.y += Q8(1) / 64;
+  }
+  if (boss->mode[0] == ENTITY_EXIT) {
+    SET_VFX_ROUTINE(p, ENTITY_DIE);
+    p->flags &= ~DISPLAY;
+  }
 }
 
-// --------------------------------------------
-
-NAKED static void FUN_080c8084(struct VFX* p) {
-  asm(".syntax unified\n\
-	push {r4, r5, r6, lr}\n\
-	adds r5, r0, #0\n\
-	ldr r6, [r5, #0x28]\n\
-	ldrb r0, [r5, #0xe]\n\
-	adds r1, r0, #0\n\
-	cmp r1, #0\n\
-	bne _080C8098\n\
-	strb r1, [r5, #0x12]\n\
-	adds r0, #1\n\
-	strb r0, [r5, #0xe]\n\
-_080C8098:\n\
-	ldrb r1, [r5, #0x12]\n\
-	adds r0, r1, #1\n\
-	strb r0, [r5, #0x12]\n\
-	movs r0, #3\n\
-	ands r0, r1\n\
-	cmp r0, #1\n\
-	bls _080C80C4\n\
-	adds r1, r6, #0\n\
-	adds r1, #0x8c\n\
-	ldr r0, [r1]\n\
-	movs r4, #1\n\
-	orrs r0, r4\n\
-	str r0, [r1]\n\
-	adds r1, #4\n\
-	ldr r0, [r1]\n\
-	orrs r0, r4\n\
-	str r0, [r1]\n\
-	adds r0, r6, #0\n\
-	bl PaintEntityWhite\n\
-	strb r4, [r5, #0x11]\n\
-	b _080C80E4\n\
-_080C80C4:\n\
-	adds r1, r6, #0\n\
-	adds r1, #0x8c\n\
-	ldr r0, [r1]\n\
-	movs r2, #2\n\
-	rsbs r2, r2, #0\n\
-	ands r0, r2\n\
-	str r0, [r1]\n\
-	adds r1, #4\n\
-	ldr r0, [r1]\n\
-	ands r0, r2\n\
-	str r0, [r1]\n\
-	adds r0, r6, #0\n\
-	bl UpdateEntityPaletteID\n\
-	movs r0, #0\n\
-	strb r0, [r5, #0x11]\n\
-_080C80E4:\n\
-	ldrb r2, [r6, #0xc]\n\
-	cmp r2, #4\n\
-	bne _080C8102\n\
-	ldrb r1, [r5, #0xa]\n\
-	movs r0, #0xfe\n\
-	ands r0, r1\n\
-	strb r0, [r5, #0xa]\n\
-	ldr r1, _080C8108 @ =gVFXFnTable\n\
-	ldrb r0, [r5, #9]\n\
-	lsls r0, r0, #2\n\
-	adds r0, r0, r1\n\
-	str r2, [r5, #0xc]\n\
-	ldr r0, [r0]\n\
-	ldr r0, [r0, #0x10]\n\
-	str r0, [r5, #0x14]\n\
-_080C8102:\n\
-	pop {r4, r5, r6}\n\
-	pop {r0}\n\
-	bx r0\n\
-	.align 2, 0\n\
-_080C8108: .4byte gVFXFnTable\n\
-   .syntax divided\n");
+static void BossExplosion_DeinitMain(BossExplosion* p) {
+  Boss* boss = (Boss*)p->owner;
+  if (p->mode[2] == 0) {
+    p->work[2] = 0;
+    p->mode[2]++;
+  }
+  if ((p->work[2]++ & 3) > 1) {
+    (boss->body).status |= BODY_STATUS_WHITE;
+    (boss->body).prevStatus |= BODY_STATUS_WHITE;
+    PaintEntityWhite((void*)boss);
+    p->work[1] = 1;
+  } else {
+    (boss->body).status &= ~BODY_STATUS_WHITE;
+    (boss->body).prevStatus &= ~BODY_STATUS_WHITE;
+    UpdateEntityPaletteID((void*)boss);
+    p->work[1] = 0;
+  }
+  if (boss->mode[0] == ENTITY_EXIT) {
+    p->flags &= ~DISPLAY;
+    SET_VFX_ROUTINE(p, ENTITY_EXIT);
+  }
 }
 
-static void FUN_080c810c(struct VFX* p) { SET_VFX_ROUTINE(p, ENTITY_EXIT); }
+static void BossExplosion_DeinitLight(BossExplosion* p) { SET_VFX_ROUTINE(p, ENTITY_EXIT); }
 
-static void FUN_080c8124(struct VFX* p) { SET_VFX_ROUTINE(p, ENTITY_EXIT); }
+static void BossExplosion_DeinitMode2(BossExplosion* p) { SET_VFX_ROUTINE(p, ENTITY_EXIT); }
 
-static void deleteFireball(struct VFX* p) { SET_VFX_ROUTINE(p, ENTITY_EXIT); }
+static void BossExplosion_DeinitFireball(BossExplosion* p) { SET_VFX_ROUTINE(p, ENTITY_EXIT); }

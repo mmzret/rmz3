@@ -1,334 +1,247 @@
-#include "collision.h"
+#include "entity_pool.h"
+#include "game/minigame.h"
 #include "global.h"
-#include "overworld.h"
-#include "physics.h"
+#include "hitbox.h"
+#include "player.h"
+#include "player/minigame.h"
+#include "stagerun.h"
+#include "vfx.h"
+#include "vfx/player.h"
 #include "weapon.h"
-#include "zero.h"
+#include "world.h"
 
-static const struct Collision sCollisions[3];
-static const u8 sInitModes[4];
+// ミニゲームで操作するファーブニル
+// see src/game/minigame/fefnir.c
 
-static void Fefnir_Init(struct Zero* z);
-static void Fefnir_Update(struct Zero* z);
-static void Fefnir_Die(struct Zero* z);
-
-// clang-format off
-const ZeroRoutine gFefnirRoutine = {
-  [ENTITY_INIT] =       (void*)Fefnir_Init,
-  [ENTITY_UPDATE] =     (void*)Fefnir_Update,
-  [ENTITY_DIE]  =       (void*)Fefnir_Die,
-  [ENTITY_DISAPPEAR] =  (void*)RemovePlayer,
-  [ENTITY_EXIT] =       (void*)DeleteEntity,
+// ファーブニルの動き (mode[1]), FefnirMini_Update の 2 つの関数表の添字
+enum FefnirMiniMode {
+  FEFNIR_MINI_STAND,     // 立っている, 十字キーの左右でダッシュし, B ボタンで撃つ
+  FEFNIR_MINI_DASH,      // 十字キーの左右を押している間ダッシュする, 離すと立ち, B ボタンで撃つ
+  FEFNIR_MINI_ATTACK,    // 左右の手から交互に撃つ
+  FEFNIR_MINI_DEFEATED,  // 荷物を持ち去られて倒れる
 };
-// clang-format on
 
-void CreatePlayerFefnir(struct MinigameState* q, s32 x, s32 y) {
-  struct Entity* p = AllocPlayer();
+static const HitboxDef sFefnirMiniHitboxDefs[3];
+static const u8 sFefnirMiniInitModes[4];
+
+static void FefnirMini_Init(Player*);
+static void FefnirMini_Update(Player*);
+static void FefnirMini_Die(Player*);
+
+const PlayerRoutine gFefnirMiniRoutine = {
+    [ENTITY_INIT] = (void*)FefnirMini_Init,
+    [ENTITY_UPDATE] = (void*)FefnirMini_Update,
+    [ENTITY_DIE] = (void*)FefnirMini_Die,
+    [ENTITY_DISAPPEAR] = (void*)RemovePlayer,
+    [ENTITY_EXIT] = (void*)DeleteEntity,
+};
+
+void CreatePlayerFefnir(MinigameState* q, s32 x, s32 y) {
+  Entity* p = Player_Alloc();
   if (p != NULL) {
     p->renderPrio = 16;
-    INIT_PLAYER_ROUTINE(p, 1);
+    INIT_PLAYER_ROUTINE(p, PLAYER_MINIGAME_FEFNIR);
     p->work[0] = 0;
-    p->coord.x = x, p->coord.y = y;
-    p->unk_28 = (void*)q;
+    p->pos.x = x, p->pos.y = y;
+    p->owner = (void*)q;
   }
 }
 
-static void onCollision(struct Body* body UNUSED, Coords32* r1 UNUSED, Coords32* r2 UNUSED) { return; }
+static void FefnirMini_OnHit(HitboxBody* body, Coords32* r1, Coords32* r2) {}
 
-static void Fefnir_Init(struct Zero* z) {
-  SET_PLAYER_ROUTINE(z, ENTITY_UPDATE);
-  (z->s).mode[1] = sInitModes[(z->s).work[0]];
+static void FefnirMini_Init(Player* p) {
+  SET_PLAYER_ROUTINE(p, ENTITY_UPDATE);
+  p->mode[1] = sFefnirMiniInitModes[p->work[0]];
 
-  (z->s).flags |= FLIPABLE;
-  (z->s).flags |= DISPLAY;
-  InitNonAffineMotion(&z->s);
-  ResetDynamicMotion(&z->s);
-  INIT_BODY(z, &sCollisions[0], 6, onCollision);
-  (z->s).work[3] = 0;
-  (z->s).coord.y = FUN_0800a05c((z->s).coord.x, (z->s).coord.y);
-  Fefnir_Update(z);
+  p->flags |= FLIPABLE;
+  p->flags |= DISPLAY;
+  EnableSpriteAnimation_Normal(p);
+  SetSpriteTableChara(p);
+  INIT_BODY(p, &sFefnirMiniHitboxDefs[0], 6, FefnirMini_OnHit);
+  p->work[3] = 0;
+  p->pos.y = Collision_FindFloorYTilesOnly(p->pos.x, p->pos.y);
+
+  FefnirMini_Update(p);
 }
 
-// --------------------------------------------
+static void FefnirMini_Mode0Input(Player*);
+static void FefnirMini_Mode1Input(Player*);
+static void FefnirMini_NoInput(Player*);
 
-static void FUN_08034744(struct Zero* z);
-static void FUN_08034774(struct Zero* z);
-static void nop_08034740(struct Zero* z);
+static void FefnirMini_Mode0(Player*);
+static void FefnirMini_Mode1(Player*);
+static void FefnirMini_Mode2(Player*);
+static void FefnirMini_Mode3(Player*);
 
-static void FUN_080347a0(struct Zero* z);
-static void fefnir_080347f0(struct Zero* z);
-static void fefnir_080348bc(struct Zero* z);
-static void fefnir_08034974(struct Zero* z);
-
-static void Fefnir_Update(struct Zero* z) {
-  static const ZeroFunc sUpdates1[4] = {
-      FUN_08034744,
-      FUN_08034774,
-      nop_08034740,
-      nop_08034740,
+static void FefnirMini_Update(Player* p) {
+  static const PlayerFunc sFefnirMiniUpdates1[4] = {
+      FefnirMini_Mode0Input,
+      FefnirMini_Mode1Input,
+      FefnirMini_NoInput,
+      FefnirMini_NoInput,
   };
-  static const ZeroFunc sUpdates2[4] = {
-      FUN_080347a0,
-      fefnir_080347f0,
-      fefnir_080348bc,
-      fefnir_08034974,
+  static const PlayerFunc sFefnirMiniUpdates2[4] = {
+      FefnirMini_Mode0,
+      FefnirMini_Mode1,
+      FefnirMini_Mode2,
+      FefnirMini_Mode3,
   };
 
-  struct MinigameState* s = (struct MinigameState*)(z->s).unk_28;
-  if ((s->unk_00[0x2F] != 0) && ((z->s).mode[1] != 3)) {
-    (z->s).mode[1] = 3;
-    (z->s).mode[2] = 0;
+  FefnirMinigameState* s = (FefnirMinigameState*)p->owner;
+  if ((s->cargoLost != 0) && (p->mode[1] != FEFNIR_MINI_DEFEATED)) {
+    p->mode[1] = FEFNIR_MINI_DEFEATED, p->mode[2] = 0;
   }
-  (sUpdates1[(z->s).mode[1]])(z);
-  (sUpdates2[(z->s).mode[1]])(z);
-  if ((z->s).coord.x <= PIXEL(9852)) {
-    (z->s).coord.x = PIXEL(9852);
-    (z->s).d.x = 0;
+  (sFefnirMiniUpdates1[p->mode[1]])(p);
+  (sFefnirMiniUpdates2[p->mode[1]])(p);
+  if (p->pos.x <= PIXEL(9852)) {
+    p->pos.x = PIXEL(9852);
+    VELOCITY(p)->x = 0;
   }
-  if ((z->s).coord.x >= PIXEL(10068)) {
-    (z->s).coord.x = PIXEL(10068);
-    (z->s).d.x = 0;
-  }
-}
-
-// --------------------------------------------
-
-static void Fefnir_Die(struct Zero* z) {
-  SET_PLAYER_ROUTINE(z, ENTITY_EXIT);
-  return;
-}
-
-// --------------------------------------------
-
-static void nop_08034740(struct Zero* z) {
-  // nop
-  return;
-}
-
-static void FUN_08034744(struct Zero* z) {
-  struct MinigameState* p = (struct MinigameState*)(z->s).unk_28;
-  if ((*(u16*)&p->unk_00[24]) & 0x30) {
-    (z->s).mode[1] = 1;
-    (z->s).mode[2] = 0;
-  }
-  if ((*(u16*)&p->unk_00[26]) & 0x02) {
-    (z->s).mode[1] = 2;
-    (z->s).mode[2] = 0;
+  if (p->pos.x >= PIXEL(10068)) {
+    p->pos.x = PIXEL(10068);
+    VELOCITY(p)->x = 0;
   }
 }
 
-static void FUN_08034774(struct Zero* z) {
-  struct MinigameState* p = (struct MinigameState*)(z->s).unk_28;
-  if (((*(u16*)&p->unk_00[24]) & 0x30) == 0) {
-    (z->s).mode[1] = 0;
-    (z->s).mode[2] = 0;
+static void FefnirMini_Die(Player* p) { SET_PLAYER_ROUTINE(p, ENTITY_EXIT); }
+
+static void FefnirMini_NoInput(Player* _) {}
+
+static void FefnirMini_Mode0Input(Player* p) {
+  FefnirMinigameState* s = (FefnirMinigameState*)p->owner;
+  if (s->input & (DPAD_RIGHT | DPAD_LEFT)) {
+    p->mode[1] = FEFNIR_MINI_DASH, p->mode[2] = 0;
   }
-  if ((*(u16*)&p->unk_00[26]) & 0x02) {
-    (z->s).mode[1] = 2;
-    (z->s).mode[2] = 0;
+  if (s->pressed & B_BUTTON) {
+    p->mode[1] = FEFNIR_MINI_ATTACK, p->mode[2] = 0;
   }
 }
 
-static void FUN_080347a0(struct Zero* z) {
-  switch ((z->s).mode[2]) {
+static void FefnirMini_Mode1Input(Player* p) {
+  FefnirMinigameState* s = (FefnirMinigameState*)p->owner;
+  if (!(s->input & (DPAD_RIGHT | DPAD_LEFT))) {
+    p->mode[1] = FEFNIR_MINI_STAND, p->mode[2] = 0;
+  }
+  if (s->pressed & B_BUTTON) {
+    p->mode[1] = FEFNIR_MINI_ATTACK, p->mode[2] = 0;
+  }
+}
+
+static void FefnirMini_Mode0(Player* p) {
+  switch (p->mode[2]) {
     case 0: {
-      (z->s).spr.xflip = FALSE;
-      (z->s).spr.oam.xflip = FALSE;
-      (z->s).flags &= ~X_FLIP;
-      GotoMotion(&z->s, MOTION(DM161_FEFNIR, 23), 9, 4);
-      (z->s).mode[2]++;
+      SET_FACING_2(p, FALSE);
+      GotoSpriteAnimation(p, MOTION(CM161_FEFNIR, 23), 9, 4);
+      p->mode[2]++;
       FALLTHROUGH;
     }
     case 1: {
-      UpdateSpriteAnimation(z);
+      UpdateSpriteAnimation(p);
       break;
     }
   }
 }
 
-NAKED static void fefnir_080347f0(struct Zero* z) {
-  asm(".syntax unified\n\
-	push {r4, r5, r6, lr}\n\
-	adds r4, r0, #0\n\
-	ldr r6, [r4, #0x28]\n\
-	ldrb r5, [r4, #0xe]\n\
-	cmp r5, #0\n\
-	beq _08034802\n\
-	cmp r5, #1\n\
-	beq _08034828\n\
-	b _080348B6\n\
-_08034802:\n\
-	adds r0, r4, #0\n\
-	adds r0, #0x54\n\
-	ldrh r2, [r6, #0x18]\n\
-	lsrs r2, r2, #4\n\
-	movs r1, #1\n\
-	ands r2, r1\n\
-	movs r1, #0\n\
-	bl CreateParticle\n\
-	ldr r1, _0803487C @ =0x0000A10C\n\
-	adds r0, r4, #0\n\
-	movs r2, #4\n\
-	movs r3, #4\n\
-	bl GotoMotion\n\
-	strb r5, [r4, #0x12]\n\
-	ldrb r0, [r4, #0xe]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #0xe]\n\
-_08034828:\n\
-	ldrb r0, [r4, #0x12]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #0x12]\n\
-	ldrb r0, [r4, #0x12]\n\
-	movs r1, #3\n\
-	bl __umodsi3\n\
-	lsls r0, r0, #0x18\n\
-	cmp r0, #0\n\
-	bne _0803484C\n\
-	adds r0, r4, #0\n\
-	adds r0, #0x54\n\
-	ldrh r2, [r6, #0x18]\n\
-	lsrs r2, r2, #4\n\
-	movs r1, #1\n\
-	ands r2, r1\n\
-	bl CreateParticle\n\
-_0803484C:\n\
-	ldrh r1, [r6, #0x18]\n\
-	movs r0, #0x20\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	beq _08034884\n\
-	ldr r0, [r4, #0x54]\n\
-	ldr r1, _08034880 @ =0xFFFFFD00\n\
-	adds r0, r0, r1\n\
-	str r0, [r4, #0x54]\n\
-	adds r1, r4, #0\n\
-	adds r1, #0x4c\n\
-	movs r0, #0\n\
-	strb r0, [r1]\n\
-	adds r2, r4, #0\n\
-	adds r2, #0x4a\n\
-	ldrb r1, [r2]\n\
-	subs r0, #0x11\n\
-	ands r0, r1\n\
-	strb r0, [r2]\n\
-	ldrb r1, [r4, #0xa]\n\
-	movs r0, #0xef\n\
-	ands r0, r1\n\
-	b _080348AE\n\
-	.align 2, 0\n\
-_0803487C: .4byte 0x0000A10C\n\
-_08034880: .4byte 0xFFFFFD00\n\
-_08034884:\n\
-	movs r0, #0x10\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	beq _080348B0\n\
-	ldr r0, [r4, #0x54]\n\
-	movs r1, #0xc0\n\
-	lsls r1, r1, #2\n\
-	adds r0, r0, r1\n\
-	str r0, [r4, #0x54]\n\
-	adds r1, r4, #0\n\
-	adds r1, #0x4c\n\
-	movs r0, #1\n\
-	strb r0, [r1]\n\
-	adds r2, r4, #0\n\
-	adds r2, #0x4a\n\
-	ldrb r0, [r2]\n\
-	movs r1, #0x10\n\
-	orrs r0, r1\n\
-	strb r0, [r2]\n\
-	ldrb r0, [r4, #0xa]\n\
-	orrs r0, r1\n\
-_080348AE:\n\
-	strb r0, [r4, #0xa]\n\
-_080348B0:\n\
-	adds r0, r4, #0\n\
-	bl UpdateEntityAnim\n\
-_080348B6:\n\
-	pop {r4, r5, r6}\n\
-	pop {r0}\n\
-	bx r0\n\
- .syntax divided\n");
+// 押している向きへダッシュし, 3 フレームごとに砂煙を出す
+static void FefnirMini_Mode1(Player* p) {
+  FefnirMinigameState* s = (FefnirMinigameState*)p->owner;
+  switch (p->mode[2]) {
+    case 0: {
+      CreatePlayerVFX(&p->pos, PLAYER_VFX_DASH_START, (s->input >> 4) & 1);
+      GotoSpriteAnimation(p, MOTION(CM161_FEFNIR, 12), 4, 4);
+      p->work[2] = 0;
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      p->work[2]++;
+      if (p->work[2] % 3 == 0) {
+        CreatePlayerVFX(&p->pos, PLAYER_VFX_DASH_DUST, (s->input >> 4) & 1);
+      }
+      if (s->input & DPAD_LEFT) {
+        p->pos.x -= PIXEL(3);
+        SET_FACING_2(p, FALSE);
+      } else if (s->input & DPAD_RIGHT) {
+        p->pos.x += PIXEL(3);
+        SET_FACING_2(p, TRUE);
+      }
+      UpdateSpriteAnimation(p);
+      break;
+    }
+  }
 }
 
-static void fefnir_080348bc(struct Zero* z) {
-  switch ((z->s).mode[2]) {
+static void FefnirMini_Mode2(Player* p) {
+  switch (p->mode[2]) {
     case 0: {
       PlaySound(SE_FEFNIR_ATK);
-      (z->s).spr.xflip = FALSE;
-      (z->s).spr.oam.xflip = FALSE;
-      (z->s).flags &= ~X_FLIP;
-      if ((z->s).work[3] != 0) {
-        SetSpriteAnimation(z, MOTION(DM161_FEFNIR, 25));
-        CreateWeapon6((z->s).coord.x + PIXEL(9), (z->s).coord.y - PIXEL(76));
+      SET_FACING_2(p, FALSE);
+      if (p->work[3] != 0) {
+        SetSpriteAnimation(p, MOTION(CM161_FEFNIR, 25));
+        CreateMinigameFireball(p->pos.x + PIXEL(9), p->pos.y - PIXEL(76));
       } else {
-        SetSpriteAnimation(z, MOTION(DM161_FEFNIR, 24));
-        CreateWeapon6((z->s).coord.x - PIXEL(9), (z->s).coord.y - PIXEL(76));
+        SetSpriteAnimation(p, MOTION(CM161_FEFNIR, 24));
+        CreateMinigameFireball(p->pos.x - PIXEL(9), p->pos.y - PIXEL(76));
       }
-      (z->s).work[2] = (z->s).work[3] * 6 + 8;
-      (z->s).work[3] ^= 1;
-      (z->s).mode[2]++;
+      p->work[2] = p->work[3] * 6 + 8;
+      p->work[3] ^= 1;
+      p->mode[2]++;
       FALLTHROUGH;
     }
     case 1: {
-      UpdateSpriteAnimation(z);
-      (z->s).work[2]--;
-      if ((z->s).work[2] == 0) {
-        (z->s).mode[1] = 0;
-        (z->s).mode[2] = 0;
+      UpdateSpriteAnimation(p);
+      p->work[2]--;
+      if (p->work[2] == 0) {
+        p->mode[1] = FEFNIR_MINI_STAND, p->mode[2] = 0;
       }
       break;
     }
   }
 }
 
-static void fefnir_08034974(struct Zero* z) {
-  switch ((z->s).mode[2]) {
+static void FefnirMini_Mode3(Player* p) {
+  switch (p->mode[2]) {
     case 0: {
       PlaySound(SE_FEFNIR_DAMAGE);
-      SetSpriteAnimation(z, MOTION(DM161_FEFNIR, 27));
-      (z->s).mode[2]++;
+      SetSpriteAnimation(p, MOTION(CM161_FEFNIR, 27));
+      p->mode[2]++;
       FALLTHROUGH;
     }
     case 1: {
-      UpdateSpriteAnimation(z);
+      UpdateSpriteAnimation(p);
       break;
     }
   }
 }
 
-// --------------------------------------------
-
-static const struct Collision sCollisions[3] = {
+static const HitboxDef sFefnirMiniHitboxDefs[3] = {
     {
-      kind : DRP,
-      faction : FACTION_ALLY,
-      LAYER(0xFFFFFFFF),
-      hitzone : 0x00,
-      hardness : HARDNESS_B3,
-      remaining : 0,
-      range : {PIXEL(0), PIXEL(0), PIXEL(8), PIXEL(8)},
-    },
+     kind : HITBOX_HURT,
+     faction : FACTION_ALLY,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 0x00,
+     hardness : HARDNESS_B3,
+     remaining : 0,
+     range : {PIXEL(0), PIXEL(0), PIXEL(8), PIXEL(8)},
+     },
     {
-      kind : DDP,
-      faction : FACTION_ALLY,
-      damage : 2,
-      hitzone : 0x00,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {PIXEL(0), PIXEL(0), PIXEL(32), PIXEL(32)},
-    },
+     kind : HITBOX_ATTACK,
+     faction : FACTION_ALLY,
+     damage : 2,
+     hitzone : 0x00,
+     remaining : 1,
+     layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+     range : {PIXEL(0), PIXEL(0), PIXEL(32), PIXEL(32)},
+     },
     {
-      kind : DRP,
-      faction : FACTION_ALLY,
-      LAYER(0xFFFFFFFF),
-      hitzone : 0x01,
-      hardness : HARDNESS_B3,
-      remaining : 0,
-      range : {PIXEL(0), PIXEL(0), PIXEL(32), PIXEL(32)},
-    },
+     kind : HITBOX_HURT,
+     faction : FACTION_ALLY,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 0x01,
+     hardness : HARDNESS_B3,
+     remaining : 0,
+     range : {PIXEL(0), PIXEL(0), PIXEL(32), PIXEL(32)},
+     },
 };
 
-static const u8 sInitModes[4] = {0, 0, 0, 0};
+static const u8 sFefnirMiniInitModes[4] = {0, 0, 0, 0};

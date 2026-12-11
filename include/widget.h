@@ -1,22 +1,24 @@
-#ifndef GUARD_RMZ3_WIDGET_H
-#define GUARD_RMZ3_WIDGET_H
+#ifndef __INCLUDE_WIDGET_H__
+#define __INCLUDE_WIDGET_H__
 
-#include "entity/entity.h"
+#include "entity.h"
+#include "entity_macros.h"
 #include "types.h"
 
+// Entity.kind = 9(ENTITY_WIDGET), ウィジェット(メニュー画面のUIパーツ)
 struct Widget {
-  struct Entity s;
-  u8 props[16];
+  ENTITY_HDR;     // 0x00
+  ENTITY_SPRITE;  // 0x28
+  u8 buffer[16];  // 0x74
 };  // 132 bytes
+static_assert(sizeof(struct Widget) == 132);
 
-// --------------------------------------------
+extern EntityHeader* gWidgetHeaderPtr;
+extern Widget gWidgets[64];
 
-extern struct Widget gWidgets[64];
+void InitWidgetHeader(EntityHeader* h, Widget* p, s16 len);
 
-struct EntityHeader;
-extern struct EntityHeader* gWidgetHeaderPtr;
-
-typedef void (*WidgetFunc)(struct Widget*);
+typedef void (*WidgetFunc)(Widget*);
 typedef WidgetFunc WidgetRoutine[5];
 extern const WidgetRoutine* const gWidgetFnTable[14];
 
@@ -29,8 +31,8 @@ extern const WidgetRoutine* const gWidgetFnTable[14];
 
 struct GameState;
 
-void DeleteWidget(struct Entity* w);
-struct Widget* CreateElfIcon(struct GameState* g);
-struct Widget* CreateElfMenuItem(struct GameState* g, u8 row, u8 r2);
+void DeleteWidget(Entity* w);
+Widget* CreateElfIcon(struct GameState* g);
+Widget* CreateElfMenuItem(struct GameState* g, u8 row, u8 unused);
 
-#endif  // GUARD_RMZ3_WIDGET_H
+#endif  // __INCLUDE_WIDGET_H__

@@ -1,19 +1,20 @@
-#ifndef GUARD_RMZ3_MOD_H
-#define GUARD_RMZ3_MOD_H
+#ifndef __INCLUDE_MOD_H__
+#define __INCLUDE_MOD_H__
 
 #include "gba/gba.h"
 
 // 改造カード
 
 #define MOD_FLAG_START ((7 << 3) + 7)
+#define MOD_COUNT 120  // 効果の数, カードで使われているのは 80 個で残りは未使用
 
-// SystemSavedata.flags の bit63 以降
+// SystemSaveData.flags の bit63 以降
 enum ModID {
   MOD_0 = MOD_FLAG_START,  // flags[7] bit7
   MOD_PLANT,               // 8: ベースに鉢植えが置かれる
   MOD_09,                  // 9: ???
   MOD_SABER_ATK1,          // 10: Saber atk +1
-  MOD_11,                  // 11: ???
+  MOD_P_HUNTER,            // 11: Pantheon Hunter HP +4
   MOD_P_GUARDIAN_HP4,      // 12: Pantheon Guardian HP +4
   MOD_13,                  // 13: ???
   MOD_14,                  // 14: ???
@@ -22,7 +23,7 @@ enum ModID {
   MOD_16,              // 16: ???
   MOD_ALOUETTE_DRESS,  // 17: Alouette dress
   MOD_ARCHIM_ATK1,     // 18: Archim atk +1
-  MOD_DAMAGE_50P,      // 19: Zero damage 1/2
+  MOD_DAMAGE_50P,      // 19: カード 041, 受けるダメージが半分
   MOD_20,
   MOD_21,
   MOD_22,
@@ -84,18 +85,18 @@ enum ModID {
   // 72..
   MOD_ARCHIM_ATK3,  // 72: Archim atk +3
   MOD_73,           // Hacker Elf looks
-  MOD_74,           // Crossbyne HP +4
-  MOD_75,           // Pantheon Base HP +4
+  MOD_CROSSBYNE,    // Crossbyne HP +4
+  MOD_P_BASE,       // Pantheon Base HP +4
   MOD_BUSTER_ATK3,  // 76: Buster atk +3
   MOD_77,
   MOD_78,
   MOD_79,
   // 80..
-  MOD_80,  // Pantheon Aqua HP +4
+  MOD_P_AQUA,  // 80: Pantheon Aqua HP +4
   MOD_81,
-  MOD_82,  // Lilies
+  MOD_LILIES,  // 82: ベースにユリの花が置かれる
   MOD_83,
-  MOD_FLYING_FISH,  // 84: Fish
+  MOD_FLYING_FISH,  // 84: カード 070, ベースの港に飛び魚が出る
   MOD_ROD_ATK3,     // 85: Rod atk +3
   MOD_86,           // 32EC(Room 3A)
   MOD_87,           // 52EC(Room 3B)
@@ -103,47 +104,47 @@ enum ModID {
   MOD_ARCHIM_ATK4,  // 88: Archim atk +4
   MOD_SABER_ATK2,   // 89: Saber atk +2
   MOD_90,           // bit 2: 40EC(Room 3C)
-  MOD_91,           // bit 3: Pantheon Bomber HP +4
+  MOD_P_BOMBER,     // bit 3: Pantheon Bomber HP +4
   MOD_92,           // bit 4: 32EC(3F)
   MOD_93,           // bit 5: 52EC(Room 3D)
-  MOD_94,           // bit 6: Pantheon Aqua Mod HP +16
-  MOD_95,           // bit 7: ???
+  MOD_94,           // bit 6: ???
+  MOD_P_AQUA_MOD,   // bit 7: Pantheon Aqua Mod HP +16
   // 96..
-  MOD_96,          // bit 0: ???
-  MOD_SABER_ATK3,  // 97: Saber atk +3
-  MOD_98,          // bit 2: ???
-  MOD_99,          // bit 3: Purple Nerple HP +4
-  MOD_100,         // bit 4: Shell Crawler HP +4
-  MOD_101,         // bit 5: Icebon HP +4
-  MOD_102,         // bit 6: Generator Cannon HP +4
-  MOD_103,         // bit 7: Claveker HP +4
+  MOD_96,                // bit 0: ???
+  MOD_SABER_ATK3,        // 97: Saber atk +3
+  MOD_98,                // bit 2: ???
+  MOD_PURPLE_NERPLE,     // bit 3: Purple Nerple HP +4
+  MOD_SHELLCRAWLER,      // bit 4: Shell Crawler HP +4
+  MOD_ICEBON,            // bit 5: Icebon HP +4
+  MOD_GENERATOR_CANNON,  // bit 6: Generator Cannon HP +4
+  MOD_CLAVEKER,          // bit 7: Claveker HP +4
   // 104..
-  MOD_104,  // bit 0: Shotcounter HP +4
-  MOD_105,  // bit 1: Grand Cannon HP +4
-  MOD_106,  // bit 2: Shrimporin HP +4
-  MOD_107,  // bit 3: Batring HP +4
-  MOD_108,  // bit 4: PCannon HP +4
-  MOD_109,  // bit 5: Volcaire HP +4
-  MOD_110,  // bit 6: Snakecord HP +4
-  MOD_111,  // bit 7: Lemmingles HP +4
+  MOD_104,            // bit 0: Shotcounter HP +4
+  MOD_105,            // bit 1: Grand Cannon HP +4
+  MOD_SHRIMPORIN,     // bit 2: Shrimporin HP +4
+  MOD_BATRING,        // bit 3: Batring HP +4
+  MOD_PILLER_CANNON,  // bit 4: Piller Cannon HP +4
+  MOD_VOLCAIRE,       // bit 5: Volcaire HP +4
+  MOD_SNAKECORD,      // bit 6: Snakecord HP +4
+  MOD_LEMMINGLES,     // bit 7: Lemmingles HP +4
   // 112..
-  MOD_112,  // bit 0: Lamplort HP +4
-  MOD_113,  // bit 1: Tile Cannon HP +4
-  MOD_114,  // bit 2: Shelluno HP +4
-  MOD_115,  // bit 3: Heavy Cannon HP +4
-  MOD_116,  // bit 4: Mothjiro HP +4
-  MOD_117,  // bit 5: CCannon HP +4
-  MOD_118,  // bit 6: CalibeeG HP +16
-  MOD_119,  // bit 7: Deathlock HP +4
+  MOD_LAMPLORT,        // bit 0: Lamplort HP +4
+  MOD_TILE_CANNON,     // bit 1: Tile Cannon HP +4
+  MOD_SHELLUNO,        // bit 2: Shelluno HP +4
+  MOD_HEAVY_CANNON,    // bit 3: Heavy Cannon HP +4
+  MOD_MOTHJIRO,        // bit 4: Mothjiro HP +4
+  MOD_CAPSULE_CANNON,  // bit 5: Capsule Cannon HP +4
+  MOD_CARRYBEE_G,      // bit 6: CalibeeG HP +16
+  MOD_DEATHLOCK,       // bit 7: Deathlock HP +4
   // 120..
-  MOD_120,  //  bit 0: Gyro Cannon HP +4
-  MOD_121,  //  bit 1: SharksealX HP +4
-  MOD_122,  //  bit 2: OlWormer HP +16
-  MOD_123,  //  bit 3: BranWormer HP +16
-  MOD_124,  //  bit 4: LocomoIF HP +16
-  MOD_125,  //  bit 5: BeeServer HP +16
-  MOD_126,  //  bit 6: Megamilpa HP +16
+  MOD_GYRO_CANNON,   //  bit 0: Gyro Cannon HP +4
+  MOD_121,           //  bit 1: SharksealX HP +4
+  MOD_OR_WORMER,     //  bit 2: Or Wormer HP +16
+  MOD_BLANC_WORMER,  //  bit 3: Blanc Wormer HP +16
+  MOD_LOCOMO_IF,     //  bit 4: LocomoIF HP +16
+  MOD_BEE_SERVER,    //  bit 5: BeeServer HP +16
+  MOD_MEGAMILPA,     //  bit 6: Megamilpa HP +16
   MOD_127,
 };
 
-#endif  // GUARD_RMZ3_MOD_H
+#endif  // __INCLUDE_MOD_H__

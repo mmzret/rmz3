@@ -1,46 +1,51 @@
-#include "collision.h"
 #include "enemy.h"
+#include "entity_pool.h"
 #include "global.h"
-#include "overworld.h"
+#include "hitbox.h"
+#include "stagerun.h"
 #include "vfx.h"
+#include "world.h"
 
-static const u8 sInitModes[2];
-static const struct Collision sCollisions[3];
-static const motion_t sMotions[4];
+typedef struct VolcanoBomb {
+  HITBOX_ENTITY_HDR;  // 0x00
+  u8 buffer[16];      // 0xB4
+} VolcanoBomb;
+static_assert(sizeof(VolcanoBomb) == sizeof(Enemy));
 
-static void VolcanoBomb_Init(struct Enemy* p);
-static void VolcanoBomb_Update(struct Enemy* p);
-static void VolcanoBomb_Die(struct Enemy* p);
+typedef void (*VolcanoBombFunc)(VolcanoBomb*);
 
-// clang-format off
+static const u8 sVolcanoBombInitModes[2];
+static const HitboxDef sVolcanoBombHitboxDefs[3];
+static const MotionID sVolcanoBombMotions[4];
+
+static void VolcanoBomb_Init(VolcanoBomb*);
+static void VolcanoBomb_Update(VolcanoBomb*);
+static void VolcanoBomb_Die(VolcanoBomb*);
+
 const EnemyRoutine gVolcanoBombRoutine = {
-    [ENTITY_INIT] =      VolcanoBomb_Init,
-    [ENTITY_UPDATE] =    VolcanoBomb_Update,
-    [ENTITY_DIE] =       VolcanoBomb_Die,
+    [ENTITY_INIT] = (void*)VolcanoBomb_Init,
+    [ENTITY_UPDATE] = (void*)VolcanoBomb_Update,
+    [ENTITY_DIE] = (void*)VolcanoBomb_Die,
     [ENTITY_DISAPPEAR] = (void*)DeleteEnemy,
-    [ENTITY_EXIT] =      (EnemyFunc)DeleteEntity,
+    [ENTITY_EXIT] = (EnemyFunc)DeleteEntity,
 };
-// clang-format on
 
-struct Enemy* CreateVolcanoBomb(s32 x, s32 y) {
-  struct Enemy* p = (struct Enemy*)AllocEntityFirst(gEnemyHeaderPtr);
+VolcanoBomb* CreateVolcanoBomb(s32 x, s32 y) {
+  VolcanoBomb* p = AllocEntityFirst(gEnemyHeaderPtr);
   if (p != NULL) {
     INIT_ENEMY_ROUTINE(p, ENEMY_VOLCANO_BOMB);
-    (p->s).coord.x = x;
-    (p->s).coord.y = y;
-    (p->s).work[0] = 0;
+    p->pos.x = x;
+    p->pos.y = y;
+    p->work[0] = 0;
   }
-#if MODERN
-  return p;
-#endif
 }
 
-static void onCollision(struct Body* body UNUSED, Coords32* r1 UNUSED, Coords32* r2 UNUSED) {
+static void VolcanoBomb_OnHit(HitboxBody* body, Coords32* r1, Coords32* r2) {
   // NOP
   return;
 }
 
-bool8 FUN_08071298(struct Enemy* p) {
+bool8 FUN_08071298(VolcanoBomb* p) {
   if ((p->body).status & BODY_STATUS_DEAD) {
     SET_ENEMY_ROUTINE(p, ENTITY_DIE);
     VolcanoBomb_Die(p);
@@ -49,98 +54,112 @@ bool8 FUN_08071298(struct Enemy* p) {
   return FALSE;
 }
 
-// --------------------------------------------
-
-static void VolcanoBomb_Init(struct Enemy* p) {
+static void VolcanoBomb_Init(VolcanoBomb* p) {
   SET_ENEMY_ROUTINE(p, ENTITY_UPDATE);
-  (p->s).mode[1] = sInitModes[(p->s).work[0]];
-  (p->s).flags |= FLIPABLE;
-  (p->s).flags |= DISPLAY;
-  InitNonAffineMotion(&p->s);
-  INIT_BODY(p, sCollisions, 4, onCollision);
-  (p->s).coord.y = (&gStageRun.vm.camera)->viewport.y - PIXEL(112);
+  p->mode[1] = sVolcanoBombInitModes[p->work[0]];
+  p->flags |= FLIPABLE;
+  p->flags |= DISPLAY;
+  EnableSpriteAnimation_Normal(p);
+  INIT_BODY(p, sVolcanoBombHitboxDefs, 4, VolcanoBomb_OnHit);
+  p->pos.y = CAM->pos.y - PIXEL(112);
   VolcanoBomb_Update(p);
 }
 
-// --------------------------------------------
+static void FUN_080713e8(VolcanoBomb*);
+static void VolcanoBomb_Mode0(VolcanoBomb*);
 
-static void FUN_080713e8(struct Enemy* p);
-void FUN_080713ec(struct Enemy* p);
-
-static void VolcanoBomb_Update(struct Enemy* p) {
-  static const EnemyFunc sUpdates1[1] = {
+static void VolcanoBomb_Update(VolcanoBomb* p) {
+  static const VolcanoBombFunc sVolcanoBombUpdates1[1] = {
       FUN_080713e8,
   };
-  static const EnemyFunc sUpdates2[1] = {
-      FUN_080713ec,
+  static const VolcanoBombFunc sVolcanoBombUpdates2[1] = {
+      VolcanoBomb_Mode0,
   };
 
   bool8 killed = FUN_08071298(p);
   if (!killed) {
-    (sUpdates1[(p->s).mode[1]])(p);
-    (sUpdates2[(p->s).mode[1]])(p);
+    (sVolcanoBombUpdates1[p->mode[1]])(p);
+    (sVolcanoBombUpdates2[p->mode[1]])(p);
   }
 }
 
-// --------------------------------------------
-
-static void VolcanoBomb_Die(struct Enemy* p) {
+static void VolcanoBomb_Die(VolcanoBomb* p) {
   Coords32 c;
 
   EXIT_BODY(p);
-  (p->s).flags &= ~DISPLAY;
-  c.x = (p->s).coord.x;
-  c.y = (p->s).coord.y;
-  FUN_080b7ffc((struct Entity*)p, &c, (motion_t*)sMotions, 4);
+  p->flags &= ~DISPLAY;
+  c.x = p->pos.x;
+  c.y = p->pos.y;
+  FUN_080b7ffc((Entity*)p, &c, (MotionID*)sVolcanoBombMotions, 4);
   PlaySound(SE_UNK_41);
   SET_ENEMY_ROUTINE(p, ENTITY_EXIT);
 }
 
-// --------------------------------------------
-
-static void FUN_080713e8(struct Enemy* p) {
+static void FUN_080713e8(VolcanoBomb* p) {
   // nop
   return;
 }
 
-INCASM("asm/enemy/volcano_bomb.inc");
-
-// --------------------------------------------
-
-static const struct Collision sCollisions[3] = {
+static const HitboxDef sVolcanoBombHitboxDefs[3] = {
     {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      LAYER(0xFFFFFFFF),
-      hitzone : 0,
-      hardness : 8,
-      remaining : 0,
-      range : {PIXEL(0), PIXEL(0), PIXEL(8), PIXEL(8)},
-    },
+     kind : HITBOX_HURT,
+     faction : FACTION_ENEMY,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 0,
+     hardness : 8,
+     remaining : 0,
+     range : {PIXEL(0), PIXEL(0), PIXEL(8), PIXEL(8)},
+     },
     {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      damage : 3,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {PIXEL(0), PIXEL(0), PIXEL(24), PIXEL(24)},
-    },
+     kind : HITBOX_ATTACK,
+     faction : FACTION_ENEMY,
+     damage : 3,
+     remaining : 1,
+     layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+     range : {PIXEL(0), PIXEL(0), PIXEL(24), PIXEL(24)},
+     },
     {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      LAYER(0xFFFFFFFF),
-      hitzone : 3,
-      hardness : 8,
-      remaining : 0,
-      range : {PIXEL(0), PIXEL(0), PIXEL(24), PIXEL(24)},
-    },
+     kind : HITBOX_HURT,
+     faction : FACTION_ENEMY,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 3,
+     hardness : 8,
+     remaining : 0,
+     range : {PIXEL(0), PIXEL(0), PIXEL(24), PIXEL(24)},
+     },
 };
 
-static const u8 sInitModes[2] = {0, 0};
+static const u8 sVolcanoBombInitModes[2] = {0, 0};
 
-static const motion_t sMotions[4] = {
-    MOTION(SM031_VOLCANO_BOMB, 1),
-    MOTION(SM031_VOLCANO_BOMB, 2),
-    MOTION(SM031_VOLCANO_BOMB, 3),
-    MOTION(SM031_VOLCANO_BOMB, 4),
+static const MotionID sVolcanoBombMotions[4] = {
+    MOTION(OM031_VOLCANO_BOMB, 1),
+    MOTION(OM031_VOLCANO_BOMB, 2),
+    MOTION(OM031_VOLCANO_BOMB, 3),
+    MOTION(OM031_VOLCANO_BOMB, 4),
 };
+
+// 落ちてきて床に着いたら爆発する
+static void VolcanoBomb_Mode0(VolcanoBomb* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      Hitbox_SetDefs(&p->body, &sVolcanoBombHitboxDefs[1]);
+      VELOCITY(p)->y = 0;
+      SetSpriteAnimation(p, MOTION(OM031_VOLCANO_BOMB, 0));
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      s32 dy;
+      VELOCITY(p)->y += 32;
+      if (VELOCITY(p)->y > PIXEL(7)) VELOCITY(p)->y = PIXEL(7);
+      p->pos.y += VELOCITY(p)->y;
+      dy = Collision_PushOutUp(p->pos.x, p->pos.y + PIXEL(10));
+      if (dy < 0) {
+        p->pos.y += dy;
+        SET_ENEMY_ROUTINE(p, ENTITY_DIE);
+      }
+      UpdateSpriteAnimation(p);
+      break;
+    }
+  }
+}

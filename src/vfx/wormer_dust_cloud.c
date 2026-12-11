@@ -1,90 +1,86 @@
+#include "entity_pool.h"
 #include "global.h"
-#include "physics.h"
 #include "vfx.h"
+#include "world.h"
 
 // OrWormer の出す土埃のエフェクト
 
-static void VFX35_Init(struct Entity* p);
-static void VFX35_Update(struct Entity* p);
-static void VFX35_Die(struct Entity* p);
+static void VFX35_Init(VFX*);
+static void VFX35_Update(VFX*);
+static void VFX35_Die(VFX*);
 
-// clang-format off
 const VFXRoutine gOrWormerDustCloudRoutine = {
-    [ENTITY_INIT] =      (VFXFunc)VFX35_Init,
-    [ENTITY_UPDATE] =    (VFXFunc)VFX35_Update,
-    [ENTITY_DIE] =       (VFXFunc)VFX35_Die,
+    [ENTITY_INIT] = (VFXFunc)VFX35_Init,
+    [ENTITY_UPDATE] = (VFXFunc)VFX35_Update,
+    [ENTITY_DIE] = (VFXFunc)VFX35_Die,
     [ENTITY_DISAPPEAR] = (VFXFunc)DeleteVFX,
-    [ENTITY_EXIT] =      (VFXFunc)DeleteEntity,
+    [ENTITY_EXIT] = (VFXFunc)DeleteEntity,
 };
-// clang-format on
 
-void CreateGhost35(s32 x, s32 y, u8 n) {
-  struct Entity* p = AllocEntityFirst(gVFXHeaderPtr);
+void CreateWormerDustCloud(s32 x, s32 y, u8 pal) {
+  VFX* p = AllocEntityFirst(gVFXHeaderPtr);
   if (p != NULL) {
     INIT_VFX_ROUTINE(p, VFX_ORWORMER_DUST_CLOUD);
-    p->work[0] = 0, p->work[2] = n;
-    p->coord.x = x;
-    p->coord.y = y;
+    p->work[0] = 0, p->work[2] = pal;
+    p->pos.x = x;
+    p->pos.y = y;
   }
 }
 
-// --------------------------------------------
+static const u8 sVFX35InitModes[];
 
-static const u8 sInitModes[];
-
-static void VFX35_Init(struct Entity* p) {
+static void VFX35_Init(VFX* p) {
   SET_VFX_ROUTINE(p, ENTITY_UPDATE);
-  p->mode[1] = sInitModes[p->work[0]];
+  p->mode[1] = sVFX35InitModes[p->work[0]];
   p->flags |= FLIPABLE;
   p->flags |= DISPLAY;
-  InitNonAffineMotion(p);
+  EnableSpriteAnimation_Normal(p);
   VFX35_Update(p);
 }
 
-static void _VFX35_Update(struct Entity* p);
+static void _VFX35_Update(VFX*);
 
-static void VFX35_Update(struct Entity* p) {
-  static const EntityFunc sUpdates[1] = {
+static void VFX35_Update(VFX* p) {
+  static const VFXFunc sVFX35Updates[1] = {
       _VFX35_Update,
-  };  // 0x0836ed9c
-  (sUpdates[p->mode[1]])(p);
+  };  // 0x0836ED9C
+  (sVFX35Updates[p->mode[1]])(p);
 }
 
-static void VFX35_Die(struct Entity* p) { SET_VFX_ROUTINE(p, ENTITY_EXIT); }
+static void VFX35_Die(VFX* p) { SET_VFX_ROUTINE(p, ENTITY_EXIT); }
 
-// 0x0836eda0
-static const u8 sInitModes[4] = {0, 0, 0, 0};
+static const u8 sVFX35InitModes[4] = {0, 0, 0, 0};  // 0x0836EDA0
 
-// --------------------------------------------
-
-// 0x080bbf8c
-static void _VFX35_Update(struct Entity* p) {
+// 0x080BBF8C
+static void _VFX35_Update(VFX* p) {
   switch (p->mode[2]) {
     case 0: {
       s32 dy;
       p->palID = p->work[2];
-      (p->d).x = (RANDOM(RNG_0202f388) & 0x3FF) - PIXEL(2);
+      // IDIOM(plus-minus-n)
+      VELOCITY(p)->x = (RANDOM(gRng) & 0x3FF) - PIXEL(2);
 
-      (p->d).y = -PIXEL(1);
-      (p->d).y -= (RANDOM(RNG_0202f388) & 0x1FF);
+      // FAKEMATCH(staged-store)
+      VELOCITY(p)->y = -PIXEL(1);
+      VELOCITY(p)->y -= (RANDOM(gRng) & 0x1FF);
 
-      SetSpriteAnimation(p, MOTION(SM044_WORMER_ROCK_DRONE, 0));
+      SetSpriteAnimation(p, MOTION(OM044_WORMER_ROCK_DRONE, 0));
       p->mode[2]++;
       FALLTHROUGH;
     }
     case 1: {
       s32 delta;
 
-      (p->coord).x += (p->d).x;
-      (p->d).y += PIXEL(1) / 4;
-      if ((p->d).y > PIXEL(7)) {
-        (p->d).y = PIXEL(7);
+      p->pos.x += VELOCITY(p)->x;
+      VELOCITY(p)->y += PIXEL(1) / 4;
+      if (VELOCITY(p)->y > PIXEL(7)) {
+        VELOCITY(p)->y = PIXEL(7);
       }
-      (p->coord).y += (p->d).y;
+      p->pos.y += VELOCITY(p)->y;
       UpdateSpriteAnimation(p);
 
-      delta = PushoutToUp1((p->coord).x, (p->coord).y);
-      if ((delta < 0) && ((p->d).y > 0)) {
+      delta = Collision_PushOutUp(p->pos.x, p->pos.y);
+      if ((delta < 0) && (VELOCITY(p)->y > 0)) {
         p->flags &= ~DISPLAY;
         p->flags &= ~FLIPABLE;
         SET_VFX_ROUTINE(p, ENTITY_DISAPPEAR);

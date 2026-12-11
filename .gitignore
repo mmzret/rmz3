@@ -7,18 +7,16 @@ agbcc
 graphics/dialog/mugshot/**/*.bin
 tmp/
 graphics/**/*.4bpp
+graphics/**/*.8bpp
 sprites/**/*.4bpp
 graphics/**/*.lz
 sprites/**/*.lz
 sprites/**/*.s
-sprites/**/metasprite.inc
-sprites/**/sequence.inc
 data/tilesets/*/header.s
 graphics/**/header.s
 tools/mgba
 tools/**/oneshot/
 
-sound/songs/midi/*.s
 
 graphics/**/*.gbapal
 sprites/**/*.gbapal
@@ -26,3 +24,7 @@ data/tilesets/**/*.gbapal
 graphics/**/header.json
 
 *.dump
+*.sym
+expected/
+
+sound/direct_sound_samples/*.bin

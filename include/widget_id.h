@@ -1,0 +1,20 @@
+#ifndef __INCLUDE_WIDGET_ID_H__
+#define __INCLUDE_WIDGET_ID_H__
+
+// Widget.id
+#define WIDGET_WEAPON_ICON 0
+#define WIDGET_STATUS_PAGE_LABEL 1  // メインメニューの "メイン", "サブ", "サブタンク", "ヘッド" などの項目名
+#define WIDGET_SQUARE_CURSOR 2
+#define WIDGET_SUBTANK_ICON 3
+#define WIDGET_HP_GAUGE 4
+#define WIDGET_ARMOR_ICONS 5
+#define WIDGET_EXSKILL_ICON 6
+#define WIDGET_ELF_MENU_ITEM 7
+#define WIDGET_TRIANGLE_CURSOR 8
+#define WIDGET_ELF_LIST_ICON 9
+#define WIDGET_DISK_ICON 10
+#define WIDGET_ELF_ICON 11
+#define WIDGET_DISK_MODAL_BORDER 12
+#define WIDGET_DISK_CONTENT 13
+
+#endif  // __INCLUDE_WIDGET_ID_H__

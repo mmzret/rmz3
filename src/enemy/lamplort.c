@@ -1,614 +1,657 @@
-#include "collision.h"
 #include "element.h"
 #include "enemy.h"
+#include "entity_pool.h"
 #include "global.h"
-#include "projectile/unk_06.h"
+#include "hitbox.h"
+#include "mod.h"
+#include "motion.h"
+#include "player.h"
+#include "progress.h"
+#include "projectile/lamplort_flame.h"
+#include "random.h"
+#include "score.h"
+#include "stagerun.h"
+#include "vfx.h"
+#include "vfx/battle.h"
+#include "world.h"
 
-struct Lamplort {
-  OBJECT_HDR;
-  // props (16bytes, offset: 0xB4..)
-  s32 x_b4;
-  u8 unk_b8;
-  u8 unk_b9;
-  u8 unk_ba;
-  u8 unk_bb;
-  u8 unk_bc;            // 0xBC
-  struct Entity* elfx;  // 0xC0, Element FX
+typedef struct Lamplort {
+  HITBOX_ENTITY_HDR;  // 0x00
+  s32 x_b4;           // 0xB4
+  u8 unk_b8;          // 0xB8
+  u8 unk_b9;          // 0xB9
+  u8 unk_ba;          // 0xBA
+  u8 hitSide;         // 0xBB, シールドブーメランなどで倒されたときの攻撃の来た側, 0xFF: 右, 0xFE: 左
+  u8 xflip;           // 0xBC, 向き (X_FLIP を立てるか), 振り向くと入れ替わる
+  Entity* elfx;       // 0xC0, Element FX
+} Lamplort;
+static_assert(sizeof(Lamplort) == sizeof(Enemy));
+
+static MotionID sLamplortTurnMotions[4] = {
+    MOTION(OM025_LAMPLORT, 2),
+    MOTION(OM025_LAMPLORT, 2),
+    MOTION(OM025_LAMPLORT, 3),
 };
-static_assert(sizeof(struct Lamplort) == sizeof(struct Enemy));
 
-static const struct Collision sCollisions[];
+LamplortFlame* CreateLamplortFlame(Entity*, Coords32*, u8, u8);
+Entity* CreateLamplortDebrisBody(Coords32*, u8);
+Entity* CreateLamplortDebrisParts(Coords32*, u8, MotionID, u32);
 
-static void Lamplort_Init(struct Enemy* p);
-static void Lamplort_Update(struct Lamplort* p);
-void Lamplort_Die(struct Enemy* p);
-void Lamplort_Disappear(struct Enemy* p);
+typedef void (*LamplortFunc)(Lamplort*);
+typedef bool32 (*LamplortBoolFunc)(Lamplort*);
 
-// clang-format off
+static const HitboxDef sLamplortHitboxDefs[];
+
+static void Lamplort_Init(Lamplort* p);
+static void Lamplort_Update(Lamplort* p);
+void Lamplort_Die(Lamplort* p);
+void Lamplort_Disappear(Lamplort* p);
+
 const EnemyRoutine gLamplortRoutine = {
-    [ENTITY_INIT] =      (void*)Lamplort_Init,
-    [ENTITY_UPDATE] =    (void*)Lamplort_Update,
-    [ENTITY_DIE] =       (void*)Lamplort_Die,
+    [ENTITY_INIT] = (void*)Lamplort_Init,
+    [ENTITY_UPDATE] = (void*)Lamplort_Update,
+    [ENTITY_DIE] = (void*)Lamplort_Die,
     [ENTITY_DISAPPEAR] = (void*)Lamplort_Disappear,
-    [ENTITY_EXIT] =      (void*)DeleteEntity,
+    [ENTITY_EXIT] = (void*)DeleteEntity,
 };
-// clang-format on
 
-static struct Entity* CreateLamplort(Coords32* c, u8 n) {
-  struct Entity* p = AllocEntityLast(gEnemyHeaderPtr);
+static Lamplort* CreateLamplort(Coords32* c, u8 n) {
+  Lamplort* p = AllocEntityLast(gEnemyHeaderPtr);
   if (p != NULL) {
     INIT_ENEMY_ROUTINE(p, ENEMY_LAMPLORT);
-    p->coord = *c;
+    p->pos = *c;
     p->work[0] = n;
   }
   return p;
 }
 
-// --------------------------------------------
+static void Lamplort_OnHit(HitboxBody* body, Coords32* c, Coords32* _);
 
-static void onCollision(struct Body* body, Coords32* c, Coords32* _ UNUSED);
-
-NAKED static void Lamplort_Init(struct Enemy* p) {
-  asm(".syntax unified\n\
-	push {r4, r5, r6, r7, lr}\n\
-	sub sp, #8\n\
-	adds r6, r0, #0\n\
-	bl InitNonAffineMotion\n\
-	ldrb r1, [r6, #0xa]\n\
-	movs r0, #1\n\
-	movs r3, #0\n\
-	adds r2, r0, #0\n\
-	orrs r2, r1\n\
-	movs r0, #2\n\
-	orrs r2, r0\n\
-	orrs r2, r3\n\
-	strb r2, [r6, #0xa]\n\
-	ldr r0, _0806C290 @ =gSystemSavedata\n\
-	ldrb r1, [r0, #0x15]\n\
-	movs r0, #1\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	beq _0806C29C\n\
-	ldr r0, _0806C294 @ =gCurStory\n\
-	ldrb r1, [r0, #4]\n\
-	movs r0, #0x40\n\
-	ands r0, r1\n\
-	lsls r0, r0, #0x18\n\
-	lsrs r5, r0, #0x18\n\
-	cmp r5, #0\n\
-	bne _0806C29C\n\
-	movs r0, #4\n\
-	orrs r2, r0\n\
-	strb r2, [r6, #0xa]\n\
-	adds r4, r6, #0\n\
-	adds r4, #0x74\n\
-	ldr r1, _0806C298 @ =sCollisions\n\
-	adds r2, r6, #0\n\
-	adds r2, #0x54\n\
-	adds r0, r4, #0\n\
-	movs r3, #0xc\n\
-	b _0806C2B4\n\
-	.align 2, 0\n\
-_0806C290: .4byte gSystemSavedata\n\
-_0806C294: .4byte gCurStory\n\
-_0806C298: .4byte sCollisions\n\
-_0806C29C:\n\
-	ldrb r1, [r6, #0xa]\n\
-	movs r0, #4\n\
-	movs r5, #0\n\
-	orrs r0, r1\n\
-	strb r0, [r6, #0xa]\n\
-	adds r4, r6, #0\n\
-	adds r4, #0x74\n\
-	ldr r1, _0806C2E0 @ =sCollisions\n\
-	adds r2, r6, #0\n\
-	adds r2, #0x54\n\
-	adds r0, r4, #0\n\
-	movs r3, #8\n\
-_0806C2B4:\n\
-	bl InitBody\n\
-	str r6, [r4, #0x2c]\n\
-	str r5, [r4, #0x24]\n\
-	ldr r0, _0806C2E4 @ =onCollision\n\
-	str r0, [r4, #0x24]\n\
-	adds r1, r6, #0\n\
-	adds r1, #0xb4\n\
-	ldr r0, [r6, #0x54]\n\
-	str r0, [r1]\n\
-	movs r0, #0\n\
-	str r0, [r6, #0x60]\n\
-	str r0, [r6, #0x5c]\n\
-	ldrb r1, [r6, #0x10]\n\
-	cmp r1, #0\n\
-	bne _0806C2E8\n\
-	adds r0, r6, #0\n\
-	adds r0, #0xbc\n\
-	strb r1, [r0]\n\
-	adds r4, r0, #0\n\
-	b _0806C2F2\n\
-	.align 2, 0\n\
-_0806C2E0: .4byte sCollisions\n\
-_0806C2E4: .4byte onCollision\n\
-_0806C2E8:\n\
-	adds r1, r6, #0\n\
-	adds r1, #0xbc\n\
-	movs r0, #1\n\
-	strb r0, [r1]\n\
-	adds r4, r1, #0\n\
-_0806C2F2:\n\
-	ldrb r2, [r4]\n\
-	cmp r2, #0\n\
-	beq _0806C300\n\
-	ldrb r1, [r6, #0xa]\n\
-	movs r0, #0x10\n\
-	orrs r0, r1\n\
-	b _0806C306\n\
-_0806C300:\n\
-	ldrb r1, [r6, #0xa]\n\
-	movs r0, #0xef\n\
-	ands r0, r1\n\
-_0806C306:\n\
-	strb r0, [r6, #0xa]\n\
-	movs r7, #1\n\
-	adds r1, r7, #0\n\
-	ands r1, r2\n\
-	adds r0, r6, #0\n\
-	adds r0, #0x4c\n\
-	movs r5, #0\n\
-	strb r1, [r0]\n\
-	adds r3, r6, #0\n\
-	adds r3, #0x4a\n\
-	lsls r1, r1, #4\n\
-	ldrb r2, [r3]\n\
-	movs r0, #0x11\n\
-	rsbs r0, r0, #0\n\
-	ands r0, r2\n\
-	orrs r0, r1\n\
-	strb r0, [r3]\n\
-	adds r0, r6, #0\n\
-	adds r0, #0xc0\n\
-	str r5, [r0]\n\
-	strb r5, [r6, #0x12]\n\
-	ldr r0, [r6, #0x54]\n\
-	ldr r1, [r6, #0x58]\n\
-	bl FUN_0800a05c\n\
-	str r0, [r6, #0x58]\n\
-	ldrb r2, [r4]\n\
-	adds r0, r6, #0\n\
-	mov r1, sp\n\
-	movs r3, #0\n\
-	bl CreateProjectile6\n\
-	str r0, [r6, #0x2c]\n\
-	adds r0, r6, #0\n\
-	bl IsFrozen\n\
-	cmp r0, #0\n\
-	beq _0806C362\n\
-	movs r1, #0xc8\n\
-	lsls r1, r1, #5\n\
-	adds r0, r6, #0\n\
-	bl SetMotion\n\
-	adds r0, r6, #0\n\
-	bl UpdateEntityAnim\n\
-_0806C362:\n\
-	adds r0, r6, #0\n\
-	adds r0, #0xbb\n\
-	strb r5, [r0]\n\
-	ldr r1, _0806C38C @ =gEnemyFnTable\n\
-	ldrb r0, [r6, #9]\n\
-	lsls r0, r0, #2\n\
-	adds r0, r0, r1\n\
-	str r7, [r6, #0xc]\n\
-	ldr r0, [r0]\n\
-	ldr r0, [r0, #4]\n\
-	str r0, [r6, #0x14]\n\
-	strb r7, [r6, #0xd]\n\
-	strb r5, [r6, #0xe]\n\
-	strb r5, [r6, #0xf]\n\
-	adds r0, r6, #0\n\
-	bl Lamplort_Update\n\
-	add sp, #8\n\
-	pop {r4, r5, r6, r7}\n\
-	pop {r0}\n\
-	bx r0\n\
-	.align 2, 0\n\
-_0806C38C: .4byte gEnemyFnTable\n\
- .syntax divided\n");
-}
-
-void FUN_0806c81c(struct Enemy* p);
-void FUN_0806c824(struct Enemy* p);
-void FUN_0806c8c8(struct Enemy* p);
-void FUN_0806c9c0(struct Enemy* p);
-void true_0806cac4(struct Enemy* p);
-void FUN_0806cb58(struct Enemy* p);
-void FUN_0806cc00(struct Enemy* p);
-static bool32 true_0806cd48(void* _ UNUSED);
-static bool32 FUN_0806cda4(void* _ UNUSED);
-static bool32 FUN_0806cdac(void* _ UNUSED);
-
-// clang-format off
-// 0x08366540
-static const EnemyFunc sUpdates1[10] = {
-    (void*)FUN_0806c81c,
-    (void*)FUN_0806c824,
-    (void*)FUN_0806c8c8,
-    (void*)FUN_0806c9c0,
-    (void*)true_0806cac4,
-    (void*)FUN_0806cb58,
-    (void*)FUN_0806cc00,
-    (void*)true_0806cd48,
-    (void*)FUN_0806cda4,
-    (void*)FUN_0806cdac,
-};
-// clang-format on
-
-void FUN_0806c820(struct Enemy* p);
-void FUN_0806c828(struct Enemy* p);
-void FUN_0806c8cc(struct Enemy* p);
-void FUN_0806c9c4(struct Enemy* p);
-void FUN_0806cac8(struct Enemy* p);
-void FUN_0806cb5c(struct Enemy* p);
-void lamplort_0806cc04(struct Enemy* p);
-static void FUN_0806cd4c(struct Lamplort* p);
-static void FUN_0806cda8(void* _ UNUSED);
-static void FUN_0806cdb0(struct Lamplort* p);
-
-// clang-format off
-// 0x08366568
-static const EnemyFunc sUpdates2[10] = {
-    (void*)FUN_0806c820,
-    (void*)FUN_0806c828,
-    (void*)FUN_0806c8cc,
-    (void*)FUN_0806c9c4,
-    (void*)FUN_0806cac8,
-    (void*)FUN_0806cb5c,
-    (void*)lamplort_0806cc04,
-    (void*)FUN_0806cd4c,
-    (void*)FUN_0806cda8,
-    (void*)FUN_0806cdb0,
-};
-// clang-format on
-
-static bool32 FUN_0806ce5c(void* _ UNUSED);
-
-NAKED static void Lamplort_Update(struct Lamplort* p) {
-  asm(".syntax unified\n\
-	push {r4, lr}\n\
-	adds r4, r0, #0\n\
-	adds r0, #0x8c\n\
-	ldr r0, [r0]\n\
-	movs r1, #0x80\n\
-	lsls r1, r1, #2\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	bne _0806C3AC\n\
-	adds r0, r4, #0\n\
-	bl FUN_0806ce5c\n\
-	cmp r0, #0\n\
-	bne _0806C3CC\n\
-_0806C3AC:\n\
-	ldr r1, _0806C3C8 @ =gEnemyFnTable\n\
-	ldrb r0, [r4, #9]\n\
-	lsls r0, r0, #2\n\
-	adds r0, r0, r1\n\
-	movs r1, #2\n\
-	str r1, [r4, #0xc]\n\
-	ldr r0, [r0]\n\
-	ldr r0, [r0, #8]\n\
-	str r0, [r4, #0x14]\n\
-	adds r0, r4, #0\n\
-	bl Lamplort_Die\n\
-	b _0806C43C\n\
-	.align 2, 0\n\
-_0806C3C8: .4byte gEnemyFnTable\n\
-_0806C3CC:\n\
-	adds r0, r4, #0\n\
-	bl IsFrozen\n\
-	cmp r0, #0\n\
-	beq _0806C3F2\n\
-	ldr r1, [r4, #0x2c]\n\
-	adds r1, #0xb4\n\
-	ldr r0, [r1]\n\
-	movs r2, #2\n\
-	orrs r0, r2\n\
-	str r0, [r1]\n\
-	adds r0, r4, #0\n\
-	adds r0, #0xc0\n\
-	ldr r1, [r0]\n\
-	cmp r1, #0\n\
-	bne _0806C3F2\n\
-	movs r0, #1\n\
-	strb r0, [r4, #0xd]\n\
-	strb r1, [r4, #0xe]\n\
-_0806C3F2:\n\
-	ldr r0, _0806C428 @ =sUpdates1\n\
-	ldrb r1, [r4, #0xd]\n\
-	lsls r1, r1, #2\n\
-	adds r1, r1, r0\n\
-	ldr r1, [r1]\n\
-	adds r0, r4, #0\n\
-	bl _call_via_r1\n\
-	adds r0, r4, #0\n\
-	bl lamplort_0806ce08\n\
-	ldrb r0, [r4, #0xd]\n\
-	cmp r0, #7\n\
-	beq _0806C42C\n\
-	cmp r0, #9\n\
-	beq _0806C42C\n\
-	adds r0, r4, #0\n\
-	bl IsFrozen\n\
-	cmp r0, #0\n\
-	beq _0806C42C\n\
-	ldrb r1, [r4, #0xd]\n\
-	adds r0, r4, #0\n\
-	adds r0, #0xba\n\
-	strb r1, [r0]\n\
-	b _0806C43C\n\
-	.align 2, 0\n\
-_0806C428: .4byte sUpdates1\n\
-_0806C42C:\n\
-	ldr r0, _0806C444 @ =sUpdates2\n\
-	ldrb r1, [r4, #0xd]\n\
-	lsls r1, r1, #2\n\
-	adds r1, r1, r0\n\
-	ldr r1, [r1]\n\
-	adds r0, r4, #0\n\
-	bl _call_via_r1\n\
-_0806C43C:\n\
-	pop {r4}\n\
-	pop {r0}\n\
-	bx r0\n\
-	.align 2, 0\n\
-_0806C444: .4byte sUpdates2\n\
- .syntax divided\n");
-}
-
-INCASM("asm/enemy/lamplort.inc");
-
-static bool32 true_0806cd48(void* _) { return TRUE; }
-
-static void FUN_0806cd4c(struct Lamplort* p) {
-  if ((p->s).mode[2] == 0) {
-    struct LamplortFlame* flame;
-    SetDDP(&p->body, &sCollisions[7]);
-    flame = (struct LamplortFlame*)((p->s).unk_2c);
-    flame->unk_b4 |= 2;
-    (p->s).mode[2]++;
+// 改造カードで HP を増やして当たり判定を付け, 向きを決めて床に置き, 炎を作って最初の更新をする
+static void Lamplort_Init(Lamplort* p) {
+  Coords32 c;
+  EnableSpriteAnimation_Normal(p);
+  p->flags |= DISPLAY;
+  p->flags |= FLIPABLE;
+  if (FLAG(gSystemSaveData.flags, MOD_LAMPLORT) && !FLAG(gRunProgress.progress.flags, DEMO_PLAY)) {
+    INIT_BODY(p, sLamplortHitboxDefs, 12, NULL);
+  } else {
+    INIT_BODY(p, sLamplortHitboxDefs, 8, NULL);
   }
-  if (IsDead(p->elfx)) {
-    SetDDP(&p->body, &sCollisions[0]);
+  HitboxBody_SetOnHit(Lamplort_OnHit, &p->body);
+  p->x_b4 = p->pos.x;
+  VELOCITY(p)->x = VELOCITY(p)->y = 0;
+  if (p->work[0] == 0) {
+    p->xflip = 0;
+  } else {
+    p->xflip = 1;
+  }
+  SET_FACING(p, p->xflip);
+  p->elfx = NULL;
+  p->work[2] = 0;
+  p->pos.y = Collision_FindFloorYTilesOnly(p->pos.x, p->pos.y);
+  p->link = (Entity*)CreateLamplortFlame((Entity*)p, &c, p->xflip, 0);
+  if (IsFrozen(p)) {
+    SetSpriteAnimation(p, MOTION(OM025_LAMPLORT, 0));
+    UpdateSpriteAnimation(p);
+  }
+  p->hitSide = 0;
+  SET_ENEMY_ROUTINE(p, ENTITY_UPDATE);
+  p->mode[1] = 1, p->mode[2] = 0, p->mode[3] = 0;
+  Lamplort_Update(p);
+}
+
+bool32 FUN_0806c81c(Lamplort* p);
+bool32 FUN_0806c824(Lamplort* p);
+bool32 FUN_0806c8c8(Lamplort* p);
+bool32 FUN_0806c9c0(Lamplort* p);
+bool32 true_0806cac4(Lamplort* p);
+bool32 FUN_0806cb58(Lamplort* p);
+bool32 FUN_0806cc00(Lamplort* p);
+static bool32 true_0806cd48(Lamplort* _);
+static bool32 FUN_0806cda4(Lamplort* _);
+static bool32 FUN_0806cdac(Lamplort* _);
+
+static const LamplortBoolFunc sLamplortUpdates1[10] = {
+    FUN_0806c81c,
+    FUN_0806c824,
+    FUN_0806c8c8,
+    FUN_0806c9c0,
+    true_0806cac4,
+    FUN_0806cb58,
+    FUN_0806cc00,
+    true_0806cd48,
+    FUN_0806cda4,
+    FUN_0806cdac,
+};  // 0x08366540
+
+void Lamplort_Mode0(Lamplort* p);
+static void Lamplort_Mode1(Lamplort* p);
+void Lamplort_Mode2(Lamplort* p);
+void Lamplort_Mode3(Lamplort* p);
+static void Lamplort_Mode4(Lamplort* p);
+static void Lamplort_Mode5(Lamplort* p);
+void Lamplort_Mode6(Lamplort* p);
+static void Lamplort_Mode7(Lamplort* p);
+static void Lamplort_Mode8(Lamplort* _);
+static void Lamplort_Mode9(Lamplort* p);
+
+static const LamplortFunc sLamplortUpdates2[10] = {
+    Lamplort_Mode0,
+    Lamplort_Mode1,
+    Lamplort_Mode2,
+    Lamplort_Mode3,
+    Lamplort_Mode4,
+    Lamplort_Mode5,
+    Lamplort_Mode6,
+    Lamplort_Mode7,
+    Lamplort_Mode8,
+    Lamplort_Mode9,
+};  // 0x08366568
+
+static bool32 FUN_0806ce5c(Lamplort* _);
+
+static bool32 FUN_0806ce5c(Lamplort* _);
+static bool32 Lamplort_ApplyElementHit(Lamplort* p);
+
+static void Lamplort_Update(Lamplort* p) {
+  if (((p->body).status & BODY_STATUS_DEAD) || !FUN_0806ce5c(p)) {
+    SET_ENEMY_ROUTINE(p, ENTITY_DIE);
+    Lamplort_Die(p);
+    return;
+  }
+  if (IsFrozen(p)) {
+    ((LamplortFlame*)(p->link))->signals |= 2;
+    if (p->elfx == NULL) {
+      p->mode[1] = 1, p->mode[2] = 0;
+    }
+  }
+  (sLamplortUpdates1[p->mode[1]])(p);
+  Lamplort_ApplyElementHit(p);
+  if (p->mode[1] != 7 && p->mode[1] != 9 && IsFrozen(p)) {
+    p->unk_ba = p->mode[1];
+    return;
+  }
+  (sLamplortUpdates2[p->mode[1]])(p);
+}
+
+// 倒されたとき, 斬られていれば破片を飛ばしてから, そうでなければその場で, 煙と破片を出して消える
+void Lamplort_Die(Lamplort* p) {
+  Coords32 c;
+  if (IS_METTAUR) {
+    p->flags &= ~DISPLAY;
+    p->flags &= ~FLIPABLE;
+    EXIT_BODY(p);
+    SET_ENEMY_ROUTINE(p, ENTITY_DISAPPEAR);
+    return;
+  }
+  switch (p->mode[2]) {
+    case 0: {
+      SetSpriteAnimation(p, MOTION(OM025_LAMPLORT, 10));
+      if ((p->body).status & BODY_STATUS_DEAD) {
+        if ((p->body).status & BODY_STATUS_SLASHED) {
+          p->mode[2] = 1;
+        } else {
+          p->mode[2] = 10;
+        }
+      } else {
+        p->mode[2] = 10;
+      }
+      EXIT_BODY(p);
+      VELOCITY(p)->x = VELOCITY(p)->y = 0;
+      FALLTHROUGH;
+    }
+    case 1:
+    case 10: {
+      p->mode[2]++;
+      break;
+    }
+    case 2: {
+      UpdateSpriteAnimation(p);
+      if (IsSpriteAnimEnd(p)) p->mode[2]++;
+      break;
+    }
+    case 3: {
+      SetSpriteAnimation(p, MOTION(OM025_LAMPLORT, 10));
+      UpdateSpriteAnimation(p);
+      p->work[3] = 0;
+      VELOCITY(p)->y = 0;
+      c.x = p->pos.x;
+      c.y = p->pos.y;
+      CreateLamplortDebrisBody(&c, p->xflip);
+      if (p->hitSide == 0xFF) {
+        CreateScaledBattleVFX(BATTLE_VFX_OIL, &c, Q8(2), TRUE);
+      } else if (p->hitSide == 0xFE) {
+        CreateScaledBattleVFX(BATTLE_VFX_OIL, &c, Q8(2), FALSE);
+      } else if (pZero2->pos.x > p->pos.x) {
+        CreateScaledBattleVFX(BATTLE_VFX_OIL, &c, Q8(2), TRUE);
+      } else {
+        CreateScaledBattleVFX(BATTLE_VFX_OIL, &c, Q8(2), FALSE);
+      }
+      TryDropItem(3, &p->pos);
+      p->work[2] = 36;
+      p->mode[2]++;
+      break;
+    }
+    case 4: {
+      UpdateSpriteAnimation(p);
+      if (Collision_GetAttrAt(p->pos.x, p->pos.y) != 0) {
+        c.x = p->pos.x;
+        c.y = p->pos.y - PIXEL(8);
+        CreateBattleVFX(BATTLE_VFX_EXPLOSION_S, &c);
+        {
+          u32 n = RANDOM(gRng) & 3;
+          Coords32 c2;
+          c2.x = p->pos.x;
+          c2.y = p->pos.y;
+          CreateLamplortDebrisParts(&c2, p->xflip, MOTION(OM025_LAMPLORT, 12), n);
+          CreateLamplortDebrisParts(&c2, p->xflip, MOTION(OM025_LAMPLORT, 13), n);
+          CreateLamplortDebrisParts(&c2, p->xflip, MOTION(OM025_LAMPLORT, 14), n);
+        }
+        PlaySound(SE_ENEMY_EXPLODE);
+        if (gScore.enemyCount < 9999) gScore.enemyCount++;
+        DropEnemyDisk(p, &p->pos);
+        p->flags &= ~DISPLAY;
+        SET_ENEMY_ROUTINE(p, ENTITY_EXIT);
+        return;
+      }
+      if (p->work[2] == 0 || --p->work[2] != 0) return;
+      c.x = p->pos.x;
+      c.y = p->pos.y;
+      CreateBattleVFX(BATTLE_VFX_EXPLOSION_S, &c);
+      {
+        u32 n = RANDOM(gRng) & 3;
+        Coords32 c2;
+        c2.x = p->pos.x;
+        c2.y = p->pos.y;
+        CreateLamplortDebrisParts(&c2, p->xflip, MOTION(OM025_LAMPLORT, 12), n);
+        CreateLamplortDebrisParts(&c2, p->xflip, MOTION(OM025_LAMPLORT, 13), n);
+        CreateLamplortDebrisParts(&c2, p->xflip, MOTION(OM025_LAMPLORT, 14), n);
+      }
+      PlaySound(SE_ENEMY_EXPLODE);
+      if (gScore.enemyCount < 9999) gScore.enemyCount++;
+      DropEnemyDisk(p, &p->pos);
+      p->flags &= ~DISPLAY;
+      SET_ENEMY_ROUTINE(p, ENTITY_EXIT);
+      return;
+    }
+    case 11: {
+      c.x = p->pos.x;
+      c.y = p->pos.y - PIXEL(8);
+      CreateBattleVFX(BATTLE_VFX_EXPLOSION, &c);
+      PlaySound(SE_ENEMY_EXPLODE);
+      TryDropItem(3, &p->pos);
+      {
+        u32 n = RANDOM(gRng) & 3;
+        Coords32 c2;
+        c2.x = p->pos.x;
+        c2.y = p->pos.y;
+        CreateLamplortDebrisParts(&c2, p->xflip, MOTION(OM025_LAMPLORT, 12), n);
+        CreateLamplortDebrisParts(&c2, p->xflip, MOTION(OM025_LAMPLORT, 13), n);
+        CreateLamplortDebrisParts(&c2, p->xflip, MOTION(OM025_LAMPLORT, 14), n);
+      }
+      if (gScore.enemyCount < 9999) gScore.enemyCount++;
+      DropEnemyDisk(p, &p->pos);
+      p->flags &= ~DISPLAY;
+      SET_ENEMY_ROUTINE(p, ENTITY_EXIT);
+      return;
+    }
+  }
+}
+
+void Lamplort_Disappear(Lamplort* p) { DeleteEnemy((Entity*)p); }
+
+bool32 FUN_0806c81c(Lamplort* p) { return TRUE; }
+
+void Lamplort_Mode0(Lamplort* p) {}
+
+bool32 FUN_0806c824(Lamplort* p) { return TRUE; }
+
+static void Lamplort_Mode1(Lamplort* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      p->work[2] = 40;
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      Hitbox_SetDefs(&p->body, &sLamplortHitboxDefs[0]);
+      SetSpriteAnimation(p, MOTION(OM025_LAMPLORT, 0));
+      SET_FACING(p, p->xflip);
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 2: {
+      UpdateSpriteAnimation(p);
+      if (p->work[2] == 0 || --p->work[2] == 0) {
+        p->mode[1] = 2, p->mode[2] = 0;
+      }
+      break;
+    }
+  }
+}
+
+bool32 FUN_0806c8c8(Lamplort* p) { return TRUE; }
+
+// 炎を出す構えのアニメを流し, 画面に入っているかを見ながら, 終わったら火を吹くモードへ
+void Lamplort_Mode2(Lamplort* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      SetSpriteAnimation(p, MOTION(OM025_LAMPLORT, 4));
+      Hitbox_SetDefs(&p->body, &sLamplortHitboxDefs[0]);
+      ((LamplortFlame*)(p->link))->signals |= 1;
+      p->work[2] = 0;
+      PlaySound(SE_UNK_11f);
+      if (Camera_GetDistance(CAM, &p->pos) > PIXEL(64)) {
+        p->work[3] = FALSE;
+      } else {
+        p->work[3] = TRUE;
+      }
+      SET_FACING(p, p->xflip);
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      if (!p->work[3]) {
+        if (Camera_GetDistance(CAM, &p->pos) <= PIXEL(64)) p->work[3] = TRUE;
+      } else {
+        if (Camera_GetDistance(CAM, &p->pos) > PIXEL(64)) p->work[3] = FALSE;
+      }
+      UpdateSpriteAnimation(p);
+      if (IsSpriteAnimEnd(p)) {
+        p->mode[1] = 3, p->mode[2] = 0;
+      }
+      break;
+    }
+  }
+}
+
+bool32 FUN_0806c9c0(Lamplort* p) { return TRUE; }
+
+// 255 フレームの間火を吹き続け, 16 フレームごとに音を鳴らし, 終わったら炎をしまうモードへ
+void Lamplort_Mode3(Lamplort* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      SetSpriteAnimation(p, MOTION(OM025_LAMPLORT, 6));
+      Hitbox_SetDefs(&p->body, &sLamplortHitboxDefs[0]);
+      SET_FACING(p, p->xflip);
+      p->work[2] = 255;
+      if (Camera_GetDistance(CAM, &p->pos) > PIXEL(64)) {
+        p->work[3] = FALSE;
+      } else {
+        p->work[3] = TRUE;
+      }
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      if (p->work[2] % 16 == 0) PlaySound(SE_UNK_11f);
+      if (!p->work[3]) {
+        if (Camera_GetDistance(CAM, &p->pos) <= PIXEL(64)) p->work[3] = TRUE;
+      } else {
+        if (Camera_GetDistance(CAM, &p->pos) > PIXEL(64)) p->work[3] = FALSE;
+      }
+      UpdateSpriteAnimation(p);
+      if (p->work[2] == 0 || --p->work[2] == 0) {
+        p->mode[1] = 4, p->mode[2] = 0;
+      }
+      break;
+    }
+  }
+}
+
+bool32 true_0806cac4(Lamplort* p) { return TRUE; }
+
+static void Lamplort_Mode4(Lamplort* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      LamplortFlame* flame;
+      SetSpriteAnimation(p, MOTION(OM025_LAMPLORT, 8));
+      Hitbox_SetDefs(&p->body, &sLamplortHitboxDefs[0]);
+      flame = (LamplortFlame*)(p->link);
+      flame->signals |= 2;
+      SET_FACING(p, p->xflip);
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      UpdateSpriteAnimation(p);
+      if (IsSpriteAnimEnd(p)) {
+        p->mode[1] = 1, p->mode[2] = 0;
+      }
+      break;
+    }
+  }
+}
+
+bool32 FUN_0806cb58(Lamplort* p) { return TRUE; }
+
+static void Lamplort_Mode5(Lamplort* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      LamplortFlame* flame;
+      SetSpriteAnimation(p, MOTION(OM025_LAMPLORT, 1));
+      Hitbox_SetDefs(&p->body, &sLamplortHitboxDefs[0]);
+      SET_FACING(p, p->xflip);
+      flame = (LamplortFlame*)(p->link);
+      flame->signals |= 2;
+      p->work[2] = 8;
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      UpdateSpriteAnimation(p);
+      if (IsSpriteAnimEnd(p)) {
+        if (p->work[2] == 0 || --p->work[2] == 0) {
+          p->mode[1] = 6, p->mode[2] = 0;
+        }
+      }
+      break;
+    }
+  }
+}
+
+bool32 FUN_0806cc00(Lamplort* p) { return TRUE; }
+
+// その場で振り向き, 振り向いたコマで向きを入れ替えてから, 構え直すモードへ
+void Lamplort_Mode6(Lamplort* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      SetSpriteAnimation(p, MOTION(OM025_LAMPLORT, 2));
+      Hitbox_SetDefs(&p->body, &sLamplortHitboxDefs[5]);
+      SET_FACING(p, p->xflip);
+      p->work[3] = 0;
+      p->work[2] = 8;
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      if (p->work[2] == 0 || --p->work[2] == 0) {
+        u8 n = ++p->work[3];
+        if (n > 2) {
+          p->mode[2]++;
+        } else {
+          p->work[2] = 8;
+          if (n == 2) SetSpriteAnimation(p, sLamplortTurnMotions[p->work[3]]);
+          if (p->work[3] == 1) {
+            Hitbox_SetDefs(&p->body, &sLamplortHitboxDefs[5]);
+          } else {
+            Hitbox_SetDefs(&p->body, &sLamplortHitboxDefs[0]);
+          }
+        }
+        if (p->work[3] == 1) {
+          p->xflip ^= 1;
+          SET_FACING(p, p->xflip);
+        }
+      }
+      UpdateSpriteAnimation(p);
+      break;
+    }
+    case 2: {
+      p->mode[1] = 1, p->mode[2] = 0;
+      break;
+    }
+  }
+}
+
+static bool32 true_0806cd48(Lamplort* _) { return TRUE; }
+
+static void Lamplort_Mode7(Lamplort* p) {
+  if (p->mode[2] == 0) {
+    LamplortFlame* flame;
+    Hitbox_SetDefs(&p->body, &sLamplortHitboxDefs[7]);
+    flame = (LamplortFlame*)(p->link);
+    flame->signals |= 2;
+    p->mode[2]++;
+  }
+  if (Element_IsEffectDone(p->elfx)) {
+    Hitbox_SetDefs(&p->body, &sLamplortHitboxDefs[0]);
     p->elfx = NULL;
-    (p->s).mode[1] = 1, (p->s).mode[2] = 0;
+    p->mode[1] = 1, p->mode[2] = 0;
   }
 }
 
-static bool32 FUN_0806cda4(void* _) { return TRUE; }
+static bool32 FUN_0806cda4(Lamplort* _) { return TRUE; }
 
-static void FUN_0806cda8(void* _) {}
+static void Lamplort_Mode8(Lamplort* _) {}
 
-static bool32 FUN_0806cdac(void* _) { return TRUE; }
+static bool32 FUN_0806cdac(Lamplort* _) { return TRUE; }
 
-static void FUN_0806cdb0(struct Lamplort* p) {
-  if ((p->s).mode[2] == 0) {
-    struct LamplortFlame* flame;
-    SetDDP(&p->body, &sCollisions[7]);
-    flame = (struct LamplortFlame*)((p->s).unk_2c);
-    flame->unk_b4 |= 2;
-    (p->s).d.y = 0;
-    (p->s).mode[2]++;
+static void Lamplort_Mode9(Lamplort* p) {
+  if (p->mode[2] == 0) {
+    LamplortFlame* flame;
+    Hitbox_SetDefs(&p->body, &sLamplortHitboxDefs[7]);
+    flame = (LamplortFlame*)(p->link);
+    flame->signals |= 2;
+    VELOCITY(p)->y = 0;
+    p->mode[2]++;
   }
-  if (IsDead(p->elfx)) {
-    SetDDP(&p->body, &sCollisions[0]);
+  if (Element_IsEffectDone(p->elfx)) {
+    Hitbox_SetDefs(&p->body, &sLamplortHitboxDefs[0]);
     p->elfx = NULL;
-    (p->s).mode[1] = 1, (p->s).mode[2] = 0;
+    p->mode[1] = 1, p->mode[2] = 0;
   }
 }
 
-static const Coords32 sElementCoord;
+static const Coords32 sLamplortElementCoord;
 
-static bool32 lamplort_0806ce08(struct Lamplort* p) {
+static bool32 Lamplort_ApplyElementHit(Lamplort* p) {
   if ((p->elfx == NULL) && ((p->body).status & BODY_STATUS_WHITE)) {
-    p->elfx = (void*)ApplyElementEffect(0, (Object*)p, &sElementCoord);
+    p->elfx = (void*)Element_ApplyEffect(0, (HitboxEntity*)p, &sLamplortElementCoord);
     if (p->elfx != NULL) {
-      if ((p->body).elemented == ELEMENT_THUNDER) {
-        (p->s).mode[1] = 7, (p->s).mode[2] = 0;
-      } else if ((p->body).elemented == ELEMENT_ICE) {
-        (p->s).mode[1] = 9, (p->s).mode[2] = 0;
+      if ((p->body).hitElement == ELEMENT_THUNDER) {
+        p->mode[1] = 7, p->mode[2] = 0;
+      } else if ((p->body).hitElement == ELEMENT_ICE) {
+        p->mode[1] = 9, p->mode[2] = 0;
       }
     }
   }
   return TRUE;
 }
 
-static bool32 FUN_0806ce5c(void* _ UNUSED) { return TRUE; }
+static bool32 FUN_0806ce5c(Lamplort* _) { return TRUE; }
 
-/**
- * @note 0x0806ce60
- */
-NAKED static void onCollision(struct Body* body, Coords32* c, Coords32* _ UNUSED) {
-  asm(".syntax unified\n\
-	push {r4, lr}\n\
-	adds r3, r0, #0\n\
-	adds r4, r1, #0\n\
-	ldr r0, [r3, #0xc]\n\
-	ldr r0, [r0, #4]\n\
-	ldrb r0, [r0, #4]\n\
-	cmp r0, #3\n\
-	beq _0806CE78\n\
-	cmp r0, #0xe\n\
-	beq _0806CE78\n\
-	cmp r0, #0xf\n\
-	bne _0806CEA2\n\
-_0806CE78:\n\
-	ldr r2, [r3, #0x2c]\n\
-	adds r0, r2, #0\n\
-	adds r0, #0x8c\n\
-	ldr r0, [r0]\n\
-	movs r1, #0x80\n\
-	lsls r1, r1, #2\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	beq _0806CEA2\n\
-	ldr r1, [r2, #0x54]\n\
-	ldr r0, [r4]\n\
-	cmp r1, r0\n\
-	bge _0806CE9A\n\
-	adds r1, r2, #0\n\
-	adds r1, #0xbb\n\
-	movs r0, #0xff\n\
-	b _0806CEA0\n\
-_0806CE9A:\n\
-	adds r1, r2, #0\n\
-	adds r1, #0xbb\n\
-	movs r0, #0xfe\n\
-_0806CEA0:\n\
-	strb r0, [r1]\n\
-_0806CEA2:\n\
-	ldr r0, [r3, #4]\n\
-	ldrb r0, [r0]\n\
-	cmp r0, #2\n\
-	bne _0806CF20\n\
-	ldr r0, [r3, #0xc]\n\
-	ldr r0, [r0, #4]\n\
-	ldr r0, [r0, #4]\n\
-	ldr r1, _0806CEEC @ =0x000200FF\n\
-	ands r0, r1\n\
-	subs r1, #0xfd\n\
-	cmp r0, r1\n\
-	bne _0806CF20\n\
-	ldr r2, [r3, #0x2c]\n\
-	ldrb r0, [r2, #0xd]\n\
-	subs r0, #5\n\
-	lsls r0, r0, #0x18\n\
-	lsrs r0, r0, #0x18\n\
-	cmp r0, #1\n\
-	bls _0806CF20\n\
-	ldrb r1, [r2, #0xa]\n\
-	movs r0, #0x10\n\
-	ands r0, r1\n\
-	lsls r0, r0, #0x18\n\
-	lsrs r3, r0, #0x18\n\
-	cmp r3, #0\n\
-	bne _0806CEF4\n\
-	ldr r0, _0806CEF0 @ =pZero2\n\
-	ldr r0, [r0]\n\
-	ldr r1, [r0, #0x54]\n\
-	ldr r0, [r2, #0x54]\n\
-	cmp r1, r0\n\
-	bge _0806CF08\n\
-	movs r0, #5\n\
-	strb r0, [r2, #0xd]\n\
-	strb r3, [r2, #0xe]\n\
-	b _0806CF08\n\
-	.align 2, 0\n\
-_0806CEEC: .4byte 0x000200FF\n\
-_0806CEF0: .4byte pZero2\n\
-_0806CEF4:\n\
-	ldr r0, _0806CF28 @ =pZero2\n\
-	ldr r0, [r0]\n\
-	ldr r1, [r0, #0x54]\n\
-	ldr r0, [r2, #0x54]\n\
-	cmp r1, r0\n\
-	ble _0806CF08\n\
-	movs r1, #0\n\
-	movs r0, #5\n\
-	strb r0, [r2, #0xd]\n\
-	strb r1, [r2, #0xe]\n\
-_0806CF08:\n\
-	adds r0, r2, #0\n\
-	adds r0, #0x8c\n\
-	ldr r0, [r0]\n\
-	movs r1, #0x80\n\
-	lsls r1, r1, #2\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	beq _0806CF20\n\
-	adds r1, r2, #0\n\
-	adds r1, #0xa4\n\
-	movs r0, #1\n\
-	strh r0, [r1]\n\
-_0806CF20:\n\
-	pop {r4}\n\
-	pop {r0}\n\
-	bx r0\n\
-	.align 2, 0\n\
-_0806CF28: .4byte pZero2\n\
- .syntax divided\n");
+// シールドブーメランなどで倒されたら攻撃の来た側を覚え, 盾をリコイルロッドで正面から突かれたら倒れるモードへ (倒されていても HP を 1 残す)
+static void Lamplort_OnHit(HitboxBody* body, Coords32* c, Coords32* _) {
+  const HitboxDef* def = (body->opponent)->hitDef;
+  Lamplort* p;
+  if ((def->attr.atk.type == ATK_SHIELD_BOOMERANG) || (def->attr.atk.type == ATK_UNK14) || (def->attr.atk.type == ATK_UNK15)) {
+    p = (Lamplort*)body->owner;
+    if ((p->body).status & BODY_STATUS_DEAD) {
+      if (p->pos.x < c->x) {
+        p->hitSide = 0xFF;
+      } else {
+        p->hitSide = 0xFE;
+      }
+    }
+  }
+  if (body->hitDef->kind == HITBOX_GUARD && (((body->opponent)->hitDef->attr.hurtMask & (0xFF | (ATKFLAG_ENCHANTABLE << 16))) == (ATK_ROD | (ATKFLAG_ENCHANTABLE << 16)))) {
+    p = (Lamplort*)body->owner;
+    if (!(p->mode[1] == 5 || p->mode[1] == 6)) {
+      if (!(p->flags & X_FLIP)) {
+        if (pZero2->pos.x < p->pos.x) {
+          p->mode[1] = 5, p->mode[2] = 0;
+        }
+      } else {
+        if (pZero2->pos.x > p->pos.x) {
+          p->mode[1] = 5, p->mode[2] = 0;
+        }
+      }
+      if ((p->body).status & BODY_STATUS_DEAD) (p->body).hp = 1;
+    }
+  }
 }
 
-// --------------------------------------------
+static const HitboxDef sLamplortHitboxDefs[8] = {
+    {
+     kind : HITBOX_GUARD,
+     faction : FACTION_ENEMY,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 255,
+     hardness : METAL,
+     remaining : 4,
+     range : {-PIXEL(9), -PIXEL(14), PIXEL(26), PIXEL(28)},
+     },
+    {
+     kind : HITBOX_HURT,
+     faction : FACTION_ENEMY,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 0,
+     hardness : METAL,
+     remaining : 3,
+     layer : {noDamage : 0xFFFFFFFF},
+     range : {-PIXEL(8), -PIXEL(14), PIXEL(24), PIXEL(28)},
+     },
+    {
+     kind : HITBOX_HURT,
+     faction : FACTION_ENEMY,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 3,
+     remaining : 2,
+     range : {PIXEL(10), -PIXEL(14), PIXEL(14), PIXEL(28)},
+     },
+    {
+     kind : HITBOX_ATTACK,
+     faction : FACTION_ENEMY,
+     damage : 2,
+     remaining : 1,
+     layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+     range : {-PIXEL(6), -PIXEL(14), PIXEL(31), PIXEL(28)},
+     },
+    {
+     kind : HITBOX_ATTACK,
+     faction : FACTION_ENEMY,
+     damage : 2,
+     remaining : 0,
+     layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+     range : {-PIXEL(23), -PIXEL(14), PIXEL(8), PIXEL(8)},
+     },
+    {
+     kind : HITBOX_HURT,
+     faction : FACTION_ENEMY,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 3,
+     hardness : METAL,
+     remaining : 1,
+     layer : {noDamage : 0xFFFFFFFF},
+     range : {PIXEL(2), -PIXEL(12), PIXEL(22), PIXEL(20)},
+     },
+    {
+     kind : HITBOX_ATTACK,
+     faction : FACTION_ENEMY,
+     damage : 2,
+     remaining : 0,
+     layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+     range : {PIXEL(1), -PIXEL(11), PIXEL(20), PIXEL(18)},
+     },
+    {
+     kind : HITBOX_HURT,
+     faction : FACTION_ENEMY,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 3,
+     remaining : 0,
+     range : {PIXEL(2), -PIXEL(12), PIXEL(22), PIXEL(20)},
+     },
+};  // 0x08366590
 
-// 0x08366590
-static const struct Collision sCollisions[8] = {
-    {
-      kind : DRP2,
-      faction : FACTION_ENEMY,
-      LAYER(0xFFFFFFFF),
-      hitzone : 255,
-      hardness : METAL,
-      remaining : 4,
-      range : {-PIXEL(9), -PIXEL(14), PIXEL(26), PIXEL(28)},
-    },
-    {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      LAYER(0xFFFFFFFF),
-      hitzone : 0,
-      hardness : METAL,
-      remaining : 3,
-      priorityLayer : 0xFFFFFFFF,
-      range : {-PIXEL(8), -PIXEL(14), PIXEL(24), PIXEL(28)},
-    },
-    {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      LAYER(0xFFFFFFFF),
-      hitzone : 3,
-      remaining : 2,
-      range : {PIXEL(10), -PIXEL(14), PIXEL(14), PIXEL(28)},
-    },
-    {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      damage : 2,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {-PIXEL(6), -PIXEL(14), PIXEL(31), PIXEL(28)},
-    },
-    {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      damage : 2,
-      remaining : 0,
-      layer : 0x00000001,
-      range : {-PIXEL(23), -PIXEL(14), PIXEL(8), PIXEL(8)},
-    },
-    {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      LAYER(0xFFFFFFFF),
-      hitzone : 3,
-      hardness : METAL,
-      remaining : 1,
-      priorityLayer : 0xFFFFFFFF,
-      range : {PIXEL(2), -PIXEL(12), PIXEL(22), PIXEL(20)},
-    },
-    {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      damage : 2,
-      remaining : 0,
-      layer : 0x00000001,
-      range : {PIXEL(1), -PIXEL(11), PIXEL(20), PIXEL(18)},
-    },
-    {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      LAYER(0xFFFFFFFF),
-      hitzone : 3,
-      remaining : 0,
-      range : {PIXEL(2), -PIXEL(12), PIXEL(22), PIXEL(20)},
-    },
-};
-
-static const Coords32 sElementCoord = {PIXEL(0), -PIXEL(10)};
+static const Coords32 sLamplortElementCoord = {PIXEL(0), -PIXEL(10)};

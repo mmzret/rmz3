@@ -1,14 +1,17 @@
 #include "entity.h"
 #include "gfx.h"
 #include "global.h"
+#include "oam.h"
 #include "renderer.h"
 
 // リンクされる場所的に カプコン か インティクリエイツ で使いまわしてるライブラリの可能性がある (= ビルドフラグとか色々違う可能性がある)
+// ホットパス (スプライトごとに毎フレーム呼ばれる描画処理) なので, agbcc (gcc) の出力を元に人が手で最適化したアセンブリか, gcc 3.x 系でコンパイルされたものかもしれない
+// (agbcc は r4-r7 を積むとき必ず lr も積み, 分岐の前に必ず cmp を出すが, ここの関数には lr を積まない push, cmp を省いた分岐, orrs rX, rX がある)
 
 extern const u8* const sSpriteSize[2];
 extern const u8* const sAffineSpriteSize[2];
 
-struct OamDataNoAffine {
+typedef struct OamDataRegular {
   u32 y : 8;
   u32 affineMode : 2;  // 0x1, 0x2 = 0x3
   u32 objMode : 2;     // 0x4, 0x8 = 0xC
@@ -25,31 +28,31 @@ struct OamDataNoAffine {
   u16 priority : 2;
   u16 paletteNum : 4;
   u16 _;
-};
+} OamDataRegular;
 
-NON_MATCH void TaskCB_DrawNoAffineSprite(struct Sprite* s, struct DrawPivot* tc) {
-#if MODERN
+NON_MATCH void TaskCB_DrawRegularSprite(Sprite* s, Viewport* vp) {
+#ifdef NONMATCHING_C
   Coords32* c = s->c;
-  struct MetaspriteHeader* h = &s->sprites[s->spriteIdx];
-  struct Subsprite* ss = (struct Subsprite*)(PTR_U32(&(s->sprites)->ofs) + h->ofs);
+  Metasprite* h = &s->sprites[s->spriteIdx];
+  Subsprite* ss = (Subsprite*)(PTR_U32(&(s->sprites)->subspriteOfs) + h->subspriteOfs);
   s32 len = h->subspriteCount;
-  if (PTR_U32(gOamManager.p) < (PTR_U32(&gOamManager.p) - (len * sizeof(struct OamData)))) {
+  if (PTR_U32(gOamManager.next) < (PTR_U32(&gOamManager.next) - (len * sizeof(OamData)))) {
     for (; len != 0; len--) {
-      s32 Y = (c->y - (tc->lefttop).y) >> 8;
+      s32 Y = (c->y - (vp->topLeft).y) >> 8;
       if (s->yflip) {
         Y = (Y - ss->y) - sSpriteSize[1][ss->size | (ss->shape << 2)];
       } else {
         Y = (Y + ss->y);
       }
       if (Y < DISPLAY_HEIGHT) {
-        s32 X = (c->x - (tc->lefttop).x) >> 8;
+        s32 X = (c->x - (vp->topLeft).x) >> 8;
         if (s->xflip) {
           X = (X - ss->x) - sSpriteSize[0][ss->size | (ss->shape << 2)];
         } else {
           X = (X + ss->x);
         }
         if (X < DISPLAY_WIDTH + 6) {
-          struct OamDataNoAffine* oam = (struct OamDataNoAffine*)gOamManager.p;
+          OamDataRegular* oam = (OamDataRegular*)gOamManager.next;
           oam->y = s->oam.y | Y;
           oam->x = s->oam.x | X;
           oam->affineMode = s->oam.affineMode;
@@ -64,31 +67,32 @@ NON_MATCH void TaskCB_DrawNoAffineSprite(struct Sprite* s, struct DrawPivot* tc)
           oam->paletteNum = s->oam.paletteNum;
           oam->priority = s->oam.priority;
 
-          gOamManager.p = &gOamManager.p[1];
+          gOamManager.next = &gOamManager.next[1];
         }
       }
       ss = &ss[1];
     }
   }
 #else
-  INCCODE("asm/wip/TaskCB_DrawNoAffineSprite.inc");
+  INCFUNC("asm/func/TaskCB_DrawRegularSprite.inc");
 #endif
 }
 
-NON_MATCH void TaskCB_DrawRotatableSprite(struct Sprite* s, struct DrawPivot* tc) {
-#if MODERN
+NON_MATCH void TaskCB_DrawRotatableSprite(Sprite* s, Viewport* vp) {
+#ifdef NONMATCHING_C
   Coords32* c = s->c;
-  struct MetaspriteHeader* h = &s->sprites[s->spriteIdx];
-  struct Subsprite* ss = (struct Subsprite*)(PTR_U32(&(s->sprites)->ofs) + h->ofs);
+  Metasprite* h = &s->sprites[s->spriteIdx];
+  Subsprite* ss = (Subsprite*)(PTR_U32(&(s->sprites)->subspriteOfs) + h->subspriteOfs);
   s32 len = h->subspriteCount;
-  if (PTR_U32(gOamManager.p) < (PTR_U32(&gOamManager.p) - (len * sizeof(struct OamData)))) {
+  if (PTR_U32(gOamManager.next) < (PTR_U32(&gOamManager.next) - (len * sizeof(OamData)))) {
     u8 angle = s->angle;
+    s16 sin, cos;
     if (s->xflip != s->yflip) {
       angle = -angle;
     }
 
-    s16 sin = SIN(angle);
-    s16 cos = COS(angle);
+    sin = SIN(angle);
+    cos = COS(angle);
 
     for (; len != 0; len--) {
       s32 X, Y;
@@ -98,28 +102,30 @@ NON_MATCH void TaskCB_DrawRotatableSprite(struct Sprite* s, struct DrawPivot* tc
       const s32 H = sAffineSpriteSize[1][shape];
 
       s32 x = sin * (ss->x + W);
+      s32 y;
       if (s->xflip) {
         x = -x;
       }
-      s32 y = cos * (ss->y + H);
+      y = cos * (ss->y + H);
       if (s->yflip) {
         y = -y;
       }
-      Y = ((x + y) >> 8) - (H * 2) + ((c->y - (tc->lefttop).y) >> 8);
+      Y = ((x + y) >> 8) - (H * 2) + ((c->y - (vp->topLeft).y) >> 8);
 
       if (Y < DISPLAY_HEIGHT) {
         s32 x = cos * (ss->x + W);
+        s32 y;
         if (s->xflip) {
           x = -x;
         }
-        s32 y = sin * (ss->y + H);
+        y = sin * (ss->y + H);
         if (s->yflip) {
           y = -y;
         }
-        X = ((x + y) >> 8) - (W * 2) + ((c->x - (tc->lefttop).x) >> 8);
+        X = ((x + y) >> 8) - (W * 2) + ((c->x - (vp->topLeft).x) >> 8);
 
         if (x < DISPLAY_WIDTH + 6) {
-          struct OamData* oam = gOamManager.p;
+          OamData* oam = gOamManager.next;
           *(u32*)oam = *(u32*)&s->oam;
           oam->y |= Y;
           oam->x |= X;
@@ -129,20 +135,20 @@ NON_MATCH void TaskCB_DrawRotatableSprite(struct Sprite* s, struct DrawPivot* tc
           oam->paletteNum = s->oam.paletteNum;
           oam->priority = s->oam.priority;
 
-          gOamManager.p = &gOamManager.p[1];
+          gOamManager.next = &gOamManager.next[1];
         }
       }
       ss = &ss[1];
     }
   }
 #else
-  INCCODE("asm/wip/TaskCB_DrawRotatableSprite.inc");
+  INCFUNC("asm/func/TaskCB_DrawRotatableSprite.inc");
 #endif
 }
 
-NON_MATCH void RotateSprite(struct Sprite* s, s32 angle) {
-#if MODERN
-  struct OamData* oam = &gOamManager.buf[s->oam.matrixNum * 4];
+NON_MATCH void Sprite_Rotate(Sprite* s, s32 angle) {
+#ifdef NONMATCHING_C
+  OamData* oam = &gOamManager.buf[s->oam.matrixNum * 4];
   s->angle = angle;
   if (s->xflip != s->yflip) {
     angle = (-angle) & 0xFF;
@@ -162,14 +168,14 @@ NON_MATCH void RotateSprite(struct Sprite* s, s32 angle) {
     oam[3].affineParam = -COS(angle);
   }
 #else
-  INCCODE("asm/wip/RotateSprite.inc");
+  INCFUNC("asm/func/Sprite_Rotate.inc");
 #endif
 }
 
-NON_MATCH void ScalerotSprite(struct Sprite* s, s32 angle) {
-#if MODERN
+NON_MATCH void Sprite_ScaleRotate(Sprite* s, s32 angle) {
+#ifdef NONMATCHING_C
   u8 angle1, angle2;
-  struct OamData* oam = &gOamManager.buf[s->oam.matrixNum * 4];
+  OamData* oam = &gOamManager.buf[s->oam.matrixNum * 4];
   s->angle = angle;
   if (s->xflip != s->yflip) {
     angle = (u8)(-angle);
@@ -191,30 +197,73 @@ NON_MATCH void ScalerotSprite(struct Sprite* s, s32 angle) {
     oam[3].affineParam = ((COS(angle) << 8) / (s->mag.y + 22));
   }
 #else
-  INCCODE("asm/wip/ScalerotSprite.inc");
+  INCFUNC("asm/func/Sprite_ScaleRotate.inc");
 #endif
 }
 
 const u8 sSpriteWidth[12] = {
-    0x07, 0x0F, 0x1F, 0x3F, 0x0F, 0x1F, 0x1F, 0x3F, 0x07, 0x07, 0x0F, 0x1F,
+    0x07,
+    0x0F,
+    0x1F,
+    0x3F,
+    0x0F,
+    0x1F,
+    0x1F,
+    0x3F,
+    0x07,
+    0x07,
+    0x0F,
+    0x1F,
 };
 
 const u8 sSpriteHeight[12] = {
-    0x07, 0x0F, 0x1F, 0x3F, 0x07, 0x07, 0x0F, 0x1F, 0x0F, 0x1F, 0x1F, 0x3F,
+    0x07,
+    0x0F,
+    0x1F,
+    0x3F,
+    0x07,
+    0x07,
+    0x0F,
+    0x1F,
+    0x0F,
+    0x1F,
+    0x1F,
+    0x3F,
 };
 
-// 0x080006a0
 const u8* const sSpriteSize[2] = {
     sSpriteWidth,
     sSpriteHeight,
-};
+};  // 0x080006A0
 
 const u8 sSpriteAffineWidth[12] = {
-    0x04, 0x08, 0x10, 0x20, 0x08, 0x10, 0x10, 0x20, 0x04, 0x04, 0x08, 0x10,
+    0x04,
+    0x08,
+    0x10,
+    0x20,
+    0x08,
+    0x10,
+    0x10,
+    0x20,
+    0x04,
+    0x04,
+    0x08,
+    0x10,
 };
 
 const u8 sSpriteAffineHeight[12] = {
-    0x04, 0x08, 0x10, 0x20, 0x04, 0x04, 0x08, 0x10, 0x08, 0x10, 0x10, 0x20,
+    0x04,
+    0x08,
+    0x10,
+    0x20,
+    0x04,
+    0x04,
+    0x08,
+    0x10,
+    0x08,
+    0x10,
+    0x10,
+    0x20,
 };
 
 const u8* const sAffineSpriteSize[2] = {

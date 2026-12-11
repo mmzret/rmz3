@@ -1,7 +1,7 @@
 #!/usr/bin/env -S deno run --allow-read --allow-write
 
 import { Command } from '@cliffy/command';
-import { addr, gElfMugshotGraphics, getRGB888, getRGBg, getU16, getU32, gStaticMotionGraphics, rgb555, ROM_PATH, sizeof, toHex } from '../common/index.ts';
+import { addr, gElfMugshotGraphics, getRGB888, getRGBg, getU16, getU32, gObjectGraphics, rgb555, ROM_PATH, sizeof, toHex } from '../common/index.ts';
 import { join } from '@std/path';
 
 const main = async () => {
@@ -127,14 +127,14 @@ const Subcommands = {
       Deno.writeTextFileSync(outputPath, data);
     }),
   'sm': new Command().name('sm')
-    .description('for sprites/static')
-    .argument('<id:number>', 'gStaticMotionGraphics の idx')
-    .argument('<output:string>', 'sprites/static/<output>')
+    .description('for sprites/object')
+    .argument('<id:number>', 'gObjectGraphics の idx')
+    .argument('<output:string>', 'sprites/object/<output>')
     .usage('187 resistance/alouette/alouette.pal')
     .action((_, id: number, output: string) => {
       // e.g. ./tools/dumper/rgb565.ts sm 187 resistance/alouette/alouette.pal
       const rom = new DataView(Deno.readFileSync(ROM_PATH).buffer);
-      const addr = gStaticMotionGraphics + (id * sizeof.ColorGraphic) + sizeof.Graphic; // e.g. id:1 -> 0x08635f44
+      const addr = gObjectGraphics + (id * sizeof.ColorGraphic) + sizeof.Graphic; // e.g. id:1 -> 0x08635f44
       const offset = getU32(rom, addr);
       const length = getU16(rom, addr + 4) >> 1;
       console.log(`id: ${id}, hdr: 0x${toHex(addr, 8)}, addr: 0x${toHex(addr + offset, 8)}, length: ${length}`);
@@ -144,7 +144,7 @@ const Subcommands = {
       }
       const colors: rgb555[] = getPalettesFromROM(rom, addr + offset, length);
 
-      const outputPath = join('./sprites/static', output);
+      const outputPath = join('./sprites/object', output);
       const data = dumpPaletteForJasc(colors) + '\n';
       Deno.writeTextFileSync(outputPath, data);
     }),

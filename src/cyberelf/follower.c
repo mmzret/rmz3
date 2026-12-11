@@ -1,532 +1,195 @@
+#include "angle.h"
 #include "cyberelf.h"
+#include "entity_pool.h"
 #include "global.h"
-#include "story.h"
+#include "player.h"
+#include "player/zero.h"
+#include "progress.h"
 #include "vfx.h"
 
-struct FollowerCyberElf {
-  OBJECT_HDR;
-  // props (16bytes, offset: 0xB4..)
-  struct Zero* player;  // 0xB4
-  cyberelf_t id;        // 0xB8
-  u8 unk_b9[7];         // 0xB9
-  u8 unk_0c;            // 0xC0
-  bool8 isSatelite1;    // 0xC1
-};
-static_assert(sizeof(struct FollowerCyberElf) == sizeof(struct Elf));
+typedef struct FollowerCyberElf {
+  HITBOX_ENTITY_HDR;  // 0x00
+  Player* player;     // 0xB4
+  CyberElfID id_b8;   // 0xB8
+  u8 particleTimer;   // 0xB9, 0 を過ぎるたびにキラキラを出して 32 に戻す
+  u8 unk_ba[6];       // 0xBA
+  u8 orbitTimer;      // 0xC0, unk_coord の周りを回る位相
+  bool8 isSatelite2;  // 0xC1, 2 つ目のサテライトとして装備されているか
+  u16 unk_c2;         // 0xC2
+} FollowerCyberElf;
+static_assert(sizeof(FollowerCyberElf) == sizeof(CyberElf));
 
-static void FollowerElf_Init(struct Elf* e);
-static void FollowerElf_Update(struct Elf* e);
-static void FollowerElf_Die(struct FollowerCyberElf* e);
+static void FollowerElf_Init(FollowerCyberElf* p);
+static void FollowerElf_Update(FollowerCyberElf* p);
+static void FollowerElf_Die(FollowerCyberElf* p);
 
-// clang-format off
 const ElfRoutine gFollowerElfRoutine = {
-    [ENTITY_INIT] =      (void*)FollowerElf_Init,
-    [ENTITY_UPDATE] =    (void*)FollowerElf_Update,
-    [ENTITY_DIE] =       (void*)FollowerElf_Die,
+    [ENTITY_INIT] = (void*)FollowerElf_Init,
+    [ENTITY_UPDATE] = (void*)FollowerElf_Update,
+    [ENTITY_DIE] = (void*)FollowerElf_Die,
     [ENTITY_DISAPPEAR] = (void*)DeleteElf,
-    [ENTITY_EXIT] =      (void*)DeleteEntity,
+    [ENTITY_EXIT] = (void*)DeleteEntity,
 };
-// clang-format on
 
-void MenuExit_FollowerElf(struct FollowerCyberElf* e) {
-  struct Zero* player = e->player;
-  if (e->isSatelite1 == 0) {
-    if (e->id == ((&player->unk_b4)->status).satelites[0]) {
+void FollowerElf_MenuExit(FollowerCyberElf* e) {
+  Player* player = e->player;
+  if (e->isSatelite2 == 0) {
+    if (e->id_b8 == (ZERO_B4(player)->status).satelites[0]) {
       return;
     }
-    if (player->unk_121 == ELF_BYSE) {
-      CLEAR_FLAG(gCurStory.s.gameflags, BYSE_ENABLED);
-    }
-    (e->s).flags &= ~DISPLAY;
-    (e->s).flags &= ~FLIPABLE;
+    if (ZERO_B4(player)->usingElf == ELF_BYSE) CLEAR_FLAG(gRunProgress.progress.flags, BYSE_ENABLED);
+    e->flags &= ~DISPLAY;
+    e->flags &= ~FLIPABLE;
     EXIT_BODY(e);
   } else {
-    if (e->id == ((&player->unk_b4)->status).satelites[1]) {
+    if (e->id_b8 == (ZERO_B4(player)->status).satelites[1]) {
       return;
     }
-    if (player->unk_121 == ELF_BYSE) {
-      CLEAR_FLAG(gCurStory.s.gameflags, BYSE_ENABLED);
-    }
-    (e->s).flags &= ~DISPLAY;
-    (e->s).flags &= ~FLIPABLE;
+    if (ZERO_B4(player)->usingElf == ELF_BYSE) CLEAR_FLAG(gRunProgress.progress.flags, BYSE_ENABLED);
+    e->flags &= ~DISPLAY;
+    e->flags &= ~FLIPABLE;
     EXIT_BODY(e);
   }
   SET_ELF_ROUTINE(e, ENTITY_DISAPPEAR);
 }
 
-struct Elf* CreateFollowerElf(struct Zero* p, u8 breed, u8 availability, bool8 isSatelite1) {
-  struct FollowerCyberElf* e = (struct FollowerCyberElf*)AllocEntityLast(gElfHeaderPtr);
-  if (e != NULL) {
-    INIT_ELF_ROUTINE(e, 8);
-    e->player = p;
-    (e->s).work[0] = breed;
-    (e->s).work[1] = availability;
-    e->isSatelite1 = isSatelite1;
-    if (isSatelite1 == 0) {
-      e->id = ((&p->unk_b4)->status).satelites[0];
+Entity* CreateFollowerElf(Player* z, u8 variant, bool8 upgraded, bool8 isSatelite2) {
+  FollowerCyberElf* p = AllocEntityLast(gElfHeaderPtr);
+  if (p != NULL) {
+    INIT_ELF_ROUTINE(p, CYBERELF_FOLLOWER);
+    p->player = z;
+    p->work[0] = variant;
+    p->work[1] = upgraded;
+    p->isSatelite2 = isSatelite2;
+    if (isSatelite2 == 0) {
+      p->id_b8 = (ZERO_B4(z)->status).satelites[0];
     } else {
-      e->id = ((&p->unk_b4)->status).satelites[1];
+      p->id_b8 = (ZERO_B4(z)->status).satelites[1];
     }
   }
-  return (void*)e;
+  return (void*)p;
 }
 
-NAKED static void FollowerElf_Init(struct Elf* e) {
-  asm(".syntax unified\n\
-	push {r4, r5, r6, r7, lr}\n\
-	adds r4, r0, #0\n\
-	adds r0, #0xb4\n\
-	ldr r5, [r0]\n\
-	ldr r1, _080E41D8 @ =gZeroRanges\n\
-	ldr r2, _080E41DC @ =0x00000147\n\
-	adds r0, r5, r2\n\
-	ldrb r0, [r0]\n\
-	lsls r0, r0, #3\n\
-	adds r0, r0, r1\n\
-	ldr r6, [r0]\n\
-	ldr r7, [r0, #4]\n\
-	ldr r1, _080E41E0 @ =gElfFnTable\n\
-	ldrb r0, [r4, #9]\n\
-	lsls r0, r0, #2\n\
-	adds r0, r0, r1\n\
-	movs r1, #1\n\
-	str r1, [r4, #0xc]\n\
-	ldr r0, [r0]\n\
-	ldr r0, [r0, #4]\n\
-	str r0, [r4, #0x14]\n\
-	adds r0, r4, #0\n\
-	bl InitNonAffineMotion\n\
-	adds r0, r4, #0\n\
-	bl ResetDynamicMotion\n\
-	ldrb r1, [r4, #0xa]\n\
-	movs r0, #1\n\
-	orrs r0, r1\n\
-	movs r1, #2\n\
-	orrs r0, r1\n\
-	strb r0, [r4, #0xa]\n\
-	ldrb r0, [r4, #0x10]\n\
-	cmp r0, #0\n\
-	bne _080E41E4\n\
-	movs r0, #0\n\
-	b _080E41EA\n\
-	.align 2, 0\n\
-_080E41D8: .4byte gZeroRanges\n\
-_080E41DC: .4byte 0x00000147\n\
-_080E41E0: .4byte gElfFnTable\n\
-_080E41E4:\n\
-	cmp r0, #1\n\
-	bne _080E41FC\n\
-	movs r0, #1\n\
-_080E41EA:\n\
-	bl GetElfMotion\n\
-	adds r1, r0, #0\n\
-	lsls r1, r1, #0x10\n\
-	lsrs r1, r1, #0x10\n\
-	adds r0, r4, #0\n\
-	bl SetMotion\n\
-	b _080E420E\n\
-_080E41FC:\n\
-	movs r0, #2\n\
-	bl GetElfMotion\n\
-	adds r1, r0, #0\n\
-	lsls r1, r1, #0x10\n\
-	lsrs r1, r1, #0x10\n\
-	adds r0, r4, #0\n\
-	bl SetMotion\n\
-_080E420E:\n\
-	adds r0, r4, #0\n\
-	bl UpdateEntityAnim\n\
-	adds r1, r4, #0\n\
-	adds r1, #0x4c\n\
-	movs r0, #0\n\
-	strb r0, [r1]\n\
-	adds r2, r4, #0\n\
-	adds r2, #0x4a\n\
-	ldrb r1, [r2]\n\
-	subs r0, #0x11\n\
-	ands r0, r1\n\
-	strb r0, [r2]\n\
-	ldrb r1, [r4, #0xa]\n\
-	movs r0, #0xef\n\
-	ands r0, r1\n\
-	strb r0, [r4, #0xa]\n\
-	lsls r0, r6, #0x10\n\
-	asrs r0, r0, #0x10\n\
-	ldr r1, [r5, #0x54]\n\
-	adds r1, r1, r0\n\
-	str r1, [r4, #0x54]\n\
-	asrs r2, r6, #0x10\n\
-	ldr r0, [r5, #0x58]\n\
-	adds r0, r0, r2\n\
-	str r0, [r4, #0x58]\n\
-	str r1, [r4, #0x64]\n\
-	str r0, [r4, #0x68]\n\
-	adds r2, r4, #0\n\
-	adds r2, #0xc2\n\
-	movs r1, #0\n\
-	movs r0, #0x80\n\
-	lsls r0, r0, #2\n\
-	strh r0, [r2]\n\
-	adds r0, r4, #0\n\
-	adds r0, #0xc0\n\
-	strb r1, [r0]\n\
-	adds r1, r4, #0\n\
-	adds r1, #0xb9\n\
-	movs r0, #0x20\n\
-	strb r0, [r1]\n\
-	ldr r1, _080E4280 @ =0x00000121\n\
-	adds r0, r5, r1\n\
-	ldrb r0, [r0]\n\
-	cmp r0, #0x28\n\
-	bne _080E4274\n\
-	ldr r0, _080E4284 @ =gCurStory\n\
-	ldrb r1, [r0, #8]\n\
-	movs r2, #0x80\n\
-	orrs r1, r2\n\
-	strb r1, [r0, #8]\n\
-_080E4274:\n\
-	adds r0, r4, #0\n\
-	bl FollowerElf_Update\n\
-	pop {r4, r5, r6, r7}\n\
-	pop {r0}\n\
-	bx r0\n\
-	.align 2, 0\n\
-_080E4280: .4byte 0x00000121\n\
-_080E4284: .4byte gCurStory\n\
- .syntax divided\n");
-}
-
-NAKED static void FollowerElf_Update(struct Elf* e) {
-  asm(".syntax unified\n\
-	push {r4, r5, r6, r7, lr}\n\
-	adds r5, r0, #0\n\
-	adds r0, #0xb4\n\
-	ldr r4, [r0]\n\
-	adds r0, r5, #0\n\
-	bl UpdateEntityAnim\n\
-	ldr r0, _080E42E0 @ =gPause\n\
-	ldrb r2, [r0]\n\
-	cmp r2, #0\n\
-	beq _080E42A0\n\
-	b _080E44E4\n\
-_080E42A0:\n\
-	ldr r1, _080E42E4 @ =0x00000232\n\
-	adds r0, r4, r1\n\
-	ldrb r0, [r0]\n\
-	cmp r0, #0\n\
-	beq _080E42EC\n\
-	ldrb r1, [r5, #0xa]\n\
-	movs r0, #0xfe\n\
-	ands r0, r1\n\
-	movs r1, #0xfd\n\
-	ands r0, r1\n\
-	strb r0, [r5, #0xa]\n\
-	adds r0, r5, #0\n\
-	adds r0, #0x8c\n\
-	str r2, [r0]\n\
-	adds r0, #4\n\
-	str r2, [r0]\n\
-	adds r0, #4\n\
-	strb r2, [r0]\n\
-	ldrb r1, [r5, #0xa]\n\
-	movs r0, #0xfb\n\
-	ands r0, r1\n\
-	strb r0, [r5, #0xa]\n\
-	ldr r1, _080E42E8 @ =gElfFnTable\n\
-	ldrb r0, [r5, #9]\n\
-	lsls r0, r0, #2\n\
-	adds r0, r0, r1\n\
-	movs r1, #3\n\
-	str r1, [r5, #0xc]\n\
-	ldr r0, [r0]\n\
-	ldr r0, [r0, #0xc]\n\
-	str r0, [r5, #0x14]\n\
-	b _080E44E4\n\
-	.align 2, 0\n\
-_080E42E0: .4byte gPause\n\
-_080E42E4: .4byte 0x00000232\n\
-_080E42E8: .4byte gElfFnTable\n\
-_080E42EC:\n\
-	adds r0, r4, #0\n\
-	adds r0, #0x8c\n\
-	ldr r0, [r0]\n\
-	movs r1, #0x80\n\
-	lsls r1, r1, #2\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	bne _080E4308\n\
-	adds r0, r4, #0\n\
-	adds r0, #0xa4\n\
-	movs r2, #0\n\
-	ldrsh r0, [r0, r2]\n\
-	cmp r0, #0\n\
-	bne _080E4320\n\
-_080E4308:\n\
-	ldr r1, _080E431C @ =gElfFnTable\n\
-	ldrb r0, [r5, #9]\n\
-	lsls r0, r0, #2\n\
-	adds r0, r0, r1\n\
-	movs r1, #2\n\
-	str r1, [r5, #0xc]\n\
-	ldr r0, [r0]\n\
-	ldr r0, [r0, #8]\n\
-	str r0, [r5, #0x14]\n\
-	b _080E44E4\n\
-	.align 2, 0\n\
-_080E431C: .4byte gElfFnTable\n\
-_080E4320:\n\
-	ldrb r1, [r4, #0xa]\n\
-	movs r0, #0x10\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	beq _080E4360\n\
-	adds r0, r5, #0\n\
-	adds r0, #0xc1\n\
-	ldrb r1, [r0]\n\
-	adds r7, r0, #0\n\
-	cmp r1, #0\n\
-	beq _080E434A\n\
-	ldr r0, [r5, #0x64]\n\
-	movs r3, #0xd8\n\
-	lsls r3, r3, #5\n\
-	adds r0, r0, r3\n\
-	ldr r1, [r4, #0x54]\n\
-	subs r6, r1, r0\n\
-	ldr r0, [r5, #0x68]\n\
-	movs r1, #0x98\n\
-	lsls r1, r1, #5\n\
-	b _080E4394\n\
-_080E434A:\n\
-	ldr r0, [r5, #0x64]\n\
-	movs r2, #0xd0\n\
-	lsls r2, r2, #4\n\
-	adds r0, r0, r2\n\
-	ldr r1, [r4, #0x54]\n\
-	subs r6, r1, r0\n\
-	ldr r0, [r5, #0x68]\n\
-	movs r3, #0xa4\n\
-	lsls r3, r3, #6\n\
-	adds r0, r0, r3\n\
-	b _080E4396\n\
-_080E4360:\n\
-	adds r0, r5, #0\n\
-	adds r0, #0xc1\n\
-	ldrb r1, [r0]\n\
-	adds r7, r0, #0\n\
-	cmp r1, #0\n\
-	beq _080E4384\n\
-	ldr r0, [r5, #0x64]\n\
-	ldr r1, _080E4380 @ =0xFFFFE500\n\
-	adds r0, r0, r1\n\
-	ldr r1, [r4, #0x54]\n\
-	subs r6, r1, r0\n\
-	ldr r0, [r5, #0x68]\n\
-	movs r2, #0x98\n\
-	lsls r2, r2, #5\n\
-	adds r0, r0, r2\n\
-	b _080E4396\n\
-	.align 2, 0\n\
-_080E4380: .4byte 0xFFFFE500\n\
-_080E4384:\n\
-	ldr r0, [r5, #0x64]\n\
-	ldr r3, _080E43D8 @ =0xFFFFF300\n\
-	adds r0, r0, r3\n\
-	ldr r1, [r4, #0x54]\n\
-	subs r6, r1, r0\n\
-	ldr r0, [r5, #0x68]\n\
-	movs r1, #0xa4\n\
-	lsls r1, r1, #6\n\
-_080E4394:\n\
-	adds r0, r0, r1\n\
-_080E4396:\n\
-	ldr r1, [r4, #0x58]\n\
-	subs r4, r1, r0\n\
-	adds r0, r6, #0\n\
-	adds r1, r4, #0\n\
-	bl CalcAngle\n\
-	lsls r0, r0, #0x18\n\
-	lsrs r3, r0, #0x18\n\
-	adds r1, r6, #0\n\
-	cmp r6, #0\n\
-	bge _080E43AE\n\
-	rsbs r1, r6, #0\n\
-_080E43AE:\n\
-	adds r0, r4, #0\n\
-	cmp r4, #0\n\
-	bge _080E43B6\n\
-	rsbs r0, r4, #0\n\
-_080E43B6:\n\
-	cmp r1, r0\n\
-	ble _080E43E0\n\
-	adds r1, r6, #0\n\
-	cmp r1, #0\n\
-	bge _080E43C2\n\
-	rsbs r1, r1, #0\n\
-_080E43C2:\n\
-	movs r0, #0x80\n\
-	lsls r0, r0, #4\n\
-	cmp r1, r0\n\
-	ble _080E4404\n\
-	ldr r1, [r5, #0x5c]\n\
-	ldr r0, _080E43DC @ =0x000005FF\n\
-	cmp r1, r0\n\
-	bgt _080E4416\n\
-	adds r0, r1, #0\n\
-	adds r0, #0x10\n\
-	b _080E4414\n\
-	.align 2, 0\n\
-_080E43D8: .4byte 0xFFFFF300\n\
-_080E43DC: .4byte 0x000005FF\n\
-_080E43E0:\n\
-	adds r1, r4, #0\n\
-	cmp r1, #0\n\
-	bge _080E43E8\n\
-	rsbs r1, r1, #0\n\
-_080E43E8:\n\
-	movs r0, #0x80\n\
-	lsls r0, r0, #4\n\
-	cmp r1, r0\n\
-	ble _080E4404\n\
-	ldr r1, [r5, #0x5c]\n\
-	ldr r0, _080E4400 @ =0x000005FF\n\
-	cmp r1, r0\n\
-	bgt _080E4416\n\
-	adds r0, r1, #0\n\
-	adds r0, #0x10\n\
-	b _080E4414\n\
-	.align 2, 0\n\
-_080E4400: .4byte 0x000005FF\n\
-_080E4404:\n\
-	ldr r0, [r5, #0x5c]\n\
-	movs r1, #0x80\n\
-	lsls r1, r1, #2\n\
-	cmp r0, r1\n\
-	ble _080E4410\n\
-	str r1, [r5, #0x5c]\n\
-_080E4410:\n\
-	ldr r0, [r5, #0x5c]\n\
-	subs r0, #0x20\n\
-_080E4414:\n\
-	str r0, [r5, #0x5c]\n\
-_080E4416:\n\
-	ldr r0, [r5, #0x5c]\n\
-	cmp r0, #0x7f\n\
-	bgt _080E4420\n\
-	movs r0, #0x80\n\
-	str r0, [r5, #0x5c]\n\
-_080E4420:\n\
-	ldr r4, _080E4498 @ =gSineTable\n\
-	adds r0, r3, #0\n\
-	adds r0, #0x40\n\
-	lsls r0, r0, #0x18\n\
-	lsrs r0, r0, #0x17\n\
-	adds r0, r0, r4\n\
-	movs r2, #0\n\
-	ldrsh r0, [r0, r2]\n\
-	ldr r2, [r5, #0x5c]\n\
-	adds r1, r2, #0\n\
-	muls r1, r0, r1\n\
-	asrs r1, r1, #8\n\
-	ldr r0, [r5, #0x64]\n\
-	adds r0, r0, r1\n\
-	str r0, [r5, #0x64]\n\
-	lsls r0, r3, #1\n\
-	adds r0, r0, r4\n\
-	movs r3, #0\n\
-	ldrsh r0, [r0, r3]\n\
-	adds r1, r2, #0\n\
-	muls r1, r0, r1\n\
-	asrs r1, r1, #8\n\
-	ldr r0, [r5, #0x68]\n\
-	adds r0, r0, r1\n\
-	str r0, [r5, #0x68]\n\
-	adds r1, r5, #0\n\
-	adds r1, #0xc0\n\
-	ldrb r2, [r1]\n\
-	adds r3, r2, #1\n\
-	adds r0, r3, #0\n\
-	asrs r0, r0, #5\n\
-	lsls r0, r0, #5\n\
-	subs r0, r3, r0\n\
-	strb r0, [r1]\n\
-	ldrb r3, [r1]\n\
-	lsls r2, r3, #3\n\
-	ldrb r0, [r7]\n\
-	cmp r0, #0\n\
-	beq _080E449C\n\
-	movs r0, #0x3f\n\
-	subs r0, r0, r2\n\
-	lsls r0, r0, #0x18\n\
-	lsrs r0, r0, #0x17\n\
-	adds r0, r0, r4\n\
-	movs r3, #0\n\
-	ldrsh r1, [r0, r3]\n\
-	lsls r1, r1, #2\n\
-	ldr r0, [r5, #0x64]\n\
-	subs r0, r0, r1\n\
-	str r0, [r5, #0x54]\n\
-	mvns r0, r2\n\
-	lsls r0, r0, #0x18\n\
-	lsrs r0, r0, #0x17\n\
-	adds r0, r0, r4\n\
-	movs r2, #0\n\
-	ldrsh r1, [r0, r2]\n\
-	lsls r1, r1, #2\n\
-	ldr r0, [r5, #0x68]\n\
-	subs r0, r0, r1\n\
-	b _080E44C2\n\
-	.align 2, 0\n\
-_080E4498: .4byte gSineTable\n\
-_080E449C:\n\
-	adds r0, r2, #0\n\
-	adds r0, #0x40\n\
-	lsls r0, r0, #0x18\n\
-	lsrs r0, r0, #0x17\n\
-	adds r0, r0, r4\n\
-	movs r2, #0\n\
-	ldrsh r1, [r0, r2]\n\
-	lsls r1, r1, #2\n\
-	ldr r0, [r5, #0x64]\n\
-	adds r0, r0, r1\n\
-	str r0, [r5, #0x54]\n\
-	lsls r0, r3, #0x1b\n\
-	lsrs r0, r0, #0x17\n\
-	adds r0, r0, r4\n\
-	movs r3, #0\n\
-	ldrsh r1, [r0, r3]\n\
-	lsls r1, r1, #2\n\
-	ldr r0, [r5, #0x68]\n\
-	adds r0, r0, r1\n\
-_080E44C2:\n\
-	str r0, [r5, #0x58]\n\
-	adds r4, r5, #0\n\
-	adds r4, #0xb9\n\
-	ldrb r0, [r4]\n\
-	subs r0, #1\n\
-	strb r0, [r4]\n\
-	lsls r0, r0, #0x18\n\
-	lsrs r0, r0, #0x18\n\
-	cmp r0, #0xff\n\
-	bne _080E44E4\n\
-	adds r0, r5, #0\n\
-	adds r0, #0x54\n\
-	movs r1, #2\n\
-	bl FUN_080bfc94\n\
-	movs r0, #0x20\n\
-	strb r0, [r4]\n\
-_080E44E4:\n\
-	pop {r4, r5, r6, r7}\n\
-	pop {r0}\n\
-	bx r0\n\
- .syntax divided\n");
-}
-
-static void FollowerElf_Die(struct FollowerCyberElf* e) {
-  struct Zero* player = e->player;
-  FUN_080bfce8(&(e->s).coord, 0);
-  if (player->unk_121 == ELF_BYSE) {
-    CLEAR_FLAG(gCurStory.s.gameflags, BYSE_ENABLED);
+static void FollowerElf_Init(FollowerCyberElf* p) {
+  Player* z = p->player;
+  Rect r = gZeroTerrainBoxes[ZERO_B4(z)->bodyShape];
+  SET_ELF_ROUTINE(p, ENTITY_UPDATE);
+  EnableSpriteAnimation_Normal(p);
+  SetSpriteTableChara(p);
+  p->flags |= DISPLAY;
+  p->flags |= FLIPABLE;
+  if (p->work[0] == 0) {
+    SetSpriteAnimation(p, CyberElf_GetMotion(0));
+  } else if (p->work[0] == 1) {
+    SetSpriteAnimation(p, CyberElf_GetMotion(1));
+  } else {
+    SetSpriteAnimation(p, CyberElf_GetMotion(2));
   }
-  (e->s).flags &= ~DISPLAY;
-  SET_ELF_ROUTINE(e, ENTITY_EXIT);
+  UpdateSpriteAnimation(p);
+  SET_FACING_2(p, FALSE);
+  p->pos.x = z->pos.x + r.x;
+  p->pos.y = z->pos.y + r.y;
+  UNK_COORD(p)->x = p->pos.x;
+  UNK_COORD(p)->y = p->pos.y;
+  p->unk_c2 = 0x200;
+  p->orbitTimer = 0;
+  p->particleTimer = 32;
+  if (ZERO_B4(z)->usingElf == ELF_BYSE) SET_FLAG(gRunProgress.progress.flags, BYSE_ENABLED);
+  FollowerElf_Update(p);
+}
+
+// ゼロについて飛ぶ, ゼロが死んだら退場する
+static void FollowerElf_Update(FollowerCyberElf* p) {
+  Player* z = p->player;
+  s32 dx, dy, idx;
+  u8 angle;
+  UpdateSpriteAnimation(p);
+  if (gPause) return;
+  if (ZERO_B4(z)->elfMotion) {
+    p->flags &= ~DISPLAY;
+    p->flags &= ~FLIPABLE;
+    EXIT_BODY(p);
+    SET_ELF_ROUTINE(p, ENTITY_DISAPPEAR);
+    return;
+  }
+  if ((z->body.status & BODY_STATUS_DEAD) || (z->body.hp == 0)) {
+    SET_ELF_ROUTINE(p, ENTITY_DIE);
+    return;
+  }
+
+  // unk_coord をずらした位置 (tx, ty) とゼロの差を取る, この差が 0 になる所 (ゼロの向きで左右が変わる斜め上) に unk_coord を寄せる
+  // サテライト 1 は横 13, 上 41 ピクセル, サテライト 2 は横 27, 上 19 ピクセル
+  if (z->flags & X_FLIP) {
+    if (p->isSatelite2) {
+      s32 tx = UNK_COORD(p)->x + PIXEL(27);
+      s32 ty;
+      dx = z->pos.x - tx;
+      ty = UNK_COORD(p)->y + PIXEL(19);
+      dy = z->pos.y - ty;
+    } else {
+      s32 tx = UNK_COORD(p)->x + PIXEL(13);
+      s32 ty;
+      dx = z->pos.x - tx;
+      ty = UNK_COORD(p)->y + PIXEL(41);
+      dy = z->pos.y - ty;
+    }
+  } else {
+    if (p->isSatelite2) {
+      s32 tx = UNK_COORD(p)->x - PIXEL(27);
+      s32 ty;
+      dx = z->pos.x - tx;
+      ty = UNK_COORD(p)->y + PIXEL(19);
+      dy = z->pos.y - ty;
+    } else {
+      s32 tx = UNK_COORD(p)->x - PIXEL(13);
+      s32 ty;
+      dx = z->pos.x - tx;
+      ty = UNK_COORD(p)->y + PIXEL(41);
+      dy = z->pos.y - ty;
+    }
+  }
+
+  // 遠いうちは加速して, 8 ピクセル以内に入ったら減速しながら unk_coord を近づける
+  angle = CalcAngle(dx, dy);
+  if (abs(dx) > abs(dy)) {
+    if (abs(dx) > PIXEL(8)) {
+      if (VELOCITY(p)->x < PIXEL(6)) VELOCITY(p)->x += PIXEL(0.0625);
+    } else {
+      if (VELOCITY(p)->x > PIXEL(2)) VELOCITY(p)->x = PIXEL(2);
+      VELOCITY(p)->x -= PIXEL(0.125);
+    }
+  } else {
+    if (abs(dy) > PIXEL(8)) {
+      if (VELOCITY(p)->x < PIXEL(6)) VELOCITY(p)->x += PIXEL(0.0625);
+    } else {
+      if (VELOCITY(p)->x > PIXEL(2)) VELOCITY(p)->x = PIXEL(2);
+      VELOCITY(p)->x -= PIXEL(0.125);
+    }
+  }
+  if (VELOCITY(p)->x < PIXEL(0.5)) VELOCITY(p)->x = PIXEL(0.5);
+  UNK_COORD(p)->x += Q8_MUL_FLOOR(VELOCITY(p)->x, COS(angle));
+  UNK_COORD(p)->y += Q8_MUL_FLOOR(VELOCITY(p)->x, SIN(angle));
+
+  // 本体は unk_coord の周りを小さく回る, サテライト 2 は逆回り
+  p->orbitTimer = (p->orbitTimer + 1) % 32;
+  idx = p->orbitTimer << 3;
+  if (p->isSatelite2) {
+    p->pos.x = UNK_COORD(p)->x - COS(0xFF - idx) * 4;
+    p->pos.y = UNK_COORD(p)->y - SIN(0xFF - idx) * 4;
+  } else {
+    p->pos.x = UNK_COORD(p)->x + COS(idx) * 4;
+    p->pos.y = UNK_COORD(p)->y + SIN(idx) * 4;
+  }
+  if (--p->particleTimer == 0xFF) {
+    CreateElfParticle(&p->pos, 2);
+    p->particleTimer = 32;
+  }
+}
+
+static void FollowerElf_Die(FollowerCyberElf* p) {
+  Player* player = p->player;
+  CreateElfParticleRing(&p->pos, 0);
+  if (ZERO_B4(player)->usingElf == ELF_BYSE) CLEAR_FLAG(gRunProgress.progress.flags, BYSE_ENABLED);
+  p->flags &= ~DISPLAY;
+  SET_ELF_ROUTINE(p, ENTITY_EXIT);
 }

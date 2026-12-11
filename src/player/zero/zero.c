@@ -1,479 +1,506 @@
-#include "zero.h"
+#include "player/zero.h"
 
+#include "camera.h"
 #include "cyberelf.h"
 #include "element.h"
+#include "entity.h"
+#include "entity_pool.h"
 #include "global.h"
 #include "motion.h"
-#include "overworld.h"
-#include "physics.h"
-#include "player/zero.h"
+#include "player.h"
+#include "player/collision.h"
+#include "player/zero_mode.h"
+#include "progress.h"
+#include "quake.h"
 #include "score.h"
 #include "sound.h"
+#include "stage/twilight_desert.h"
+#include "stagerun.h"
 #include "vfx.h"
+#include "vm.h"
 #include "weapon.h"
+#include "world.h"
 
-static const ZeroFunc sHandlePlayerInputs[12];
-static const ZeroFunc sZeroUpdates[12];
-static const ZeroFunc sZeroAttacks[4];
+static const PlayerFunc sZeroInputHandlers[12];
+static const PlayerFunc sZeroUpdates[12];
+static const PlayerFunc sZeroAttacks[4];
 
-static void onCollision(struct Body* body, Coords32* r1 UNUSED, Coords32* r2 UNUSED);
+static void Zero_OnHit(HitboxBody*, Coords32*, Coords32*);
 
-void InitPlayerKeyMap(struct Zero* z);
-void FUN_08033ed4(struct Zero* z);
+void Zero_InitKeyMap(Player*);
+void Zero_ResetAttackState(Player*);
 
-// ------------------------------------------------------------------------------------------------------------------------------------
+static void Zero_Init(Player*);
+static void Zero_Update(Player*);
 
-static void Zero_Init(struct Zero* z);
-static void Zero_Update(struct Zero* z);
-
-// 0x08028fd8
-NON_MATCH static void Zero_Init(struct Zero* z) {
-#if MODERN
+// キー入力の履歴を消す
+void Zero_ClearInputHistory(Player* z) {
   s32 i;
-  struct Zero_b4* b4;
+  for (i = 0; i < ARRAY_COUNT(ZERO_B4(z)->input.history); i++) {
+    ZERO_B4(z)->input.history[i] = 0;
+  }
+}
+
+// 今フレームのキー入力を読み, 履歴を1つずらして先頭に積み, 押されたボタンを更新する
+void Zero_UpdateKeyInput(Player* z) {
+  u32 i;
+  for (i = ARRAY_COUNT(ZERO_B4(z)->input.history) - 1; i > 0; i--) {
+    ZERO_B4(z)->input.history[i] = ZERO_B4(z)->input.history[i - 1];
+  }
+  // イベントの印は履歴に残さない (その上位ビットはコマンド入力の印に使う)
+  ZERO_B4(z)->input.history[0] = gStageRun.input & ~(KEY_EVENT | KEY_EVENT_WEAPON | KEY_EVENT_JUMP | KEY_EVENT_DASH);
+  ZERO_B4(z)->input.pressed = (ZERO_B4(z)->input.raw ^ gStageRun.input) & gStageRun.input;
+  ZERO_B4(z)->input.raw = gStageRun.input;
+}
+
+// 0x08028FD8
+// 残差は 321/323 命令 (塊 9), 原典は衛星エルフの 2 つを ldrb/orrs/strb で書き, その 0xFF を関数の先頭で r7 に作る (|= ELF_NONE も u8 では定数の代入に畳まれる), EX スキルのループは読み書きのポインタ (r4/r6) が入れ替わる
+// Tier A-C は試済 (モードの代入の順, ステータスのポインタ, ループ変数の共有で塊 16 → 9), 未: 先頭の 0xFF の出どころ
+NON_MATCH static void Zero_Init(Player* z) {
+#ifdef NONMATCHING_C
+  u32 i;
 
   SET_PLAYER_ROUTINE(z, ENTITY_UPDATE);
-  InitNonAffineMotion(&z->s);
-  ResetDynamicMotion(&z->s);
-  (z->s).flags |= DISPLAY;
-  (z->s).flags |= FLIPABLE;
-  SetSpriteAnimation(z, MOTION(DM000_ZERO_NEUTRAL, 0x00));
+  EnableSpriteAnimation_Normal(z);
+  SetSpriteTableChara(z);
+  z->flags |= DISPLAY;
+  z->flags |= FLIPABLE;
+  SetSpriteAnimation(z, MOTION(CM000_ZERO_NEUTRAL, 0));
   UpdateSpriteAnimation(z);
-  if ((z->s).work[1] == 0) {
-    (z->s).coord.y = FUN_0800a05c((z->s).coord.x, (z->s).coord.y);
+  // 床の上に降ろして置く, スクリプトのテンプレートが work[1] を立てたときはその場に置く
+  if (z->work[1] == 0) {
+    z->pos.y = Collision_FindFloorYTilesOnly(z->pos.x, z->pos.y);
   }
-  INIT_BODY(z, gZeroCollisions, 16, onCollision);
-  InitPlayerKeyMap(z);
-  b4 = &z->unk_b4;
-  (z->s).d.x = 0;
-  (z->s).d.y = 0;
-  (z->s).unk_coord.x = 0;
-  (z->s).unk_coord.y = 0;
-  (z->s).mode[1] = b4->prevMode = 0;
-  (z->s).mode[2] = b4->prevPhase = 0;
-  (z->s).mode[3] = 0;
-  (z->unk_b4).unused_f0[0] = (z->unk_b4).attackState8[0] = 0;
-  (z->unk_b4).unused_f0[1] = (z->unk_b4).attackState8[1] = 0;
-  (z->unk_b4).unused_f0[2] = (z->unk_b4).attackState8[2] = 0;
-  (z->unk_b4).unused_f0[3] = (z->unk_b4).attackState8[3] = 0;
-  (z->unk_b4).sound = MUS_NONE;
-  (z->unk_b4).mainCopy = (b4->status).weapons[0];
-  (z->unk_b4).subCopy = (b4->status).weapons[1];
+  INIT_BODY(z, gZeroHitboxDefs, 16, Zero_OnHit);
+  Zero_InitKeyMap(z);
+  VELOCITY(z)->x = 0;
+  VELOCITY(z)->y = 0;
+  UNK_COORD(z)->x = 0;
+  UNK_COORD(z)->y = 0;
 
-  // Unreached?
-  if ((b4->status).weapons[0] == (b4->status).weapons[1]) {
-    u8 i;
+  // 地上で立っている状態から始める
+  ZERO_B4(z)->prevMode = z->mode[1] = ZERO_GROUND;
+  ZERO_B4(z)->prevPhase = z->mode[2] = GROUND_IDLE;
+  z->mode[3] = IDLE_STEP_0;
+  ZERO_B4(z)->unused_f0[0] = ZERO_B4(z)->attackState8[0] = ATTACK_STATE_INIT;
+  ZERO_B4(z)->unused_f0[1] = ZERO_B4(z)->attackState8[1] = ATTACK_STEP_START;
+  ZERO_B4(z)->unused_f0[2] = ZERO_B4(z)->attackState8[2] = 0;
+  ZERO_B4(z)->unused_f0[3] = ZERO_B4(z)->attackState8[3] = 0;
+  ZERO_B4(z)->sound = MUS_NONE;
+  ZERO_B4(z)->mainCopy = ZERO_B4(z)->status.weapons[0];
+  ZERO_B4(z)->subCopy = ZERO_B4(z)->status.weapons[1];
+
+  // メインとサブに同じ武器が付いていたら, 衛星エルフと EX スキルを全部外す (通常のプレイでは起きない?)
+  if (ZERO_B4(z)->status.weapons[0] == ZERO_B4(z)->status.weapons[1]) {
     u16 unlocked;
-    (b4->status).satelites[0] = ELF_NONE;
-    (b4->status).satelites[1] = ELF_NONE;
+    ZERO_B4(z)->status.satelites[0] = ELF_NONE;
+    ZERO_B4(z)->status.satelites[1] = ELF_NONE;
 
+    unlocked = ZERO_B4(z)->status.unlockedExSkill;
     for (i = 0; i < 12; i++) {
-      u32 n = 1 << i;
-      if (((b4->status).unlockedExSkill & n) && ((b4->status).exSkill & n)) {
-        (b4->status).exSkill &= ~n;
+      if (((unlocked & (1 << i)) >> i) && ((ZERO_B4(z)->status.exSkill & (1 << i)) >> i)) {
+        ZERO_B4(z)->status.exSkill ^= (1 << i);
       }
     }
   }
 
-  (z->unk_b4).shadow = NULL;
-  (z->unk_b4).deltaX = 0;
-  (z->unk_b4).softPlatform = FALSE;
-  (z->unk_b4).softPlatformY = 0;
-  z->isAreaChange = FALSE;
-  z->airJumpped = 0;
-  z->ripple = FALSE;
-  z->canSplashJump = FALSE;
-  z->slow = 0;
-  z->idleFrame = 0;
-  z->unk_121 = ELF_NONE;
-  z->blown = FALSE;
-  FUN_08033ed4(z);
+  ZERO_B4(z)->shadow = NULL;
+  ZERO_B4(z)->deltaX = 0;
+  ZERO_B4(z)->softPlatform = FALSE;
+  ZERO_B4(z)->softPlatformY = 0;
+  ZERO_B4(z)->isAreaChange = FALSE;
+  ZERO_B4(z)->airJumped = 0;
+  ZERO_B4(z)->ripple = FALSE;
+  ZERO_B4(z)->canSplashJump = FALSE;
+  ZERO_B4(z)->slowdown = 0;
+  ZERO_B4(z)->idleFrame = 0;
+  ZERO_B4(z)->usingElf = ELF_NONE;
+  ZERO_B4(z)->blown = FALSE;
+  Zero_ResetAttackState(z);
 
-  for (i = 0; i < 16; i++) {
-    z->hazardIDs[i] = 0xFFFF;
+  for (i = 0; i < ARRAY_COUNT(ZERO_B4(z)->colliderIDs); i++) {
+    ZERO_B4(z)->colliderIDs[i] |= 0xFFFF;
   }
-  z->isGround = FALSE;
-  *((u32*)&z->horizontalSlide) = 0;
-  z->globbed = FALSE;
-  if (FLAG(gCurStory.s.gameflags, IN_CYBERSPACE)) {
-    z->inCyberSpace = TRUE;
+  ZERO_B4(z)->onGround = FALSE;
+  ZERO_B4(z)->horizontalSlide = 0;
+  ZERO_B4(z)->globbed = FALSE;
+  if (FLAG(gRunProgress.progress.flags, IN_CYBERSPACE)) {
+    ZERO_B4(z)->inCyberSpace = TRUE;
   } else {
-    z->inCyberSpace = FALSE;
+    ZERO_B4(z)->inCyberSpace = FALSE;
   }
-  z->elfMotion = 0;
-  z->subtankFilledFrame = 0;
-  z->unk_234 = 0;
-  z->unk_149 = 0;
+  ZERO_B4(z)->elfMotion = 0;
+  ZERO_B4(z)->subtankFilledFrame = 0;
+  ZERO_B4(z)->quicksandTimer = 0;
+  ZERO_B4(z)->damagedThisFrame = FALSE;
 
-  if (((b4->status).maxHP == 0) || (GetMaxHP(z) < (b4->status).maxHP)) {
-    (b4->status).maxHP = GetMaxHP(z);
+  // 最大 HP がまだ無いか上限を超えていたら直し, HP を満タンにする
+  if ((ZERO_B4(z)->status.maxHP == 0) || (ZERO_B4(z)->status.maxHP > Player_GetMaxHP(z))) {
+    ZERO_B4(z)->status.maxHP = Player_GetMaxHP(z);
   }
-  (z->body).hp = (b4->status).maxHP;
+  z->body.hp = ZERO_B4(z)->status.maxHP;
+
+  // 付き従うもの (チャージのエフェクト, 衛星エルフ) を作り, 色と属性のグラフィックを読み込む
   CreateChargeEffect(z, CreateChargeEffect(z, NULL, 0), 1);
-  CreateSateliteElf(z, SATELITE_1, 0);
-  CreateSateliteElf(z, SATELITE_2, 1);
-  LoadZeroPalette(&z->s, GetZeroColor(z));
-  RequestElementEffectGraphic((b4->status).element);
+  CyberElf_CreateSatelite(z, SATELITES(z, 0), 0);
+  CyberElf_CreateSatelite(z, SATELITES(z, 1), 1);
+  Player_LoadZeroPalette((Entity*)z, GetZeroColor(z));
+  Element_RequestGraphic(ZERO_B4(z)->status.element);
   Zero_Update(z);
 #else
-  INCCODE("asm/wip/Zero_Init.inc");
+  INCFUNC("asm/func/Zero_Init.inc");
 #endif
 }
 
-// 0x080292c0
-NON_MATCH static void Zero_Update(struct Zero* z) {
-#if MODERN
-  s32 x = (z->s).coord.x;
-  s32 y = (z->s).coord.y;
+// 0x080292C0
+// 残差は 795/806 命令 (塊 32), 原典は距離の判定 (abs(...) > PIXEL(16)) を符号で分けた両側で比べる (こちらは rsbs で 1 つにまとまる), 前のフレームの状態を書く所はアドレスを z からそれぞれ作る, ほかはレジスタの入れ替わり (sb/sl など)
+// Tier A-B は試済 (座標の Coords32 での退避, 海面の比較の向き, 流砂の分岐の順, 落下判定の 3 分岐, IS_SOFT_PLATFORM, softPlatformY を u32, チャージセイバーの判定を 2 か所, elfMotion の 0 の書き直し, abs の引数の向き, 距離の判定を 1 つの条件に), 未: Tier C
+NON_MATCH static void Zero_Update(Player* z) {
+#ifdef NONMATCHING_C
+  Coords32 prev = z->pos;
 
-  if (!((z->s).flags & DISPLAY)) resetSateliteElfPosition(z);
+  if (!(z->flags & DISPLAY)) Player_ResetSatelliteElfPosition(z);
 
-  if (z->subtankFilledFrame > 0) {
-    z->subtankFilledFrame--;
-    if (z->subtankFilledFrame == 0) PlaySound(SE_SUBTANK_FILLED);
+  if (ZERO_B4(z)->subtankFilledFrame > 0) {
+    ZERO_B4(z)->subtankFilledFrame--;
+    if (ZERO_B4(z)->subtankFilledFrame == 0) PlaySound(SE_SUBTANK_FILLED);
     return;
   }
 
-  if ((z->unk_b4).sound == -1) {
-    if (((z->s).mode[1] != ZERO_CYBER) && (gOverworld.sea < (z->s).coord.y - PIXEL(30))) {
-      (z->unk_b4).sound = PlaySound(SE_IN_SEA);
+  // 海に潜ったら海中の効果音を鳴らし, 上がったら止める
+  if (ZERO_B4(z)->sound == MUS_NONE) {
+    if ((z->mode[1] != ZERO_CYBER) && (gWorld.sea < z->pos.y - PIXEL(30))) {
+      ZERO_B4(z)->sound = PlaySound(SE_IN_SEA);
     }
-  } else if ((z->s).coord.y < gOverworld.sea) {
-    StopSound((z->unk_b4).sound);
-    (z->unk_b4).sound = -1;
+  } else if (gWorld.sea > z->pos.y) {
+    StopSound(ZERO_B4(z)->sound);
+    ZERO_B4(z)->sound = MUS_NONE;
   }
 
-  (z->unk_b4).prevMode = (z->s).mode[1];
-  (z->unk_b4).prevPhase = (z->s).mode[2];
-  HandlePlayerInput(z);
-  if ((z->body).hp != 0) {
-    switch (RecoilFromFloor(z, &gZeroRanges[z->posture])) {
-      case 1: {
+  ZERO_B4(z)->prevMode = z->mode[1];
+  ZERO_B4(z)->prevPhase = z->mode[2];
+  Zero_HandleInput(z);
+
+  // 地形の効果 (トゲなど) と, 動く足場 (collider) に挟まれたかを調べる
+  if (z->body.hp != 0) {
+    u8 result = Player_ApplyTerrainEffects(z, &gZeroTerrainBoxes[ZERO_B4(z)->bodyShape]);
+    if (result == 1) {
+      InstantlyKilling(z);
+    } else if (result == 2) {
+      ZERO_B4(z)->attackedFromRight = (z->flags & X_FLIP) != 0;
+      z->body.hp = 0;
+      z->mode[1] = ZERO_DAMAGED, z->mode[2] = DAMAGED_START;
+    }
+
+    if (z->body.hp != 0) {
+      result = Player_MoveWithColliders(z, &gZeroTerrainBoxes[ZERO_B4(z)->bodyShape]);
+      if (result == 1) {
+        ZERO_B4(z)->attackedFromRight = (z->flags & X_FLIP) != 0;
+        z->body.hp = 0;
+        z->mode[1] = ZERO_DAMAGED, z->mode[2] = DAMAGED_START;
+      } else if (result == 2) {
         InstantlyKilling(z);
-        break;
       }
-      case 2: {
-        z->isRightDir = ((z->s).flags & X_FLIP) != 0;
-        (z->body).hp = 0;
-        (z->s).mode[1] = ZERO_DAMAGED, (z->s).mode[2] = 0;
-        break;
-      }
-    }
-
-    if ((z->body).hp != 0) {
-      switch (RecoilFromHazards(z, &gZeroRanges[z->posture])) {
-        case 1: {
-          z->isRightDir = ((z->s).flags & X_FLIP) != 0;
-          (z->body).hp = 0;
-          (z->s).mode[1] = ZERO_DAMAGED, (z->s).mode[2] = 0;
-          break;
-        }
-        case 2: {
-          InstantlyKilling(z);
-          break;
-        }
-      }
-      CheckZeroHazard(z);
+      Player_CollectNearbyColliders(z);
     }
   }
 
-  if (((z->s).mode[1] != ZERO_AIR) && ((z->s).mode[1] != ZERO_DAMAGED)) {
-    (z->unk_b4).blownSpeed = 0;
+  // 吹き飛ばされた勢いは空中とダメージ中だけ残る
+  if ((z->mode[1] != ZERO_AIR) && (z->mode[1] != ZERO_DAMAGED)) {
+    ZERO_B4(z)->blownSpeed = 0;
   }
 
-  if (z->unk_234 == 0) {
-    if (((gOverworld.terrain.id & 0x7F) == STAGE_TWILIGHT_DESERT) && (FUN_080101a8() != 0)) {
-      z->unk_234 = 16;
-    }
-  } else {
-    z->unk_234--;
+  // 夕闇の砂漠で砂が流れ始めたら, 流砂に流される時間を数え始める
+  if (ZERO_B4(z)->quicksandTimer != 0) {
+    ZERO_B4(z)->quicksandTimer--;
+  } else if (((gWorld.map.id & 0x7F) == ST_TWILIGHT_DESERT) && (TwilightDesert_IsSandShifting() != 0)) {
+    ZERO_B4(z)->quicksandTimer = 16;
   }
 
-  (z->unk_b4).prevCoord = (z->s).coord;
-  z->prevMotion = MOTION_VALUE(z);
-  z->motionCmdIdx = (z->s).motion.cmdIdx;
-  z->motionDuration = (z->s).motion.duration;
-  z->prevPosture = z->posture;
-  z->posture = POSTURE_IDLE;
-  if (((z->s).mode[1] != ZERO_DAMAGED) || ((z->s).mode[2] != 0)) {
-    z->isGround = FALSE;
+  // 前のフレームの状態を残し, このフレームの分を戻しておく
+  ZERO_B4(z)->prevCoord = z->pos;
+  ZERO_B4(z)->prevMotion = MOTION_VALUE(z);
+  ZERO_B4(z)->motionCmdIdx = z->motion.cmdIdx;
+  ZERO_B4(z)->motionDuration = z->motion.duration;
+  ZERO_B4(z)->prevBodyShape = ZERO_B4(z)->bodyShape;
+  ZERO_B4(z)->bodyShape = BODY_SHAPE_STAND;
+  if ((z->mode[1] != ZERO_DAMAGED) || (z->mode[2] != DAMAGED_START)) {
+    ZERO_B4(z)->onGround = FALSE;
   }
-  z->animDisabled = FALSE;
+  ZERO_B4(z)->animDisabled = FALSE;
 
-  // 落下死
-  if ((z->body).hp != 0) {
-    u8 action = (z->s).mode[1];
-    if ((action != ZERO_DOOR_2D) && (action != ZERO_DOOR_3D) && (action != ZERO_TELEPORT)) {
-      s32 y1 = (z->s).coord.y;
-      s32 y2 = y1 - gZeroRanges[z->posture].h - PIXEL(8);
-      if (((z->border).bottom < y2) || (IsVoidSpace((z->s).coord.x, y1) && IsVoidSpace((z->s).coord.x, y2))) {
-        metatile_attr_t attr = GetGroundMetatileAttr((z->s).coord.x, (z->s).coord.y - PIXEL(30));
-        // Bird elf doesn't work for antlion
-        if ((!(attr & MTATTR_ANTTRAP)) && ((SATELITE_1 == ELF_BIRAID) || (SATELITE_1 == ELF_BIRLEAF) || (SATELITE_2 == ELF_BIRAID) || (SATELITE_2 == ELF_BIRLEAF))) {
-          (z->s).mode[1] = ZERO_FLOAT, (z->s).mode[2] = 0;
+  // ステージの下に落ちたら死ぬ (バード系の衛星エルフがいれば浮かび上がる)
+  if (z->body.hp != 0) {
+    u8 mode = z->mode[1];
+    if ((mode != ZERO_DOOR_2D) && (mode != ZERO_DOOR_3D) && (mode != ZERO_TELEPORT)) {
+      // 頭 (体の上端から 8 ピクセル上) が下端より下に出るか, 足元も頭もステージの外
+      if ((z->pos.y - gZeroTerrainBoxes[ZERO_B4(z)->bodyShape].h - PIXEL(8) > ZERO_B4(z)->boundsY.max) || (IsOutOfStage(z->pos.x, z->pos.y) && IsOutOfStage(z->pos.x, z->pos.y - gZeroTerrainBoxes[ZERO_B4(z)->bodyShape].h - PIXEL(8)))) {
+        TileAttr attr = Collision_GetAttrAtTilesOnly(z->pos.x, z->pos.y - PIXEL(30));
+        if (attr & TATTR_ANTTRAP) {
+          // 砂地獄に沈んだときはバード系のエルフも助けてくれない
+          ZERO_B4(z)->attackedFromRight = (z->flags & X_FLIP) != 0;
+          z->body.hp = 0;
+          z->mode[1] = ZERO_DAMAGED, z->mode[2] = DAMAGED_START;
+        } else if ((SATELITES(z, 0) == ELF_BIRAID) || (SATELITES(z, 0) == ELF_BIRLEAF) || (SATELITES(z, 1) == ELF_BIRAID) || (SATELITES(z, 1) == ELF_BIRLEAF)) {
+          z->mode[1] = ZERO_FLOAT, z->mode[2] = FLOAT_STEP_0;
         } else {
-          z->isRightDir = ((z->s).flags & X_FLIP) != 0;
-          (z->body).hp = 0;
-          (z->s).mode[1] = ZERO_DAMAGED, (z->s).mode[2] = 0;
+          ZERO_B4(z)->attackedFromRight = (z->flags & X_FLIP) != 0;
+          z->body.hp = 0;
+          z->mode[1] = ZERO_DAMAGED, z->mode[2] = DAMAGED_START;
         }
       }
     }
   }
 
-  if (z->unk_136 != 0) {
-    // z->unk_136 の bit7が立っていたら、bit7のみクリア(bit0..6はそのまま), そうでないなら z->unk_136 を 0にする
-    u8 val = z->unk_136 & (1 << 7);
-    if (z->unk_136 & (1 << 7)) {
-      val = z->unk_136 ^ (1 << 7);
-    }
-    z->unk_136 = val;
-  }
-
-  (sHandlePlayerInputs[(z->s).mode[1]])(z);
-
-  if ((z->unk_b4).softPlatform) {
-    if ((z->unk_b4).softPlatformY < (z->s).coord.y) {
-      metatile_attr_t attr = GetGroundMetatileAttr((z->s).coord.x, (z->s).coord.y);
-      if (((attr & 0x8000) == 0) || ((attr & 0x0F) == 0) || ((attr & 0x0F) == 0x0F)) {
-        (z->unk_b4).softPlatform = FALSE;
-      }
-    }
-    if ((z->s).coord.y < (u32)((z->unk_b4).softPlatformY - PIXEL(32))) {
-      (z->unk_b4).softPlatform = FALSE;
-    }
-  }
-
-  if ((z->s).mode[1] != ZERO_BINDED) {
-    z->unk_143_lo = 0;
-    z->unk_143_hi = 0;
-  }
-  if (((z->s).mode[1] != ZERO_DAMAGED) && ((z->body).hp == 0)) {
-    (z->s).mode[1] = ZERO_DAMAGED, (z->s).mode[2] = 0;
-  }
-
-  (sZeroUpdates[(z->s).mode[1]])(z);
-  z->unk_12e = 0xFF;
-
-  {
-    bool8 tmp = FALSE;
-    if ((z->restriction).shield) {
-      if (((z->s).mode[1] != (z->unk_b4).prevMode) || (((z->s).mode[1] == ZERO_GROUND) && ((z->s).mode[2] != (z->unk_b4).prevPhase))) {
-        if (z->chargeSaber != 0) {
-          tmp = TRUE;
-        } else {
-          (z->unk_b4).attackState8[0] = 0;  // Cancel Attack (e.g. Air saber at landing)
-        }
-      }
-    }
-    (z->restriction).move = FALSE;
-    (z->restriction).dash = FALSE;
-    (z->restriction).shield = FALSE;
-    (z->restriction).b3 = FALSE;
-    z->chargeSaber = 0;
-    (z->restriction).b6 = tmp;
-    z->rodID = 0xFF;
-    z->unk_127 = 0xFF;
-    if (z->rodToggle != 0) z->rodToggle--;
-  }
-
-  if ((((z->posture == POSTURE_DASH) && (!((z->input).raw & INPUT_DISABLED))) && (((FOOT == FOOT_CHIP_SHADOW) || (FOOT == FOOT_CHIP_ULTIMA)))) && (z->prevPosture == POSTURE_SHADOW)) {
-    z->posture = POSTURE_SHADOW;
-  }
-
-  // Attack
-  if ((z->s).mode[1] < 4) {
-    (sZeroAttacks[(z->s).mode[1]])(z);
-    if (z->elfMotion != 0) {
-      z->elfMotion--;
-      if (z->elfMotion == 0) {
-        CreateSateliteElf(z, SATELITE_1, 0);
-        CreateSateliteElf(z, SATELITE_2, 1);
-      }
-    }
-  } else {
-    (z->unk_b4).attackState8[0] = 0;
-  }
-  (z->restriction).mainCharge = (z->restriction).subCharge = FALSE;
-
-  if (z->prevPosture != z->posture) {
-    SetDDP(&z->body, &gZeroCollisions[z->posture]);
-    if (z->posture == POSTURE_SHADOW) {
-      LoadShadowDashPalette(z, GetZeroColor(z));
+  // メニューを閉じた次のフレームまで外した武器のビットを残し, その次で消す
+  if (ZERO_B4(z)->unequippedWeapons != 0) {
+    if (ZERO_B4(z)->unequippedWeapons & UNEQUIPPED_MENU_CLOSED) {
+      ZERO_B4(z)->unequippedWeapons ^= UNEQUIPPED_MENU_CLOSED;
     } else {
-      LoadZeroPalette(&z->s, GetZeroColor(z));
+      ZERO_B4(z)->unequippedWeapons = 0;
     }
   }
 
-  if (((z->s).mode[1] != ZERO_DOOR_2D) && ((z->s).mode[1] != ZERO_DOOR_3D) && ((z->s).mode[1] != ZERO_TELEPORT)) {
-    if (PushoutByBorder(z, &gZeroRanges[z->posture], TRUE)) {
-      z->isRightDir = ((z->s).flags & X_FLIP) != 0;
-      (z->body).hp = 0;
-      (z->s).mode[1] = ZERO_DAMAGED, (z->s).mode[2] = 0;
-      (z->s).coord.x = x, (z->s).coord.y = y;
+  (sZeroInputHandlers[z->mode[1]])(z);
+
+  // すり抜け床を抜け終えたら (足元がすり抜け床でなくなるか, 床から 32 ピクセル上に離れたら) すり抜けをやめる
+  if (ZERO_B4(z)->softPlatform) {
+    if (ZERO_B4(z)->softPlatformY < z->pos.y) {
+      if (!IS_SOFT_PLATFORM(Collision_GetAttrAtTilesOnly(z->pos.x, z->pos.y))) {
+        ZERO_B4(z)->softPlatform = FALSE;
+      }
+    }
+    if (ZERO_B4(z)->softPlatformY - PIXEL(32) > z->pos.y) {
+      ZERO_B4(z)->softPlatform = FALSE;
     }
   }
 
-  if (!z->ripple) {
-    if (gOverworld.sea < (z->s).coord.y - (gZeroRanges[z->posture].h / 2)) {
-      if ((z->s).coord.y - gZeroRanges[z->posture].h < gOverworld.sea) {
+  if (z->mode[1] != ZERO_BINDED) {
+    ZERO_B4(z)->struggleRequest = 0;
+    ZERO_B4(z)->struggleMotion = 0;
+  }
+  // HP が尽きていたらダメージのモードで死なせる
+  if ((z->mode[1] != ZERO_DAMAGED) && (z->body.hp == 0)) {
+    z->mode[1] = ZERO_DAMAGED, z->mode[2] = DAMAGED_START;
+  }
+
+  (sZeroUpdates[z->mode[1]])(z);
+  ZERO_B4(z)->shieldGuardID = SHIELD_GUARD_NONE;
+
+  // このフレームだけの制限を戻す, モードが変わったら攻撃を打ち切る (チャージセイバーは打ち切らずに印を残す)
+  {
+    bool8 carryOver = FALSE;
+    if (ZERO_B4(z)->cannotShield) {
+      if (z->mode[1] != ZERO_B4(z)->prevMode) {
+        if (ZERO_B4(z)->chargeSaber != 0) {
+          carryOver = TRUE;
+        } else {
+          ZERO_B4(z)->attackState8[0] = ATTACK_STATE_INIT;  // 空中で斬っている途中に着地したときなど
+        }
+      } else if ((z->mode[1] == ZERO_GROUND) && (z->mode[2] != ZERO_B4(z)->prevPhase)) {
+        if (ZERO_B4(z)->chargeSaber != 0) {
+          carryOver = TRUE;
+        } else {
+          ZERO_B4(z)->attackState8[0] = ATTACK_STATE_INIT;
+        }
+      }
+    }
+    ZERO_B4(z)->cannotMove = FALSE;
+    ZERO_B4(z)->cannotDash = FALSE;
+    ZERO_B4(z)->cannotShield = FALSE;
+    ZERO_B4(z)->restrictB3 = FALSE;
+    ZERO_B4(z)->chargeSaber = 0;
+    ZERO_B4(z)->chargeSaberCarryOver = carryOver;
+    ZERO_B4(z)->rodID = ROD_ID_NONE;
+    ZERO_B4(z)->shieldThrowID = SHIELD_THROW_NONE;
+    if (ZERO_B4(z)->rodToggle != 0) ZERO_B4(z)->rodToggle--;
+  }
+
+  // シャドウダッシュ中のダッシュはシャドウダッシュの体のままにする
+  if ((((ZERO_B4(z)->bodyShape == BODY_SHAPE_DASH) && (!((ZERO_B4(z)->input).raw & KEY_EVENT))) && (((FOOT(z) == FOOT_CHIP_SHADOW) || (FOOT(z) == FOOT_CHIP_ULTIMA)))) && (ZERO_B4(z)->prevBodyShape == BODY_SHAPE_SHADOW)) {
+    ZERO_B4(z)->bodyShape = BODY_SHAPE_SHADOW;
+  }
+
+  // 攻撃できるモードなら攻撃を進め, エルフを使ったモーションが終わったら衛星エルフを出し直す
+  if (z->mode[1] < ARRAY_COUNT(sZeroAttacks)) {
+    (sZeroAttacks[z->mode[1]])(z);
+    if (ZERO_B4(z)->elfMotion != 0) {
+      ZERO_B4(z)->elfMotion--;
+      if (ZERO_B4(z)->elfMotion == 0) {
+        ZERO_B4(z)->elfMotion = 0;
+        CyberElf_CreateSatelite(z, SATELITES(z, 0), 0);
+        CyberElf_CreateSatelite(z, SATELITES(z, 1), 1);
+      }
+    }
+  } else {
+    ZERO_B4(z)->attackState8[0] = ATTACK_STATE_INIT;
+  }
+  ZERO_B4(z)->mainAttacking = FALSE;
+  ZERO_B4(z)->subAttacking = FALSE;
+
+  // 体の形が変わったら当たり判定とパレットを替える
+  if (ZERO_B4(z)->prevBodyShape != ZERO_B4(z)->bodyShape) {
+    Hitbox_SetDefs(&z->body, &gZeroHitboxDefs[ZERO_B4(z)->bodyShape]);
+    if (ZERO_B4(z)->bodyShape == BODY_SHAPE_SHADOW) {
+      Player_LoadShadowDashPalette(z, GetZeroColor(z));
+    } else {
+      Player_LoadZeroPalette((Entity*)z, GetZeroColor(z));
+    }
+  }
+
+  // 画面の範囲に押し込まれて潰れたら死ぬ
+  if ((z->mode[1] != ZERO_DOOR_2D) && (z->mode[1] != ZERO_DOOR_3D) && (z->mode[1] != ZERO_TELEPORT)) {
+    if (Player_ClampToBounds(z, &gZeroTerrainBoxes[ZERO_B4(z)->bodyShape], TRUE)) {
+      ZERO_B4(z)->attackedFromRight = (z->flags & X_FLIP) != 0;
+      z->body.hp = 0;
+      z->mode[1] = ZERO_DAMAGED, z->mode[2] = DAMAGED_START;
+      z->pos = prev;
+    }
+  }
+
+  // 海面をまたいでいたら水しぶきを出す
+  if (!ZERO_B4(z)->ripple) {
+    if (z->pos.y - (gZeroTerrainBoxes[ZERO_B4(z)->bodyShape].h >> 1) > gWorld.sea) {
+      if (z->pos.y - gZeroTerrainBoxes[ZERO_B4(z)->bodyShape].h < gWorld.sea) {
         CreateRipple(z, 1);
       }
-    } else if (gOverworld.sea < (z->s).coord.y) {
+    } else if (z->pos.y > gWorld.sea) {
       CreateRipple(z, 0);
     }
   }
-  z->canSplashJump = FALSE;
-  if ((((z->input).raw & INPUT_DISABLED) == 0) && ((z->body).hp != 0)) {
-    s32 dx = abs(x - (z->s).coord.x);
-    if (dx > PIXEL(16)) {
-      z->isRightDir = ((z->s).flags & X_FLIP) != 0;
-      (z->body).hp = 0;
-      (z->s).mode[1] = ZERO_DAMAGED, (z->s).mode[2] = 0;
-      (z->s).coord.x = x, (z->s).coord.y = y;
-    }
+  ZERO_B4(z)->canSplashJump = FALSE;
+
+  // 1 フレームで 16 ピクセルより大きく押し動かされたら (地形に挟まれたなど) 死ぬ, 横はイベント中を除く
+  if (!(ZERO_B4(z)->input.raw & KEY_EVENT) && (z->body.hp != 0) && (abs(prev.x - z->pos.x) > PIXEL(16))) {
+    ZERO_B4(z)->attackedFromRight = (z->flags & X_FLIP) != 0;
+    z->body.hp = 0;
+    z->mode[1] = ZERO_DAMAGED, z->mode[2] = DAMAGED_START;
+    z->pos = prev;
   }
-  if (z->pushedOut && ((z->body).hp != 0)) {
-    s32 dy = abs(y - (z->s).coord.y);
-    if (dy > PIXEL(16)) {
-      z->isRightDir = ((z->s).flags & X_FLIP) != 0;
-      (z->body).hp = 0;
-      (z->s).mode[1] = ZERO_DAMAGED, (z->s).mode[2] = 0;
-      (z->s).coord.x = x, (z->s).coord.y = y;
-    }
+  if (ZERO_B4(z)->pushedOut && (z->body.hp != 0) && (abs(prev.y - z->pos.y) > PIXEL(16))) {
+    ZERO_B4(z)->attackedFromRight = (z->flags & X_FLIP) != 0;
+    z->body.hp = 0;
+    z->mode[1] = ZERO_DAMAGED, z->mode[2] = DAMAGED_START;
+    z->pos = prev;
   }
 
-  if (!z->animDisabled) UpdateSpriteAnimation(z);
+  if (!ZERO_B4(z)->animDisabled) UpdateSpriteAnimation(z);
   setStageElfFlags(z);
-  z->unk_149 = 0;
-  (z->unk_b4).deltaX = (z->s).coord.x - x;
+  ZERO_B4(z)->damagedThisFrame = FALSE;
+  ZERO_B4(z)->deltaX = z->pos.x - prev.x;
 #else
-  INCCODE("asm/wip/Zero_Update.inc");
+  INCFUNC("asm/func/Zero_Update.inc");
 #endif
 }
 
-// 0x080299dc
-static void Zero_Die(void* _) {}
+// 0x080299DC
+// ゼロの死亡はダメージのモード (ZERO_DAMAGED) で扱うので空
+static void Zero_Die(Player* z) {}
 
-// 0x080299e0
-static void Zero_Disappear(struct Zero* z) {
-  s16 n = (s16)z->unk_b4.sound;
-  if (n != MUS_NONE) {
-    StopSound(n);
-    z->unk_b4.sound = MUS_NONE;
+// 0x080299E0
+// 海中の効果音を止めてからゼロを消す
+static void Zero_Disappear(Player* z) {
+  if (ZERO_B4(z)->sound != MUS_NONE) {
+    StopSound(ZERO_B4(z)->sound);
+    ZERO_B4(z)->sound = MUS_NONE;
   }
-  RemovePlayer((struct Entity*)z);
+  RemovePlayer((Entity*)z);
 }
 
-// 0x08029a10
-// Zero take damages
-static void onCollision(struct Body* body, Coords32* r1 UNUSED, Coords32* r2 UNUSED) {
-  struct Zero* z = (struct Zero*)body->parent;
-  struct Entity* q = (struct Entity*)body->enemy->parent;
-  if (body->hitboxFlags & BODY_STATUS_WHITE) {
-    AddMissionDamage(CalcDamage(body->enemy, body));
-    z->unk_149 = 1;
+// 0x08029A10
+// ゼロが攻撃を受けたとき, ダメージを記録し, 捕まったなら拘束へ, 白くなる (ダメージを受けた) ならダメージのモードへ移る
+static void Zero_OnHit(HitboxBody* body, Coords32* r1, Coords32* r2) {
+  Player* z = (Player*)body->owner;
+  Entity* attacker = (Entity*)body->opponent->owner;
+
+  if (body->hitStatus & BODY_STATUS_WHITE) {
+    MissionScore_AddDamage(Hitbox_CalcDamage(body->opponent, body));
+    ZERO_B4(z)->damagedThisFrame = TRUE;
   }
 
-  if ((body->hitboxFlags & BODY_STATUS_DEAD) == 0) {
-    if ((z->s).mode[1] == ZERO_BINDED) {
+  // 生きていれば, 拘束中はそのまま, 捕まったら拘束される
+  if (!(body->hitStatus & BODY_STATUS_DEAD)) {
+    if (z->mode[1] == ZERO_BINDED) {
       return;
     }
-    if (body->hitboxFlags & BODY_STATUS_BINDED) {
-      z->isRightDir = (q->coord).x > (z->s).coord.x;
-      (z->s).mode[1] = ZERO_BINDED, (z->s).mode[2] = 0;
+    if (body->hitStatus & BODY_STATUS_BOUND) {
+      ZERO_B4(z)->attackedFromRight = attacker->pos.x > z->pos.x;
+      z->mode[1] = ZERO_BINDED, z->mode[2] = BINDED_START;
       return;
     }
   }
 
-  if (body->hitboxFlags & BODY_STATUS_WHITE) {
-    const u8 mode = (z->s).mode[1];
-    if ((mode != ZERO_DOOR_2D) && (mode != ZERO_CYBER)) {
-      z->isRightDir = (q->coord).x > (z->s).coord.x;
-      (z->s).mode[1] = ZERO_DAMAGED, (z->s).mode[2] = 0;
+  // 扉をくぐっている間とサイバー空間の扉の中はのけぞらない
+  if (body->hitStatus & BODY_STATUS_WHITE) {
+    if ((z->mode[1] != ZERO_DOOR_2D) && (z->mode[1] != ZERO_CYBER)) {
+      ZERO_B4(z)->attackedFromRight = attacker->pos.x > z->pos.x;
+      z->mode[1] = ZERO_DAMAGED, z->mode[2] = DAMAGED_START;
     }
   }
 }
 
-// ------------------------------------------------------------------------------------------------------------------------------------
+void Zero_HandleGroundInput(Player*);
+void Zero_HandleAirInput(Player*);
+void Zero_HandleWallInput(Player*);
+void Zero_HandleLadderInput(Player*);
+void Zero_HandleDamagedInput(Player*);
+void Zero_HandleDoor2DInput(Player*);
+void Zero_HandleDoor3DInput(Player*);
+void Zero_HandleBindedInput(Player*);
+void Zero_HandleFloatInput(Player*);
+void Zero_HandleTalkInput(Player*);
+void Zero_HandleTeleportInput(Player*);
+void Zero_HandleCyberInput(Player*);
 
-void HandlePlayerInput_Ground(struct Zero* z);
-void HandlePlayerInput_Air(struct Zero* z);
-void HandlePlayerInput_Wall(struct Zero* z);
-void HandlePlayerInput_Ladder(struct Zero* z);
-void HandlePlayerInput_Damaged(struct Zero* z);
-void HandlePlayerInput_Door2D(struct Zero* z);
-void HandlePlayerInput_Door3D(struct Zero* z);
-void HandlePlayerInput_Mode7(struct Zero* z);
-void HandlePlayerInput_Float(struct Zero* z);
-void HandlePlayerInput_Talk(struct Zero* z);
-void HandlePlayerInput_Teleport(struct Zero* z);
-void HandlePlayerInput_Cyber(struct Zero* z);
-
-// clang-format off
-// 01 xx nn nn
-static const ZeroFunc sHandlePlayerInputs[12] = {
-    [ZERO_GROUND] =    HandlePlayerInput_Ground,
-    [ZERO_AIR] =       HandlePlayerInput_Air,
-    [ZERO_WALL] =      HandlePlayerInput_Wall,
-    [ZERO_LADDER] =    HandlePlayerInput_Ladder, 
-    [ZERO_DAMAGED] =   HandlePlayerInput_Damaged,
-    [ZERO_DOOR_2D] =   HandlePlayerInput_Door2D,
-    [ZERO_DOOR_3D] =   HandlePlayerInput_Door3D,
-    [ZERO_BINDED] =    HandlePlayerInput_Mode7,
-    [ZERO_FLOAT] =     HandlePlayerInput_Float,
-    [ZERO_TALK] =      HandlePlayerInput_Talk,
-    [ZERO_TELEPORT] =  HandlePlayerInput_Teleport,
-    [ZERO_CYBER] =     HandlePlayerInput_Cyber,
+// モード (z->mode[1]) ごとの入力の処理
+static const PlayerFunc sZeroInputHandlers[12] = {
+    [ZERO_GROUND] = Zero_HandleGroundInput,
+    [ZERO_AIR] = Zero_HandleAirInput,
+    [ZERO_WALL] = Zero_HandleWallInput,
+    [ZERO_LADDER] = Zero_HandleLadderInput,
+    [ZERO_DAMAGED] = Zero_HandleDamagedInput,
+    [ZERO_DOOR_2D] = Zero_HandleDoor2DInput,
+    [ZERO_DOOR_3D] = Zero_HandleDoor3DInput,
+    [ZERO_BINDED] = Zero_HandleBindedInput,
+    [ZERO_FLOAT] = Zero_HandleFloatInput,
+    [ZERO_TALK] = Zero_HandleTalkInput,
+    [ZERO_TELEPORT] = Zero_HandleTeleportInput,
+    [ZERO_CYBER] = Zero_HandleCyberInput,
 };
-// clang-format on
 
-// ------------------------------------------------------------------------------------------------------------------------------------
+// モード (z->mode[1]) ごとの動きの処理
+static const PlayerFunc sZeroUpdates[12] = {
+    [ZERO_GROUND] = Zero_UpdateGround,
+    [ZERO_AIR] = Zero_UpdateAir,
+    [ZERO_WALL] = Zero_UpdateWall,
+    [ZERO_LADDER] = Zero_UpdateLadder,
+    [ZERO_DAMAGED] = Zero_UpdateDamaged,
+    [ZERO_DOOR_2D] = Zero_UpdateDoor2D,
+    [ZERO_DOOR_3D] = Zero_UpdateDoor3D,
+    [ZERO_BINDED] = Zero_UpdateBinded,
+    [ZERO_FLOAT] = Zero_UpdateFloat,
+    [ZERO_TALK] = Zero_UpdateTalk,
+    [ZERO_TELEPORT] = Zero_UpdateTeleport,
+    [ZERO_CYBER] = Zero_UpdateCyberDoor,
+};  // 0x0835E420
 
-// clang-format off
-// 01 xx nn nn
-static const ZeroFunc sZeroUpdates[12] = {
-    [ZERO_GROUND] =    zeroNeutral2,
-    [ZERO_AIR] =       zeroAir2,
-    [ZERO_WALL] =      zeroWall2,
-    [ZERO_LADDER] =    zeroLadder2,
-    [ZERO_DAMAGED] =   zeroDamaged,
-    [ZERO_DOOR_2D] =   zeroDoor2D,
-    [ZERO_DOOR_3D] =   zeroDoor3D,
-    [ZERO_BINDED] =    zeroMode7,
-    [ZERO_FLOAT] =     zeroFloat,
-    [ZERO_TALK] =      zeroTalk,
-    [ZERO_TELEPORT] =  zeroTeleport,
-    [ZERO_CYBER] =     zeroCyberDoor,
-}; // 0x0835e420
-// clang-format on
+void Zero_UpdateGroundAttack(Player*);
+void Zero_UpdateAirAttack(Player*);
+void Zero_UpdateWallAttack(Player*);
+void Zero_UpdateLadderAttack(Player*);
 
-// ------------------------------------------------------------------------------------------------------------------------------------
-
-void ZeroAttack_Ground(struct Zero* z);
-void ZeroAttack_Air(struct Zero* z);
-void ZeroAttack_Wall(struct Zero* z);
-void ZeroAttack_Ladder(struct Zero* z);
-
-// clang-format off
-// 01 xx nn nn
-static const ZeroFunc sZeroAttacks[4] = {
-    [ZERO_GROUND] =    ZeroAttack_Ground,
-    [ZERO_AIR] =       ZeroAttack_Air,
-    [ZERO_WALL] =      ZeroAttack_Wall,
-    [ZERO_LADDER] =    ZeroAttack_Ladder,
+// 攻撃できるモード (z->mode[1]) ごとの攻撃の処理
+static const PlayerFunc sZeroAttacks[4] = {
+    [ZERO_GROUND] = Zero_UpdateGroundAttack,
+    [ZERO_AIR] = Zero_UpdateAirAttack,
+    [ZERO_WALL] = Zero_UpdateWallAttack,
+    [ZERO_LADDER] = Zero_UpdateLadderAttack,
 };
-// clang-format on
 
-// --------------------------------------------
-
-// clang-format off
-const ZeroRoutine gZeroRoutine = {
-  [ENTITY_INIT] =       (void*)Zero_Init,
-  [ENTITY_UPDATE] =     (void*)Zero_Update,
-  [ENTITY_DIE]  =       (void*)Zero_Die,
-  [ENTITY_DISAPPEAR] =  (void*)Zero_Disappear,
-  [ENTITY_EXIT] =       (void*)DeleteEntity,
+const PlayerRoutine gZeroRoutine = {
+    [ENTITY_INIT] = (void*)Zero_Init,
+    [ENTITY_UPDATE] = (void*)Zero_Update,
+    [ENTITY_DIE] = (void*)Zero_Die,
+    [ENTITY_DISAPPEAR] = (void*)Zero_Disappear,
+    [ENTITY_EXIT] = (void*)DeleteEntity,
 };
-// clang-format on
-
-// --------------------------------------------

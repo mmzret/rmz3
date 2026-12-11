@@ -6,14 +6,14 @@
 // AnimCmd の実行とその状態遷移　のみを担当 (グラフィックには何も関与しない)
 
 // clear AnimState
-void ResetAnimState(AnimState* a, const AnimCmd* const* const table) {
+void Anim_Init(AnimState* a, const AnimCmd* const* const table) {
   a->table = (const AnimCmd**)table;  // table is overwritten later
   a->id = 0, a->cmdIdx = 0;
   a->duration = (*table)->frame + 1;
   a->state = MOTION_STATE_0;
 }
 
-void SetAnimSubID(AnimState* a, u8 id) {
+void Anim_Play(AnimState* a, u8 id) {
   s8 frame2ndCmd;
 
   a->id = id, a->cmdIdx = 0;
@@ -40,8 +40,8 @@ void SetAnimSubID(AnimState* a, u8 id) {
   a->state = MOTION_STATE_0;
 }
 
-// 0x08004fa8
-void StepAnimState(AnimState* a) {
+// 0x08004FA8
+void Anim_Update(AnimState* a) {
   a->duration--;
   if (a->duration == 0) {
     u8 prev = a->cmdIdx;
@@ -59,7 +59,7 @@ void StepAnimState(AnimState* a) {
 
     a->duration = a->table[a->id][a->cmdIdx].frame;
 
-    // SetAnimSubID と同様に、次のAnimCmdの frame を確認して、負の数の場合は制御命令として扱う
+    // Anim_Play と同様に、次のAnimCmdの frame を確認して、負の数の場合は制御命令として扱う
     a->cmdIdx++;
     if (a->table[a->id][a->cmdIdx].frame < 0) {
       if (a->duration == 2) {

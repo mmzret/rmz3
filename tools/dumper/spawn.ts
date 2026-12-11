@@ -16,7 +16,7 @@ const Spawn = {
   // SpawnTemplate.attr
   attr: {
     0: 'SA_KNIGHT',
-    1: 'SA_STORY_ONLY',
+    1: 'SA_MISSION_ONLY',
   } as BitField,
   // SpawnTemplate.virusID
   virus: ['VIRUS_NONE', 'VIRUS_BEETANK', 'VIRUS_SWORDY', 'VIRUS_PUFFY'],

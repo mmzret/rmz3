@@ -1,26 +1,22 @@
-#ifndef GUARD_RMZ3_HEALTH_H
-#define GUARD_RMZ3_HEALTH_H
+#ifndef __INCLUDE_HUD_H__
+#define __INCLUDE_HUD_H__
 
-#include "common.h"
 #include "gba/gba.h"
+#include "types.h"
 
-struct Zero;
-struct Entity;
+typedef struct {
+  BgMapEntry* bg0;  // 0x00
+  u16 offset_y;     // 0x04
+  Player* z;        // 0x08
+  Boss* boss;       // 0x0C, 体力ゲージを右側に出すボス, NULL なら出さない
+  s32* timeLeft;    // 0x10, e.g. Left time in Volcano Mid-boss room(Kill 25 Crossbynes)
+} HUD;
+static_assert(sizeof(HUD) == 20);
 
-// state about BG0(Health Layer)
-struct HUD {
-  u16* bg0;               // 0x00, -> 0x02030b70
-  u16 offset_y;           // 0x04
-  struct Zero* z;         // 0x08
-  struct Entity* unk_0c;  // 0x0C
-  s32* timeLeft;          // 0x10, e.g. Left time in Volcano Mid-boss room(Kill 25 Crossbynes)
-};  // 20 bytes
-static_assert(sizeof(struct HUD) == 20);
+extern HUD gHUD;
 
-extern struct HUD gHUD;
+void HUD_Reset(BgMapEntry* bg0);
+void HUD_Draw(void);
+void HUD_DrawTimeLeft(void);
 
-void ResetHUD(u16* bg0);
-void DrawStatus(void);
-void DrawLeftTime(void);
-
-#endif  // GUARD_RMZ3_OW_BG0_H
+#endif  // __INCLUDE_HUD_H__

@@ -1,19 +1,26 @@
-#ifndef GUARD_RMZ3_BOSS_H
-#define GUARD_RMZ3_BOSS_H
+#ifndef __INCLUDE_BOSS_H__
+#define __INCLUDE_BOSS_H__
 
+#include "boss_id.h"
 #include "entity.h"
+#include "entity_macros.h"
 #include "gba/gba.h"
 
-struct Collision;
+// Entity.kind = 2(ENTITY_BOSS), ボス(中ボス含む)
+struct Boss {
+  HITBOX_ENTITY_HDR;  // 0x00
+  u8 buffer[48];      // 0xB4
+};
+static_assert(sizeof(struct Boss) == 228);
 
-#define SET_BOSS_COLLISION_HANDLER(boss, onCollision) \
-  {                                                   \
-    fn = onCollision;                                 \
-    body = &boss->body;                               \
-    body->fn = fn;                                    \
-  }
+extern EntityHeader* gBossHeaderPtr;
+extern Boss gBosses[5];
 
-typedef void (*BossFunc)(struct Boss*);
+void InitBossHeader(EntityHeader* h, Boss* p, s16 len);
+
+struct HitboxDef;
+
+typedef void (*BossFunc)(Boss*);
 typedef BossFunc BossRoutine[5];
 extern const BossRoutine* const gBossFnTable[BOSS_ENTITY_COUNT];
 
@@ -22,7 +29,7 @@ extern const BossRoutine* const gBossFnTable[BOSS_ENTITY_COUNT];
 
 // --------------------------------------------
 
-void DeleteBoss(struct Entity* p);
-void ResetBossBody(struct Boss* p, const struct Collision* collisions, s16 hp);
+void DeleteBoss(Entity* p);
+void ResetBossBody(Boss* p, const struct HitboxDef* collisions, s16 hp);
 
-#endif  // GUARD_RMZ3_BOSS_H
+#endif  // __INCLUDE_BOSS_H__

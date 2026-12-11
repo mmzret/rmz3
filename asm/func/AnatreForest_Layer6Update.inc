@@ -1,0 +1,585 @@
+	push {r4, r5, r6, r7, lr}
+	mov r7, sl
+	mov r6, sb
+	mov r5, r8
+	push {r5, r6, r7}
+	sub sp, #0x2c
+	adds r7, r0, #0
+	ldr r0, [r7, #0x5c]
+	lsls r6, r0, #0x10
+	lsrs r0, r6, #0x10
+	str r0, [sp, #0x1c]
+	movs r1, #0
+	mov sb, r1
+	ldrb r0, [r7, #0xe]
+	cmp r0, #0
+	bne _08010842
+	lsrs r6, r6, #0x14
+	lsls r6, r6, #1
+	ldr r0, _080108BC @ =gVideoRegBuffer+4
+	adds r6, r6, r0
+	ldr r1, [r7, #0x64]
+	ldr r2, _080108C0 @ =0x00004046
+	adds r0, r2, #0
+	orrs r1, r0
+	strh r1, [r6]
+	movs r4, #0xf8
+	lsls r4, r4, #5
+	ands r1, r4
+	lsls r1, r1, #3
+	movs r0, #0xc0
+	lsls r0, r0, #0x13
+	adds r1, r1, r0
+	mov r3, sb
+	str r3, [sp, #0x14]
+	add r0, sp, #0x14
+	ldr r2, _080108C4 @ =0x01000400
+	bl CpuFastSet
+	ldr r0, [sp, #0x1c]
+	lsls r5, r0, #0x18
+	lsrs r5, r5, #0x18
+	ldr r1, _080108C8 @ =gBgMapOffsets
+	mov r8, r1
+	mov r2, sb
+	str r2, [sp]
+	adds r0, r5, #0
+	movs r2, #0x6a
+	movs r3, #0
+	bl Bg_LoadMap
+	mov r3, sb
+	str r3, [sp]
+	adds r0, r5, #0
+	mov r1, r8
+	movs r2, #0x6b
+	movs r3, #0x10
+	bl Bg_LoadMap
+	ldrh r0, [r6]
+	ands r4, r0
+	lsls r4, r4, #3
+	ldr r5, _080108CC @ =0x06000800
+	adds r4, r4, r5
+	mov r0, sb
+	str r0, [sp]
+	adds r0, r4, #0
+	mov r1, r8
+	movs r2, #0x6c
+	movs r3, #0
+	bl Bg_LoadMapTo
+	ldr r2, _080108D0 @ =gWindowRegBuffer
+	ldrh r1, [r2]
+	movs r3, #0x80
+	lsls r3, r3, #7
+	adds r0, r3, #0
+	orrs r0, r1
+	strh r0, [r2]
+	movs r0, #0xff
+	strb r0, [r2, #0xd]
+	ldrb r1, [r2, #0xe]
+	movs r0, #6
+	orrs r0, r1
+	movs r1, #0xf7
+	ands r0, r1
+	strb r0, [r2, #0xe]
+	movs r3, #0
+	ldr r5, _080108D4 @ =gWorld+184360
+	movs r4, #0
+_080107EA:
+	lsls r0, r3, #0x10
+	asrs r2, r0, #0x10
+	movs r1, #3
+	ands r1, r2
+	asrs r0, r0, #0x12
+	adds r0, #4
+	lsls r0, r0, #2
+	adds r1, r1, r0
+	adds r1, r1, r5
+	strb r4, [r1]
+	adds r0, r2, #7
+	lsls r0, r0, #2
+	adds r0, r0, r5
+	str r4, [r0]
+	adds r0, r2, #0
+	adds r0, #0x15
+	lsls r0, r0, #2
+	adds r0, r0, r5
+	str r4, [r0]
+	adds r2, #1
+	lsls r2, r2, #0x10
+	lsrs r3, r2, #0x10
+	asrs r2, r2, #0x10
+	cmp r2, #9
+	ble _080107EA
+	movs r3, #0
+	ldr r4, _080108D4 @ =gWorld+184360
+	movs r2, #0
+_08010822:
+	lsls r1, r3, #0x10
+	asrs r1, r1, #0x10
+	adds r0, r1, #0
+	adds r0, #0x11
+	lsls r0, r0, #2
+	adds r0, r0, r4
+	str r2, [r0]
+	adds r1, #1
+	lsls r1, r1, #0x10
+	lsrs r3, r1, #0x10
+	asrs r1, r1, #0x10
+	cmp r1, #3
+	ble _08010822
+	ldrb r0, [r7, #0xe]
+	adds r0, #1
+	strb r0, [r7, #0xe]
+_08010842:
+	ldr r0, [r7, #0x34]
+	lsls r0, r0, #8
+	ldr r1, [r7, #0x2c]
+	adds r0, r0, r1
+	mov sl, r0
+	ldr r0, [r7, #0x38]
+	lsls r0, r0, #8
+	ldr r1, [r7, #0x30]
+	adds r0, r0, r1
+	str r0, [sp, #0x20]
+	movs r3, #0
+	ldr r5, [sp, #0x1c]
+	lsls r5, r5, #8
+	str r5, [sp, #0x28]
+	ldr r0, _080108D4 @ =gWorld+184360
+	mov r8, r0
+_08010862:
+	lsls r2, r3, #0x10
+	asrs r3, r2, #0x10
+	movs r1, #3
+	ands r1, r3
+	asrs r0, r2, #0x12
+	adds r0, #4
+	lsls r0, r0, #2
+	adds r1, r1, r0
+	add r1, r8
+	ldrb r0, [r1]
+	adds r7, r2, #0
+	cmp r0, #0
+	beq _080108E0
+	adds r0, r3, #7
+	lsls r0, r0, #2
+	mov r1, r8
+	adds r4, r0, r1
+	ldr r0, [r4]
+	ldr r5, _080108D8 @ =0x00003FFF
+	cmp r0, r5
+	bgt _08010914
+	ldr r6, _080108DC @ =gStageRun+288
+	movs r0, #1
+	adds r1, r6, #0
+	bl AppendQuake
+	ldr r0, [r4]
+	adds r0, #0x80
+	str r0, [r4]
+	movs r2, #1
+	mov sb, r2
+	cmp r0, r5
+	ble _08010914
+	movs r0, #0x80
+	lsls r0, r0, #7
+	str r0, [r4]
+	movs r0, #3
+	adds r1, r6, #0
+	bl AppendQuake
+	movs r0, #0xe2
+	bl PlaySound
+	b _08010914
+	.align 2, 0
+_080108BC: .4byte gVideoRegBuffer+4
+_080108C0: .4byte 0x00004046
+_080108C4: .4byte 0x01000400
+_080108C8: .4byte gBgMapOffsets
+_080108CC: .4byte 0x06000800
+_080108D0: .4byte gWindowRegBuffer
+_080108D4: .4byte gWorld+184360
+_080108D8: .4byte 0x00003FFF
+_080108DC: .4byte gStageRun+288
+_080108E0:
+	adds r0, r3, #7
+	lsls r0, r0, #2
+	mov r3, r8
+	adds r4, r0, r3
+	ldr r0, [r4]
+	cmp r0, #0
+	beq _08010914
+	ldr r5, _08010944 @ =gStageRun+288
+	movs r0, #1
+	adds r1, r5, #0
+	bl AppendQuake
+	ldr r0, [r4]
+	subs r0, #0x40
+	str r0, [r4]
+	movs r1, #1
+	mov sb, r1
+	cmp r0, #0
+	bne _08010914
+	movs r0, #3
+	adds r1, r5, #0
+	bl AppendQuake
+	movs r0, #0xe2
+	bl PlaySound
+_08010914:
+	movs r2, #0x80
+	lsls r2, r2, #9
+	adds r0, r7, r2
+	lsrs r3, r0, #0x10
+	asrs r0, r0, #0x10
+	cmp r0, #9
+	ble _08010862
+	mov r3, sb
+	cmp r3, #0
+	beq _0801094C
+	ldr r4, _08010948 @ =0x0000010D
+	adds r0, r4, #0
+	bl isSoundPlaying
+	cmp r0, #0
+	bne _0801093A
+	adds r0, r4, #0
+	bl PlaySound
+_0801093A:
+	adds r0, r4, #0
+	bl SetStageNoiseVolume
+	b _0801095E
+	.align 2, 0
+_08010944: .4byte gStageRun+288
+_08010948: .4byte 0x0000010D
+_0801094C:
+	ldr r4, _080109C8 @ =0x0000010D
+	adds r0, r4, #0
+	bl isSoundPlaying
+	cmp r0, #0
+	beq _0801095E
+	adds r0, r4, #0
+	bl StopSound
+_0801095E:
+	movs r5, #0
+	mov r8, r5
+	ldr r0, _080109CC @ =sGateAreas
+	mov ip, r0
+	ldr r7, _080109D0 @ =gWorld+184360
+	movs r1, #0xf0
+	lsls r1, r1, #8
+	add r1, sl
+	str r1, [sp, #0x24]
+	ldr r2, [sp, #0x20]
+	movs r3, #0xa0
+	lsls r3, r3, #8
+	adds r2, r2, r3
+	mov sb, r2
+_0801097A:
+	mov r5, r8
+	lsls r0, r5, #0x10
+	asrs r2, r0, #0x10
+	lsls r1, r2, #4
+	mov r3, ip
+	adds r0, r1, r3
+	ldr r6, [r0]
+	str r6, [sp, #4]
+	mov r0, ip
+	adds r0, #4
+	adds r0, r1, r0
+	ldr r4, [r0]
+	str r4, [sp, #8]
+	mov r0, ip
+	adds r0, #8
+	adds r0, r1, r0
+	ldr r5, [r0]
+	str r5, [sp, #0xc]
+	ldr r0, _080109D4 @ =sGateAreas+(8*1)+4
+	adds r1, r1, r0
+	ldr r3, [r1]
+	str r3, [sp, #0x10]
+	lsls r0, r2, #1
+	ldr r1, _080109D8 @ =sGateParams+1
+	adds r0, r0, r1
+	ldrb r0, [r0]
+	cmp r0, #0
+	bne _080109DC
+	adds r0, r2, #7
+	lsls r0, r0, #2
+	adds r0, r0, r7
+	ldr r1, [r0]
+	subs r1, r4, r1
+	str r1, [sp, #8]
+	ldr r0, [r0]
+	subs r0, r3, r0
+	str r0, [sp, #0x10]
+	b _08010A20
+	.align 2, 0
+_080109C8: .4byte 0x0000010D
+_080109CC: .4byte sGateAreas
+_080109D0: .4byte gWorld+184360
+_080109D4: .4byte sGateAreas+(8*1)+4
+_080109D8: .4byte sGateParams+1
+_080109DC:
+	cmp r0, #1
+	bne _080109F4
+	adds r0, r2, #7
+	lsls r0, r0, #2
+	adds r0, r0, r7
+	ldr r1, [r0]
+	adds r1, r4, r1
+	str r1, [sp, #8]
+	ldr r0, [r0]
+	adds r0, r3, r0
+	str r0, [sp, #0x10]
+	b _08010A20
+_080109F4:
+	cmp r0, #2
+	bne _08010A0A
+	adds r0, r2, #7
+	lsls r0, r0, #2
+	adds r0, r0, r7
+	ldr r1, [r0]
+	subs r1, r6, r1
+	str r1, [sp, #4]
+	ldr r0, [r0]
+	subs r0, r5, r0
+	b _08010A1E
+_08010A0A:
+	cmp r0, #3
+	bne _08010A20
+	adds r0, r2, #7
+	lsls r0, r0, #2
+	adds r0, r0, r7
+	ldr r1, [r0]
+	adds r1, r6, r1
+	str r1, [sp, #4]
+	ldr r0, [r0]
+	adds r0, r5, r0
+_08010A1E:
+	str r0, [sp, #0xc]
+_08010A20:
+	ldr r6, [sp, #4]
+	ldr r2, [sp, #0x24]
+	cmp r2, r6
+	ble _08010A3C
+	ldr r0, [sp, #0xc]
+	cmp sl, r0
+	bge _08010A3C
+	ldr r0, [sp, #8]
+	cmp sb, r0
+	ble _08010A3C
+	ldr r0, [sp, #0x10]
+	ldr r3, [sp, #0x20]
+	cmp r3, r0
+	blt _08010A50
+_08010A3C:
+	mov r5, r8
+	lsls r0, r5, #0x10
+	movs r1, #0x80
+	lsls r1, r1, #9
+	adds r0, r0, r1
+	lsrs r2, r0, #0x10
+	mov r8, r2
+	asrs r0, r0, #0x10
+	cmp r0, #9
+	ble _0801097A
+_08010A50:
+	mov r3, r8
+	lsls r0, r3, #0x10
+	asrs r5, r0, #0x10
+	adds r7, r0, #0
+	cmp r5, #0xa
+	bne _08010A6C
+	ldr r1, _08010A68 @ =gVideoRegBuffer
+	ldrh r0, [r1]
+	ldr r5, [sp, #0x28]
+	bics r0, r5
+	strh r0, [r1]
+	b _08010B50
+	.align 2, 0
+_08010A68: .4byte gVideoRegBuffer
+_08010A6C:
+	ldr r0, [sp, #0x1c]
+	lsrs r3, r0, #4
+	lsls r3, r3, #2
+	ldr r2, _08010AC4 @ =gVideoRegBuffer+12
+	adds r4, r3, r2
+	mov r0, sl
+	subs r1, r0, r6
+	asrs r1, r1, #8
+	lsls r0, r5, #1
+	ldr r5, _08010AC8 @ =sGateParams
+	adds r0, r0, r5
+	ldrb r0, [r0]
+	lsls r0, r0, #7
+	adds r1, r1, r0
+	strh r1, [r4]
+	adds r2, #2
+	adds r3, r3, r2
+	ldr r1, [sp, #8]
+	ldr r2, [sp, #0x20]
+	subs r0, r2, r1
+	asrs r0, r0, #8
+	strh r0, [r3]
+	mov r3, sl
+	subs r2, r6, r3
+	lsls r2, r2, #8
+	ldr r5, [sp, #0x20]
+	subs r1, r1, r5
+	lsls r1, r1, #8
+	lsrs r5, r1, #0x10
+	ldr r0, [sp, #0xc]
+	subs r0, r0, r3
+	lsls r0, r0, #8
+	lsrs r1, r0, #0x10
+	ldr r0, [sp, #0x10]
+	ldr r3, [sp, #0x20]
+	subs r0, r0, r3
+	lsls r0, r0, #8
+	lsrs r4, r0, #0x10
+	lsrs r6, r2, #0x10
+	asrs r2, r2, #0x10
+	cmp r2, #0
+	bge _08010ACC
+	movs r6, #0
+	b _08010AD2
+	.align 2, 0
+_08010AC4: .4byte gVideoRegBuffer+12
+_08010AC8: .4byte sGateParams
+_08010ACC:
+	cmp r2, #0xef
+	ble _08010AD2
+	movs r6, #0xef
+_08010AD2:
+	lsls r0, r5, #0x10
+	asrs r0, r0, #0x10
+	cmp r0, #0
+	bge _08010ADE
+	movs r5, #0
+	b _08010AE4
+_08010ADE:
+	cmp r0, #0x9f
+	ble _08010AE4
+	movs r5, #0x9f
+_08010AE4:
+	lsls r0, r1, #0x10
+	asrs r0, r0, #0x10
+	cmp r0, #0
+	bgt _08010AF0
+	movs r1, #1
+	b _08010AF6
+_08010AF0:
+	cmp r0, #0xf0
+	ble _08010AF6
+	movs r1, #0xf0
+_08010AF6:
+	lsls r0, r4, #0x10
+	asrs r0, r0, #0x10
+	cmp r0, #0
+	bgt _08010B02
+	movs r4, #1
+	b _08010B08
+_08010B02:
+	cmp r0, #0xa0
+	ble _08010B08
+	movs r4, #0xa0
+_08010B08:
+	ldr r3, _08010BC0 @ =gWindowRegBuffer
+	lsls r1, r1, #0x10
+	asrs r1, r1, #0x10
+	movs r2, #0xff
+	ands r1, r2
+	lsls r0, r6, #0x10
+	asrs r0, r0, #8
+	orrs r1, r0
+	strh r1, [r3, #6]
+	lsls r0, r4, #0x10
+	asrs r0, r0, #0x10
+	ands r0, r2
+	lsls r1, r5, #0x10
+	asrs r1, r1, #8
+	orrs r0, r1
+	strh r0, [r3, #0xa]
+	movs r5, #0x80
+	lsls r5, r5, #0x18
+	adds r0, r7, r5
+	lsrs r0, r0, #0x10
+	ldr r1, _08010BC4 @ =0x00002001
+	asrs r2, r7, #0xf
+	ldr r3, _08010BC8 @ =sGateParams
+	adds r2, r2, r3
+	ldrb r3, [r2]
+	lsls r3, r3, #3
+	ldr r2, _08010BCC @ =sGateHitboxes
+	adds r3, r3, r2
+	add r2, sp, #4
+	bl Collider_Add
+	ldr r1, _08010BD0 @ =gVideoRegBuffer
+	ldrh r0, [r1]
+	ldr r5, [sp, #0x28]
+	orrs r5, r0
+	strh r5, [r1]
+_08010B50:
+	movs r3, #0
+	ldr r6, _08010BD4 @ =gWorld+184360
+_08010B54:
+	lsls r0, r3, #0x10
+	asrs r4, r0, #0x10
+	adds r0, r4, #0
+	adds r0, #0x11
+	lsls r0, r0, #2
+	adds r5, r0, r6
+	ldr r0, [r5]
+	cmp r0, #0
+	bne _08010B72
+	lsls r0, r4, #3
+	ldr r1, _08010BD8 @ =sCubeCoords
+	adds r0, r0, r1
+	bl CreateAnatreCubeKind0
+	str r0, [r5]
+_08010B72:
+	adds r0, r4, #1
+	lsls r0, r0, #0x10
+	lsrs r3, r0, #0x10
+	asrs r0, r0, #0x10
+	cmp r0, #3
+	ble _08010B54
+	movs r3, #0
+	ldr r6, _08010BD4 @ =gWorld+184360
+_08010B82:
+	lsls r0, r3, #0x10
+	asrs r4, r0, #0x10
+	adds r0, r4, #0
+	adds r0, #0x15
+	lsls r0, r0, #2
+	adds r5, r0, r6
+	ldr r0, [r5]
+	cmp r0, #0
+	bne _08010BA4
+	lsls r0, r3, #0x18
+	lsrs r0, r0, #0x18
+	lsls r1, r4, #3
+	ldr r2, _08010BDC @ =sSwitchCoords
+	adds r1, r1, r2
+	bl CreateAnatreCubeKind1
+	str r0, [r5]
+_08010BA4:
+	adds r0, r4, #1
+	lsls r0, r0, #0x10
+	lsrs r3, r0, #0x10
+	asrs r0, r0, #0x10
+	cmp r0, #9
+	ble _08010B82
+	add sp, #0x2c
+	pop {r3, r4, r5}
+	mov r8, r3
+	mov sb, r4
+	mov sl, r5
+	pop {r4, r5, r6, r7}
+	pop {r0}
+	bx r0
+	.align 2, 0
+_08010BC0: .4byte gWindowRegBuffer
+_08010BC4: .4byte 0x00002001
+_08010BC8: .4byte sGateParams
+_08010BCC: .4byte sGateHitboxes
+_08010BD0: .4byte gVideoRegBuffer
+_08010BD4: .4byte gWorld+184360
+_08010BD8: .4byte sCubeCoords
+_08010BDC: .4byte sSwitchCoords

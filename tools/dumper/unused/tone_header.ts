@@ -30,7 +30,7 @@ const main = async () => {
       release: getU8(rom, addr + 11),
     };
     const wavaddr = getU32(rom, addr + 4);
-    let wav = `(struct WaveData *)0x${toHex(wavaddr, 8)}`;
+    let wav = `(WaveData *)0x${toHex(wavaddr, 8)}`;
     if (wavaddr > BASE) {
       wav = `&DirectSoundWaveData_unk_${toHex(wavaddr, 8).toLowerCase()}`;
     }

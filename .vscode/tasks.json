@@ -1,0 +1,97 @@
+// VS Code のタスクの定義, このファイルは JSON with Comments なので // と /* */ のコメントが書ける
+// 実行: Cmd+Shift+B で group.isDefault が true のタスク, Cmd+Shift+P → `Tasks: Run Task` で label の一覧から選ぶ
+{
+  "version": "2.0.0",
+  // タスクの配列, 1 要素が 1 タスク
+  "tasks": [
+    {
+      "label": "make compare", // label: タスクの名前, `Tasks: Run Task` の一覧に出る名前で, ほかのタスクから dependsOn で呼ぶときの名前にもなる
+      "type": "shell", // type: "shell" は command をシェルに渡して実行する ($(...) や && が使える), "process" はシェルを通さず直接実行する
+      "command": "gmake compare -j$(sysctl -n hw.ncpu)", // 実行するコマンド, ワークスペースのフォルダで実行される
+      // make ではなく gmake (Homebrew の GNU make) を呼ぶ, タスクのシェルは zsh -l -c で動き ~/.zshrc を読まないので, そこで PATH に足した gnubin の make が見えず, macOS の古い make 3.81 が使われてしまうため
+      "group": { "kind": "build", "isDefault": true }, // タスクの分類, "build" か "test", オブジェクトにして isDefault: true にすると, その分類の既定のタスクになる (build なら Cmd+Shift+B で動く)
+      // presentation: ターミナルのパネルの出し方
+      "presentation": {
+        "reveal": "always", //   reveal: "always" は毎回パネルを前に出す ("silent" はエラーのときだけ, "never" は出さない)
+        "clear": true //   clear: true は実行の前に前回の出力を消す
+      },
+      // problemMatcher: 出力からエラーを読み取って `問題` パネル (Cmd+Shift+M) とエディタの波線に出す設定
+      //   組み込みの "$gcc" などの名前を書くこともできるが, 名前付きの設定を自分で作れるのは拡張機能だけなので, ここでは中身を直接書く
+      "problemMatcher": {
+        "owner": "agbcc", // owner: 読み取った問題の持ち主の名前, 次に実行したとき同じ owner の問題を入れ替える
+        "fileLocation": ["relative", "${workspaceFolder}"], // fileLocation: 出力のファイル名の読み方, ["relative", 基準のフォルダ] は相対パスとして読む ("absolute" なら絶対パス)
+        // pattern: 1 行ずつ regexp に合わせ, 合った行を 1 つの問題にする
+        "pattern": {
+          // regexp: 問題の行に合わせる正規表現 (JavaScript の書き方, JSON の中なので \ は \\ と書く)
+          //   agbcc の出力は `src/boss/phantom.c:180: syntax error before ...` や `src/...c:221: warning: ...` の形
+          //   (?!...) は `この後ろが ... ではない` の意味で, 未定義の名前のエラーに付いてくる補足の 2 行を外している
+          "regexp": "^((?:src|include)/[^:]+):(\\d+):\\s+(?:(warning): )?(?!\\(Each undeclared|for each function)(.*)$",
+          // 以下は regexp の何番目の () が何にあたるか
+          "file": 1, // ファイル名
+          "line": 2, // 行番号 (列番号があれば column も書ける)
+          "severity": 3, // severity: "error" や "warning" が入る (), 空のときは error として扱われる
+          "message": 4 // message: "問題"パネルに出す文
+        }
+      }
+    },
+    {
+      "label": "開いているファイルだけビルド",
+      "type": "shell",
+      // ${...} は VS Code が実行のときに置き換える変数
+      //   ${relativeFileDirname}: 開いているファイルのフォルダ (ワークスペースからの相対パス, 例: src/boss)
+      //   ${fileBasenameNoExtension}: 開いているファイルの名前から拡張子を除いたもの (例: phantom)
+      //   ほかに ${file} (絶対パス), ${workspaceFolder}, ${lineNumber} (カーソルの行) などがある
+      "command": "gmake build/rmz3/${relativeFileDirname}/${fileBasenameNoExtension}.o",
+      // group を文字列だけで書くと, 分類だけ決めて既定のタスクにはしない
+      "group": "build",
+      "presentation": { "reveal": "always", "clear": true },
+      "problemMatcher": {
+        "owner": "agbcc",
+        "fileLocation": ["relative", "${workspaceFolder}"],
+        "pattern": {
+          "regexp": "^((?:src|include)/[^:]+):(\\d+):\\s+(?:(warning): )?(?!\\(Each undeclared|for each function)(.*)$",
+          "file": 1,
+          "line": 2,
+          "severity": 3,
+          "message": 4
+        }
+      }
+    },
+    {
+      "label": "clean してから compare",
+      "type": "shell",
+      "command": "gmake clean-code && gmake compare -j$(sysctl -n hw.ncpu)",
+      "group": "build",
+      "presentation": { "reveal": "always", "clear": true },
+      "problemMatcher": {
+        "owner": "agbcc",
+        "fileLocation": ["relative", "${workspaceFolder}"],
+        "pattern": {
+          "regexp": "^((?:src|include)/[^:]+):(\\d+):\\s+(?:(warning): )?(?!\\(Each undeclared|for each function)(.*)$",
+          "file": 1,
+          "line": 2,
+          "severity": 3,
+          "message": 4
+        }
+      }
+    },
+    {
+      "label": "make nonmatch",
+      "type": "shell",
+      "command": "gmake nonmatch -j$(sysctl -n hw.ncpu)",
+      "group": "build",
+      "presentation": { "reveal": "always", "clear": true },
+      "problemMatcher": {
+        "owner": "agbcc",
+        "fileLocation": ["relative", "${workspaceFolder}"],
+        "pattern": {
+          "regexp": "^((?:src|include)/[^:]+):(\\d+):\\s+(?:(warning): )?(?!\\(Each undeclared|for each function)(.*)$",
+          "file": 1,
+          "line": 2,
+          "severity": 3,
+          "message": 4
+        }
+      }
+    }
+  ]
+}

@@ -1,875 +1,801 @@
-#include "collision.h"
+#include "element.h"
 #include "enemy.h"
+#include "entity_pool.h"
 #include "global.h"
+#include "hitbox.h"
+#include "mod.h"
+#include "player.h"
+#include "progress.h"
+#include "random.h"
+#include "score.h"
 #include "vfx.h"
+#include "vfx/battle.h"
+#include "vfx/enemy_debris.h"
+#include "world.h"
 
-bool8 shotcounter_08066da0(struct Enemy* p);
+typedef struct Shotcounter {
+  HITBOX_ENTITY_HDR;  // 0x00
+  s32 initX;          // 0xB4
+  s32 travel;         // 0xB8, Mode1 で進んだ x の距離, PIXEL(84) を越えると減速し PIXEL(96) で止まる
+  u8 xflip;           // 0xBC, 向き (X_FLIP を立てるか)
+  u8 unk_bd;          // 0xBD
+  u8 hitSide;         // 0xBE, シールドブーメランなどで倒されたときの攻撃の来た側, 0xFF: 右, 0xFE: 左
+  u8 elementHit;      // 0xBF, 受けた属性 (1: 電撃, 2: 氷), 0 なら受けていない
+  Entity* elfx;       // 0xC0, 属性攻撃を受けたときのエフェクト
+} Shotcounter;
+static_assert(sizeof(Shotcounter) == sizeof(Enemy));
 
-static const struct Collision sCollisions[];
+typedef bool32 (*ShotcounterBoolFunc)(Shotcounter*);
+typedef void (*ShotcounterFunc)(Shotcounter*);
 
-static void Shotcounter_Init(struct Enemy* p);
-static void Shotcounter_Update(struct Enemy* p);
-static void Shotcounter_Die(struct Enemy* p);
+struct ShotcounterBullet* CreateShotcounterBullet(Coords32* c, Coords32* d, bool8 xflip, u8 collides);
+EnemyDebris* CreateShotcounterDebrisBody(Coords32* c, u8 n);
+Entity* CreateShotcounterDebrisParts(Coords32* c, u8 kind, MotionID m, u32 val);
 
-// clang-format off
+bool8 Shotcounter_ApplyElementHit(Shotcounter* p);
+
+static const HitboxDef sShotcounterHitboxDefs[];
+
+static void Shotcounter_OnHit(HitboxBody* body, Coords32* c1, Coords32* c2);
+
+static void Shotcounter_Init(Shotcounter* p);
+static void Shotcounter_Update(Shotcounter* p);
+static void Shotcounter_Die(Shotcounter* p);
+
 const EnemyRoutine gShotcounterRoutine = {
-    [ENTITY_INIT] =      (EnemyFunc)Shotcounter_Init,
-    [ENTITY_UPDATE] =    (EnemyFunc)Shotcounter_Update,
-    [ENTITY_DIE] =       (EnemyFunc)Shotcounter_Die,
+    [ENTITY_INIT] = (EnemyFunc)Shotcounter_Init,
+    [ENTITY_UPDATE] = (EnemyFunc)Shotcounter_Update,
+    [ENTITY_DIE] = (EnemyFunc)Shotcounter_Die,
     [ENTITY_DISAPPEAR] = (EnemyFunc)DeleteEnemy,
-    [ENTITY_EXIT] =      (EnemyFunc)DeleteEntity,
+    [ENTITY_EXIT] = (EnemyFunc)DeleteEntity,
 };
-// clang-format on
 
 // Unused
-static struct Entity* CreateShotcounter(Coords32* c, u8 r1) {
-  struct Entity* p = AllocEntityLast(gEnemyHeaderPtr);
+static Entity* CreateShotcounter(Coords32* c, u8 r1) {
+  Shotcounter* p = AllocEntityLast(gEnemyHeaderPtr);
   if (p != NULL) {
     INIT_ENEMY_ROUTINE(p, ENEMY_SHOTCOUNTER);
-    p->coord = *c;
+    p->pos = *c;
     p->work[0] = r1;
   }
   return (void*)p;
 }
 
-NAKED static void Shotcounter_Init(struct Enemy* p) {
-  asm(".syntax unified\n\
-	push {r4, r5, r6, lr}\n\
-	adds r6, r0, #0\n\
-	bl InitNonAffineMotion\n\
-	ldrb r1, [r6, #0xa]\n\
-	movs r0, #1\n\
-	movs r3, #0\n\
-	adds r2, r0, #0\n\
-	orrs r2, r1\n\
-	movs r0, #2\n\
-	orrs r2, r0\n\
-	orrs r2, r3\n\
-	strb r2, [r6, #0xa]\n\
-	ldr r0, _0806602C @ =gSystemSavedata\n\
-	ldrb r1, [r0, #0x14]\n\
-	movs r0, #1\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	beq _08066038\n\
-	ldr r0, _08066030 @ =gCurStory\n\
-	ldrb r1, [r0, #4]\n\
-	movs r0, #0x40\n\
-	ands r0, r1\n\
-	lsls r0, r0, #0x18\n\
-	lsrs r5, r0, #0x18\n\
-	cmp r5, #0\n\
-	bne _08066038\n\
-	movs r0, #4\n\
-	orrs r2, r0\n\
-	strb r2, [r6, #0xa]\n\
-	adds r4, r6, #0\n\
-	adds r4, #0x74\n\
-	ldr r1, _08066034 @ =sCollisions\n\
-	adds r2, r6, #0\n\
-	adds r2, #0x54\n\
-	adds r0, r4, #0\n\
-	movs r3, #0xc\n\
-	b _08066050\n\
-	.align 2, 0\n\
-_0806602C: .4byte gSystemSavedata\n\
-_08066030: .4byte gCurStory\n\
-_08066034: .4byte sCollisions\n\
-_08066038:\n\
-	ldrb r1, [r6, #0xa]\n\
-	movs r0, #4\n\
-	movs r5, #0\n\
-	orrs r0, r1\n\
-	strb r0, [r6, #0xa]\n\
-	adds r4, r6, #0\n\
-	adds r4, #0x74\n\
-	ldr r1, _0806607C @ =sCollisions\n\
-	adds r2, r6, #0\n\
-	adds r2, #0x54\n\
-	adds r0, r4, #0\n\
-	movs r3, #8\n\
-_08066050:\n\
-	bl InitBody\n\
-	str r6, [r4, #0x2c]\n\
-	str r5, [r4, #0x24]\n\
-	ldr r0, _08066080 @ =FUN_08066e34\n\
-	str r0, [r4, #0x24]\n\
-	adds r1, r6, #0\n\
-	adds r1, #0xb4\n\
-	ldr r0, [r6, #0x54]\n\
-	str r0, [r1]\n\
-	movs r0, #0\n\
-	str r0, [r6, #0x60]\n\
-	str r0, [r6, #0x5c]\n\
-	ldrb r1, [r6, #0x10]\n\
-	cmp r1, #0\n\
-	bne _08066084\n\
-	adds r0, r6, #0\n\
-	adds r0, #0xbc\n\
-	strb r1, [r0]\n\
-	adds r4, r0, #0\n\
-	b _0806608E\n\
-	.align 2, 0\n\
-_0806607C: .4byte sCollisions\n\
-_08066080: .4byte FUN_08066e34\n\
-_08066084:\n\
-	adds r1, r6, #0\n\
-	adds r1, #0xbc\n\
-	movs r0, #1\n\
-	strb r0, [r1]\n\
-	adds r4, r1, #0\n\
-_0806608E:\n\
-	adds r0, r6, #0\n\
-	adds r0, #0xc0\n\
-	movs r5, #0\n\
-	str r5, [r0]\n\
-	subs r0, #3\n\
-	strb r5, [r0]\n\
-	subs r0, #5\n\
-	str r5, [r0]\n\
-	adds r0, r6, #0\n\
-	bl IsFrozen\n\
-	cmp r0, #0\n\
-	beq _08066112\n\
-	movs r1, #0x80\n\
-	lsls r1, r1, #3\n\
-	adds r0, r6, #0\n\
-	bl SetMotion\n\
-	adds r0, r6, #0\n\
-	bl UpdateEntityAnim\n\
-	ldrb r2, [r4]\n\
-	cmp r2, #0\n\
-	bne _080660E4\n\
-	ldrb r1, [r6, #0xa]\n\
-	movs r0, #0xef\n\
-	ands r0, r1\n\
-	strb r0, [r6, #0xa]\n\
-	adds r0, r6, #0\n\
-	adds r0, #0x4c\n\
-	strb r2, [r0]\n\
-	adds r3, r6, #0\n\
-	adds r3, #0x4a\n\
-	ldrb r1, [r3]\n\
-	movs r0, #0x11\n\
-	rsbs r0, r0, #0\n\
-	ands r0, r1\n\
-	strb r0, [r3]\n\
-	str r2, [r6, #0x5c]\n\
-	ldr r0, _080660E0 @ =0xFFFFFF00\n\
-	b _0806610C\n\
-	.align 2, 0\n\
-_080660E0: .4byte 0xFFFFFF00\n\
-_080660E4:\n\
-	movs r2, #1\n\
-	ldrb r0, [r6, #0xa]\n\
-	movs r1, #0x10\n\
-	orrs r0, r1\n\
-	strb r0, [r6, #0xa]\n\
-	adds r0, r6, #0\n\
-	adds r0, #0x4c\n\
-	strb r2, [r0]\n\
-	adds r3, r6, #0\n\
-	adds r3, #0x4a\n\
-	movs r2, #0x10\n\
-	ldrb r1, [r3]\n\
-	movs r0, #0x11\n\
-	rsbs r0, r0, #0\n\
-	ands r0, r1\n\
-	orrs r0, r2\n\
-	strb r0, [r3]\n\
-	str r5, [r6, #0x5c]\n\
-	movs r0, #0x80\n\
-	lsls r0, r0, #1\n\
-_0806610C:\n\
-	str r0, [r6, #0x64]\n\
-	movs r0, #0\n\
-	str r0, [r6, #0x60]\n\
-_08066112:\n\
-	adds r0, r6, #0\n\
-	adds r0, #0xbf\n\
-	movs r1, #0\n\
-	strb r1, [r0]\n\
-	subs r0, #1\n\
-	strb r1, [r0]\n\
-	ldr r2, _08066144 @ =gEnemyFnTable\n\
-	ldrb r0, [r6, #9]\n\
-	lsls r0, r0, #2\n\
-	adds r0, r0, r2\n\
-	movs r2, #1\n\
-	str r2, [r6, #0xc]\n\
-	ldr r0, [r0]\n\
-	ldr r0, [r0, #4]\n\
-	str r0, [r6, #0x14]\n\
-	strb r2, [r6, #0xd]\n\
-	strb r1, [r6, #0xe]\n\
-	strb r1, [r6, #0xf]\n\
-	adds r0, r6, #0\n\
-	bl Shotcounter_Update\n\
-	pop {r4, r5, r6}\n\
-	pop {r0}\n\
-	bx r0\n\
-	.align 2, 0\n\
-_08066144: .4byte gEnemyFnTable\n\
- .syntax divided\n");
+// 改造カードで HP を決めて当たり判定を付け, work[0] で向きを決めて Mode1 から始める
+static void Shotcounter_Init(Shotcounter* p) {
+  EnableSpriteAnimation_Normal(p);
+  p->flags |= DISPLAY;
+  p->flags |= FLIPABLE;
+  if (FLAG(gSystemSaveData.flags, MOD_104) && !FLAG(gRunProgress.progress.flags, DEMO_PLAY)) {
+    INIT_BODY(p, sShotcounterHitboxDefs, 12, NULL);
+  } else {
+    INIT_BODY(p, sShotcounterHitboxDefs, 8, NULL);
+  }
+  HitboxBody_SetOnHit(Shotcounter_OnHit, &p->body);
+  p->initX = p->pos.x;
+  VELOCITY(p)->x = VELOCITY(p)->y = 0;
+  if (p->work[0] == 0) {
+    p->xflip = 0;
+  } else {
+    p->xflip = 1;
+  }
+  p->elfx = NULL;
+  p->unk_bd = 0;
+  p->travel = 0;
+  if (IsFrozen(p)) {
+    SetSpriteAnimation(p, MOTION(OM004_SHOTCOUNTER, 0));
+    UpdateSpriteAnimation(p);
+    if (p->xflip == 0) {
+      SET_FACING(p, FALSE);
+      VELOCITY(p)->x = 0;
+      UNK_COORD(p)->x = -PIXEL(1);
+    } else {
+      SET_FACING(p, TRUE);
+      VELOCITY(p)->x = 0;
+      UNK_COORD(p)->x = PIXEL(1);
+    }
+    VELOCITY(p)->y = 0;
+  }
+  p->elementHit = 0;
+  p->hitSide = 0;
+  SET_ENEMY_ROUTINE(p, ENTITY_UPDATE);
+  p->mode[1] = 1, p->mode[2] = 0, p->mode[3] = 0;
+  Shotcounter_Update(p);
 }
 
-static bool8 FUN_080665e0(void* _ UNUSED);
-static bool8 FUN_080665e8(void* _ UNUSED);
-void FUN_080667b8(struct Enemy* p);
-void nop_08066978(struct Enemy* p);
-void FUN_08066ad0(struct Enemy* p);
-void FUN_08066ad8(struct Enemy* p);
-void FUN_08066b30(struct Enemy* p);
-void FUN_08066b38(struct Enemy* p);
-void FUN_08066bdc(struct Enemy* p);
+static bool32 true_080665e0(Shotcounter* _);
+static bool32 true_080665e8(Shotcounter* _);
+bool32 true_080667b8(Shotcounter* p);
+bool32 true_08066978(Shotcounter* p);
+bool32 true_08066ad0(Shotcounter* p);
+bool32 true_08066ad8(Shotcounter* p);
+bool32 true_08066b30(Shotcounter* p);
+bool32 true_08066b38(Shotcounter* p);
+bool32 true_08066bdc(Shotcounter* p);
 
-static void FUN_080665e4(void* _ UNUSED);
-void FUN_080665ec(struct Enemy* p);
-void shotcounter_080667bc(struct Enemy* p);
-void shotcounter_0806697c(struct Enemy* p);
-void FUN_08066ad4(struct Enemy* p);
-void FUN_08066adc(struct Enemy* p);
-void FUN_08066b34(struct Enemy* p);
-void FUN_08066b3c(struct Enemy* p);
-void shotcounter_08066be0(struct Enemy* p);
+static void Shotcounter_Mode0(Shotcounter* _);
+void Shotcounter_Mode1(Shotcounter* p);
+void Shotcounter_Mode2(Shotcounter* p);
+void Shotcounter_Mode3(Shotcounter* p);
+void Shotcounter_Mode4(Shotcounter* p);
+void Shotcounter_Mode5(Shotcounter* p);
+void Shotcounter_Mode6(Shotcounter* p);
+void Shotcounter_Mode7(Shotcounter* p);
+void Shotcounter_Mode8(Shotcounter* p);
 
-static void Shotcounter_Update(struct Enemy* p) {
-  // clang-format off
-  static const EnemyFunc sUpdates1[9] = {
-      (EnemyFunc)FUN_080665e0,
-      (EnemyFunc)FUN_080665e8,
-      (EnemyFunc)FUN_080667b8,
-      (EnemyFunc)nop_08066978,
-      (EnemyFunc)FUN_08066ad0,
-      (EnemyFunc)FUN_08066ad8,
-      (EnemyFunc)FUN_08066b30,
-      (EnemyFunc)FUN_08066b38,
-      (EnemyFunc)FUN_08066bdc,
+static void Shotcounter_Update(Shotcounter* p) {
+  static const ShotcounterBoolFunc sShotcounterUpdates1[9] = {
+      true_080665e0,
+      true_080665e8,
+      true_080667b8,
+      true_08066978,
+      true_08066ad0,
+      true_08066ad8,
+      true_08066b30,
+      true_08066b38,
+      true_08066bdc,
   };
-  // clang-format on
 
-  // clang-format off
-  static const EnemyFunc sUpdates2[9] = {
-      (EnemyFunc)FUN_080665e4,
-      (EnemyFunc)FUN_080665ec,
-      (EnemyFunc)shotcounter_080667bc,
-      (EnemyFunc)shotcounter_0806697c,
-      (EnemyFunc)FUN_08066ad4,
-      (EnemyFunc)FUN_08066adc,
-      (EnemyFunc)FUN_08066b34,
-      (EnemyFunc)FUN_08066b3c,
-      (EnemyFunc)shotcounter_08066be0,
+  static const ShotcounterFunc sShotcounterUpdates2[9] = {
+      Shotcounter_Mode0,
+      Shotcounter_Mode1,
+      Shotcounter_Mode2,
+      Shotcounter_Mode3,
+      Shotcounter_Mode4,
+      Shotcounter_Mode5,
+      Shotcounter_Mode6,
+      Shotcounter_Mode7,
+      Shotcounter_Mode8,
   };
-  // clang-format on
 
-  if (((p->body).status & BODY_STATUS_DEAD) && ((p->s).mode[1] != 8 || IsFrozen(p))) {
+  if (((p->body).status & BODY_STATUS_DEAD) && (p->mode[1] != 8 || IsFrozen(p))) {
     SET_ENEMY_ROUTINE(p, ENTITY_DIE);
     Shotcounter_Die(p);
     return;
   }
-  (sUpdates1[(p->s).mode[1]])((void*)p);
-  shotcounter_08066da0(p);
-  if ((p->s).mode[1] == 8 || (p->s).mode[1] == 5 || (p->s).mode[1] == 7 || !IsFrozen(p)) {
-    (sUpdates2[(p->s).mode[1]])((void*)p);
+  (sShotcounterUpdates1[p->mode[1]])(p);
+  Shotcounter_ApplyElementHit(p);
+  if (p->mode[1] == 8 || p->mode[1] == 5 || p->mode[1] == 7 || !IsFrozen(p)) {
+    (sShotcounterUpdates2[p->mode[1]])(p);
   }
 }
 
-NAKED static void Shotcounter_Die(struct Enemy* p) {
-  asm(".syntax unified\n\
-	push {r4, r5, r6, r7, lr}\n\
-	mov r7, r8\n\
-	push {r7}\n\
-	sub sp, #0x20\n\
-	adds r7, r0, #0\n\
-	ldr r0, _08066220 @ =gCurStory\n\
-	ldrb r1, [r0, #8]\n\
-	movs r0, #0x40\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	beq _08066228\n\
-	ldrb r1, [r7, #0xa]\n\
-	movs r0, #0xfe\n\
-	ands r0, r1\n\
-	movs r2, #0\n\
-	movs r1, #0xfd\n\
-	ands r0, r1\n\
-	strb r0, [r7, #0xa]\n\
-	adds r0, r7, #0\n\
-	adds r0, #0x8c\n\
-	str r2, [r0]\n\
-	adds r0, #4\n\
-	str r2, [r0]\n\
-	adds r0, #4\n\
-	strb r2, [r0]\n\
-	ldrb r1, [r7, #0xa]\n\
-	movs r0, #0xfb\n\
-	ands r0, r1\n\
-	strb r0, [r7, #0xa]\n\
-	ldr r1, _08066224 @ =gEnemyFnTable\n\
-	ldrb r0, [r7, #9]\n\
-	lsls r0, r0, #2\n\
-	adds r0, r0, r1\n\
-	movs r1, #3\n\
-	str r1, [r7, #0xc]\n\
-	ldr r0, [r0]\n\
-	ldr r0, [r0, #0xc]\n\
-	b _080665AE\n\
-	.align 2, 0\n\
-_08066220: .4byte gCurStory\n\
-_08066224: .4byte gEnemyFnTable\n\
-_08066228:\n\
-	ldrb r0, [r7, #0xe]\n\
-	cmp r0, #0xb\n\
-	bls _08066230\n\
-	b _080665B0\n\
-_08066230:\n\
-	lsls r0, r0, #2\n\
-	ldr r1, _0806623C @ =_08066240\n\
-	adds r0, r0, r1\n\
-	ldr r0, [r0]\n\
-	mov pc, r0\n\
-	.align 2, 0\n\
-_0806623C: .4byte _08066240\n\
-_08066240: @ jump table\n\
-	.4byte _08066270 @ case 0\n\
-	.4byte _08066388 @ case 1\n\
-	.4byte _080662C0 @ case 2\n\
-	.4byte _080662D4 @ case 3\n\
-	.4byte _08066390 @ case 4\n\
-	.4byte _080665B0 @ case 5\n\
-	.4byte _080665B0 @ case 6\n\
-	.4byte _080665B0 @ case 7\n\
-	.4byte _080665B0 @ case 8\n\
-	.4byte _080665B0 @ case 9\n\
-	.4byte _08066388 @ case 10\n\
-	.4byte _08066510 @ case 11\n\
-_08066270:\n\
-	ldr r1, _08066298 @ =0x00000406\n\
-	adds r0, r7, #0\n\
-	bl SetMotion\n\
-	adds r1, r7, #0\n\
-	adds r1, #0x8c\n\
-	ldr r2, [r1]\n\
-	movs r0, #0x80\n\
-	lsls r0, r0, #2\n\
-	ands r0, r2\n\
-	adds r3, r1, #0\n\
-	cmp r0, #0\n\
-	beq _0806629C\n\
-	movs r0, #0x80\n\
-	lsls r0, r0, #9\n\
-	ands r2, r0\n\
-	cmp r2, #0\n\
-	beq _0806629C\n\
-	movs r0, #1\n\
-	b _0806629E\n\
-	.align 2, 0\n\
-_08066298: .4byte 0x00000406\n\
-_0806629C:\n\
-	movs r0, #0xa\n\
-_0806629E:\n\
-	strb r0, [r7, #0xe]\n\
-	movs r1, #0\n\
-	str r1, [r3]\n\
-	adds r0, r7, #0\n\
-	adds r0, #0x90\n\
-	str r1, [r0]\n\
-	adds r0, #4\n\
-	strb r1, [r0]\n\
-	ldrb r2, [r7, #0xa]\n\
-	movs r0, #0xfb\n\
-	ands r0, r2\n\
-	strb r0, [r7, #0xa]\n\
-	adds r0, r7, #0\n\
-	adds r0, #0x5c\n\
-	str r1, [r0, #4]\n\
-	str r1, [r7, #0x5c]\n\
-	b _08066388\n\
-_080662C0:\n\
-	adds r0, r7, #0\n\
-	bl UpdateEntityAnim\n\
-	adds r0, r7, #0\n\
-	adds r0, #0x73\n\
-	ldrb r0, [r0]\n\
-	cmp r0, #3\n\
-	beq _080662D2\n\
-	b _080665B0\n\
-_080662D2:\n\
-	b _08066388\n\
-_080662D4:\n\
-	ldr r1, _08066314 @ =0x00000406\n\
-	adds r0, r7, #0\n\
-	bl SetMotion\n\
-	adds r0, r7, #0\n\
-	bl UpdateEntityAnim\n\
-	movs r0, #0\n\
-	strb r0, [r7, #0x13]\n\
-	str r0, [r7, #0x60]\n\
-	ldr r0, [r7, #0x54]\n\
-	str r0, [sp]\n\
-	ldr r0, [r7, #0x58]\n\
-	str r0, [sp, #4]\n\
-	adds r4, r7, #0\n\
-	adds r4, #0xbc\n\
-	ldrb r1, [r4]\n\
-	mov r0, sp\n\
-	bl CreateGhost20\n\
-	ldrb r0, [r4]\n\
-	cmp r0, #0\n\
-	bne _0806631C\n\
-	ldr r0, [sp]\n\
-	ldr r1, _08066318 @ =0xFFFFF800\n\
-	adds r0, r0, r1\n\
-	str r0, [sp]\n\
-	ldr r0, [sp, #4]\n\
-	movs r1, #0x80\n\
-	lsls r1, r1, #4\n\
-	b _08066328\n\
-	.align 2, 0\n\
-_08066314: .4byte 0x00000406\n\
-_08066318: .4byte 0xFFFFF800\n\
-_0806631C:\n\
-	ldr r0, [sp]\n\
-	movs r1, #0x80\n\
-	lsls r1, r1, #4\n\
-	adds r0, r0, r1\n\
-	str r0, [sp]\n\
-	ldr r0, [sp, #4]\n\
-_08066328:\n\
-	adds r0, r0, r1\n\
-	str r0, [sp, #4]\n\
-	adds r0, r7, #0\n\
-	adds r0, #0xbe\n\
-	ldrb r0, [r0]\n\
-	cmp r0, #0xff\n\
-	beq _08066356\n\
-	cmp r0, #0xfe\n\
-	bne _0806634A\n\
-	movs r2, #0x80\n\
-	lsls r2, r2, #2\n\
-	movs r0, #0\n\
-	mov r1, sp\n\
-	movs r3, #0\n\
-	bl FUN_080b2b40\n\
-	b _0806637A\n\
-_0806634A:\n\
-	ldr r0, _08066368 @ =pZero2\n\
-	ldr r0, [r0]\n\
-	ldr r1, [r0, #0x54]\n\
-	ldr r0, [r7, #0x54]\n\
-	cmp r1, r0\n\
-	ble _0806636C\n\
-_08066356:\n\
-	movs r2, #0x80\n\
-	lsls r2, r2, #2\n\
-	movs r0, #0\n\
-	mov r1, sp\n\
-	movs r3, #1\n\
-	bl FUN_080b2b40\n\
-	b _0806637A\n\
-	.align 2, 0\n\
-_08066368: .4byte pZero2\n\
-_0806636C:\n\
-	movs r2, #0x80\n\
-	lsls r2, r2, #2\n\
-	movs r0, #0\n\
-	mov r1, sp\n\
-	movs r3, #0\n\
-	bl FUN_080b2b40\n\
-_0806637A:\n\
-	adds r1, r7, #0\n\
-	adds r1, #0x54\n\
-	movs r0, #4\n\
-	bl TryDropItem\n\
-	movs r0, #0x44\n\
-	strb r0, [r7, #0x12]\n\
-_08066388:\n\
-	ldrb r0, [r7, #0xe]\n\
-	adds r0, #1\n\
-	strb r0, [r7, #0xe]\n\
-	b _080665B0\n\
-_08066390:\n\
-	adds r0, r7, #0\n\
-	bl UpdateEntityAnim\n\
-	ldr r0, [r7, #0x60]\n\
-	adds r0, #0x10\n\
-	str r0, [r7, #0x60]\n\
-	movs r1, #0xe0\n\
-	lsls r1, r1, #3\n\
-	cmp r0, r1\n\
-	ble _080663A6\n\
-	str r1, [r7, #0x60]\n\
-_080663A6:\n\
-	ldr r1, [r7, #0x58]\n\
-	ldr r0, [r7, #0x60]\n\
-	adds r1, r1, r0\n\
-	str r1, [r7, #0x58]\n\
-	ldr r2, [r7, #0x5c]\n\
-	rsbs r0, r2, #0\n\
-	lsls r0, r0, #2\n\
-	asrs r0, r0, #8\n\
-	adds r2, r2, r0\n\
-	str r2, [r7, #0x5c]\n\
-	ldr r0, [r7, #0x54]\n\
-	adds r0, r0, r2\n\
-	str r0, [r7, #0x54]\n\
-	bl FUN_080098a4\n\
-	lsls r0, r0, #0x10\n\
-	cmp r0, #0\n\
-	beq _08066464\n\
-	ldr r0, [r7, #0x54]\n\
-	str r0, [sp]\n\
-	ldr r0, [r7, #0x58]\n\
-	str r0, [sp, #4]\n\
-	movs r0, #2\n\
-	mov r1, sp\n\
-	bl CreateSmoke\n\
-	ldr r2, _08066444 @ =RNG_0202f388\n\
-	ldr r1, [r2]\n\
-	ldr r0, _08066448 @ =0x000343FD\n\
-	adds r4, r1, #0\n\
-	muls r4, r0, r4\n\
-	ldr r0, _0806644C @ =0x00269EC3\n\
-	adds r4, r4, r0\n\
-	lsls r4, r4, #1\n\
-	lsrs r0, r4, #1\n\
-	str r0, [r2]\n\
-	lsrs r4, r4, #0x11\n\
-	movs r0, #3\n\
-	ands r4, r0\n\
-	ldr r0, [r7, #0x54]\n\
-	str r0, [sp, #8]\n\
-	ldr r0, [r7, #0x58]\n\
-	add r6, sp, #8\n\
-	str r0, [r6, #4]\n\
-	adds r5, r7, #0\n\
-	adds r5, #0xbc\n\
-	ldrb r1, [r5]\n\
-	ldr r2, _08066450 @ =0x00000409\n\
-	adds r0, r6, #0\n\
-	adds r3, r4, #0\n\
-	bl FUN_080b721c\n\
-	ldrb r1, [r5]\n\
-	ldr r2, _08066454 @ =0x0000040A\n\
-	adds r0, r6, #0\n\
-	adds r3, r4, #0\n\
-	bl FUN_080b721c\n\
-	ldrb r1, [r5]\n\
-	ldr r2, _08066458 @ =0x0000040B\n\
-	adds r0, r6, #0\n\
-	adds r3, r4, #0\n\
-	bl FUN_080b721c\n\
-	movs r0, #0x2a\n\
-	bl PlaySound\n\
-	ldr r2, _0806645C @ =gScore\n\
-	ldrh r1, [r2, #0xc]\n\
-	ldr r0, _08066460 @ =0x0000270E\n\
-	cmp r1, r0\n\
-	bhi _0806643A\n\
-	adds r0, r1, #1\n\
-	strh r0, [r2, #0xc]\n\
-_0806643A:\n\
-	adds r1, r7, #0\n\
-	adds r1, #0x54\n\
-	adds r0, r7, #0\n\
-	b _08066592\n\
-	.align 2, 0\n\
-_08066444: .4byte RNG_0202f388\n\
-_08066448: .4byte 0x000343FD\n\
-_0806644C: .4byte 0x00269EC3\n\
-_08066450: .4byte 0x00000409\n\
-_08066454: .4byte 0x0000040A\n\
-_08066458: .4byte 0x0000040B\n\
-_0806645C: .4byte gScore\n\
-_08066460: .4byte 0x0000270E\n\
-_08066464:\n\
-	ldrb r0, [r7, #0x12]\n\
-	cmp r0, #0\n\
-	bne _0806646C\n\
-	b _080665B0\n\
-_0806646C:\n\
-	subs r0, #1\n\
-	strb r0, [r7, #0x12]\n\
-	lsls r0, r0, #0x18\n\
-	cmp r0, #0\n\
-	beq _08066478\n\
-	b _080665B0\n\
-_08066478:\n\
-	ldr r0, [r7, #0x54]\n\
-	str r0, [sp]\n\
-	ldr r0, [r7, #0x58]\n\
-	str r0, [sp, #4]\n\
-	movs r0, #2\n\
-	mov r1, sp\n\
-	bl CreateSmoke\n\
-	ldr r2, _080664F0 @ =RNG_0202f388\n\
-	ldr r1, [r2]\n\
-	ldr r0, _080664F4 @ =0x000343FD\n\
-	adds r4, r1, #0\n\
-	muls r4, r0, r4\n\
-	ldr r1, _080664F8 @ =0x00269EC3\n\
-	adds r4, r4, r1\n\
-	lsls r4, r4, #1\n\
-	lsrs r0, r4, #1\n\
-	str r0, [r2]\n\
-	lsrs r4, r4, #0x11\n\
-	movs r0, #3\n\
-	ands r4, r0\n\
-	ldr r0, [r7, #0x54]\n\
-	str r0, [sp, #0x10]\n\
-	ldr r0, [r7, #0x58]\n\
-	add r6, sp, #0x10\n\
-	str r0, [r6, #4]\n\
-	adds r5, r7, #0\n\
-	adds r5, #0xbc\n\
-	ldrb r1, [r5]\n\
-	ldr r2, _080664FC @ =0x00000409\n\
-	adds r0, r6, #0\n\
-	adds r3, r4, #0\n\
-	bl FUN_080b721c\n\
-	ldrb r1, [r5]\n\
-	ldr r2, _08066500 @ =0x0000040A\n\
-	adds r0, r6, #0\n\
-	adds r3, r4, #0\n\
-	bl FUN_080b721c\n\
-	ldrb r1, [r5]\n\
-	ldr r2, _08066504 @ =0x0000040B\n\
-	adds r0, r6, #0\n\
-	adds r3, r4, #0\n\
-	bl FUN_080b721c\n\
-	movs r0, #0x2a\n\
-	bl PlaySound\n\
-	ldr r2, _08066508 @ =gScore\n\
-	ldrh r1, [r2, #0xc]\n\
-	ldr r0, _0806650C @ =0x0000270E\n\
-	cmp r1, r0\n\
-	bhi _080664E8\n\
-	adds r0, r1, #1\n\
-	strh r0, [r2, #0xc]\n\
-_080664E8:\n\
-	adds r1, r7, #0\n\
-	adds r1, #0x54\n\
-	adds r0, r7, #0\n\
-	b _08066592\n\
-	.align 2, 0\n\
-_080664F0: .4byte RNG_0202f388\n\
-_080664F4: .4byte 0x000343FD\n\
-_080664F8: .4byte 0x00269EC3\n\
-_080664FC: .4byte 0x00000409\n\
-_08066500: .4byte 0x0000040A\n\
-_08066504: .4byte 0x0000040B\n\
-_08066508: .4byte gScore\n\
-_0806650C: .4byte 0x0000270E\n\
-_08066510:\n\
-	ldr r0, [r7, #0x54]\n\
-	str r0, [sp]\n\
-	ldr r0, [r7, #0x58]\n\
-	str r0, [sp, #4]\n\
-	movs r0, #1\n\
-	mov r1, sp\n\
-	bl CreateSmoke\n\
-	movs r0, #0x2a\n\
-	bl PlaySound\n\
-	movs r0, #0x54\n\
-	adds r0, r0, r7\n\
-	mov r8, r0\n\
-	movs r0, #4\n\
-	mov r1, r8\n\
-	bl TryDropItem\n\
-	ldr r2, _080665BC @ =RNG_0202f388\n\
-	ldr r1, [r2]\n\
-	ldr r0, _080665C0 @ =0x000343FD\n\
-	adds r4, r1, #0\n\
-	muls r4, r0, r4\n\
-	ldr r1, _080665C4 @ =0x00269EC3\n\
-	adds r4, r4, r1\n\
-	lsls r4, r4, #1\n\
-	lsrs r0, r4, #1\n\
-	str r0, [r2]\n\
-	lsrs r4, r4, #0x11\n\
-	movs r0, #3\n\
-	ands r4, r0\n\
-	ldr r0, [r7, #0x54]\n\
-	str r0, [sp, #0x18]\n\
-	ldr r0, [r7, #0x58]\n\
-	add r6, sp, #0x18\n\
-	str r0, [r6, #4]\n\
-	adds r5, r7, #0\n\
-	adds r5, #0xbc\n\
-	ldrb r1, [r5]\n\
-	ldr r2, _080665C8 @ =0x00000409\n\
-	adds r0, r6, #0\n\
-	adds r3, r4, #0\n\
-	bl FUN_080b721c\n\
-	ldrb r1, [r5]\n\
-	ldr r2, _080665CC @ =0x0000040A\n\
-	adds r0, r6, #0\n\
-	adds r3, r4, #0\n\
-	bl FUN_080b721c\n\
-	ldrb r1, [r5]\n\
-	ldr r2, _080665D0 @ =0x0000040B\n\
-	adds r0, r6, #0\n\
-	adds r3, r4, #0\n\
-	bl FUN_080b721c\n\
-	ldr r2, _080665D4 @ =gScore\n\
-	ldrh r1, [r2, #0xc]\n\
-	ldr r0, _080665D8 @ =0x0000270E\n\
-	cmp r1, r0\n\
-	bhi _0806658E\n\
-	adds r0, r1, #1\n\
-	strh r0, [r2, #0xc]\n\
-_0806658E:\n\
-	adds r0, r7, #0\n\
-	mov r1, r8\n\
-_08066592:\n\
-	bl TryDropZakoDisk\n\
-	ldrb r1, [r7, #0xa]\n\
-	movs r0, #0xfe\n\
-	ands r0, r1\n\
-	strb r0, [r7, #0xa]\n\
-	ldr r1, _080665DC @ =gEnemyFnTable\n\
-	ldrb r0, [r7, #9]\n\
-	lsls r0, r0, #2\n\
-	adds r0, r0, r1\n\
-	movs r1, #4\n\
-	str r1, [r7, #0xc]\n\
-	ldr r0, [r0]\n\
-	ldr r0, [r0, #0x10]\n\
-_080665AE:\n\
-	str r0, [r7, #0x14]\n\
-_080665B0:\n\
-	add sp, #0x20\n\
-	pop {r3}\n\
-	mov r8, r3\n\
-	pop {r4, r5, r6, r7}\n\
-	pop {r0}\n\
-	bx r0\n\
-	.align 2, 0\n\
-_080665BC: .4byte RNG_0202f388\n\
-_080665C0: .4byte 0x000343FD\n\
-_080665C4: .4byte 0x00269EC3\n\
-_080665C8: .4byte 0x00000409\n\
-_080665CC: .4byte 0x0000040A\n\
-_080665D0: .4byte 0x0000040B\n\
-_080665D4: .4byte gScore\n\
-_080665D8: .4byte 0x0000270E\n\
-_080665DC: .4byte gEnemyFnTable\n\
- .syntax divided\n");
+// メットール化で消え, 斬られたら破片を飛ばして落ち, 地形に当たるか 68 フレームで爆発する, そうでなければその場で爆発する, どちらもアイテム, スコア, ディスクの判定をする
+static void Shotcounter_Die(Shotcounter* p) {
+  Coords32 c;
+  if (IS_METTAUR) {
+    p->flags &= ~DISPLAY;
+    p->flags &= ~FLIPABLE;
+    EXIT_BODY(p);
+    SET_ENEMY_ROUTINE(p, ENTITY_DISAPPEAR);
+    return;
+  }
+  switch (p->mode[2]) {
+    case 0: {
+      SetSpriteAnimation(p, MOTION(OM004_SHOTCOUNTER, 6));
+      if ((p->body).status & BODY_STATUS_DEAD) {
+        if ((p->body).status & BODY_STATUS_SLASHED) {
+          p->mode[2] = 1;
+        } else {
+          p->mode[2] = 10;
+        }
+      } else {
+        p->mode[2] = 10;
+      }
+      EXIT_BODY(p);
+      VELOCITY(p)->x = VELOCITY(p)->y = 0;
+      FALLTHROUGH;
+    }
+    case 1:
+    case 10: {
+      p->mode[2]++;
+      break;
+    }
+    case 2: {
+      UpdateSpriteAnimation(p);
+      if (IsSpriteAnimEnd(p)) p->mode[2]++;
+      break;
+    }
+    case 3: {
+      SetSpriteAnimation(p, MOTION(OM004_SHOTCOUNTER, 6));
+      UpdateSpriteAnimation(p);
+      p->work[3] = 0;
+      VELOCITY(p)->y = 0;
+      c.x = p->pos.x;
+      c.y = p->pos.y;
+      CreateShotcounterDebrisBody(&c, p->xflip);
+      if (p->xflip == 0) {
+        c.x -= PIXEL(8);
+        c.y += PIXEL(8);
+      } else {
+        c.x += PIXEL(8);
+        c.y += PIXEL(8);
+      }
+      if (p->hitSide == 0xFF) {
+        CreateScaledBattleVFX(BATTLE_VFX_OIL, &c, Q8(2), TRUE);
+      } else if (p->hitSide == 0xFE) {
+        CreateScaledBattleVFX(BATTLE_VFX_OIL, &c, Q8(2), FALSE);
+      } else if (pZero2->pos.x > p->pos.x) {
+        CreateScaledBattleVFX(BATTLE_VFX_OIL, &c, Q8(2), TRUE);
+      } else {
+        CreateScaledBattleVFX(BATTLE_VFX_OIL, &c, Q8(2), FALSE);
+      }
+      TryDropItem(4, &p->pos);
+      p->work[2] = 68;
+      p->mode[2]++;
+      break;
+    }
+    case 4: {
+      UpdateSpriteAnimation(p);
+      VELOCITY(p)->y += 16;
+      if (VELOCITY(p)->y > PIXEL(7)) VELOCITY(p)->y = PIXEL(7);
+      p->pos.y += VELOCITY(p)->y;
+      VELOCITY(p)->x += Q8_MUL_FLOOR(-VELOCITY(p)->x, Q8(0.016));
+      p->pos.x += VELOCITY(p)->x;
+      if (Collision_GetAttrAt(p->pos.x, p->pos.y) != 0) {
+        c.x = p->pos.x;
+        c.y = p->pos.y;
+        CreateBattleVFX(BATTLE_VFX_EXPLOSION_S, &c);
+        {
+          u32 n = RANDOM(gRng) & 3;
+          Coords32 c2;
+          c2.x = p->pos.x;
+          c2.y = p->pos.y;
+          CreateShotcounterDebrisParts(&c2, p->xflip, MOTION(OM004_SHOTCOUNTER, 9), n);
+          CreateShotcounterDebrisParts(&c2, p->xflip, MOTION(OM004_SHOTCOUNTER, 10), n);
+          CreateShotcounterDebrisParts(&c2, p->xflip, MOTION(OM004_SHOTCOUNTER, 11), n);
+        }
+        PlaySound(SE_ENEMY_EXPLODE);
+        if (gScore.enemyCount < 9999) gScore.enemyCount++;
+        DropEnemyDisk(p, &p->pos);
+        p->flags &= ~DISPLAY;
+        SET_ENEMY_ROUTINE(p, ENTITY_EXIT);
+        return;
+      }
+      if (p->work[2] == 0 || --p->work[2] != 0) return;
+      c.x = p->pos.x;
+      c.y = p->pos.y;
+      CreateBattleVFX(BATTLE_VFX_EXPLOSION_S, &c);
+      {
+        u32 n = RANDOM(gRng) & 3;
+        Coords32 c2;
+        c2.x = p->pos.x;
+        c2.y = p->pos.y;
+        CreateShotcounterDebrisParts(&c2, p->xflip, MOTION(OM004_SHOTCOUNTER, 9), n);
+        CreateShotcounterDebrisParts(&c2, p->xflip, MOTION(OM004_SHOTCOUNTER, 10), n);
+        CreateShotcounterDebrisParts(&c2, p->xflip, MOTION(OM004_SHOTCOUNTER, 11), n);
+      }
+      PlaySound(SE_ENEMY_EXPLODE);
+      if (gScore.enemyCount < 9999) gScore.enemyCount++;
+      DropEnemyDisk(p, &p->pos);
+      p->flags &= ~DISPLAY;
+      SET_ENEMY_ROUTINE(p, ENTITY_EXIT);
+      return;
+    }
+    case 11: {
+      c.x = p->pos.x;
+      c.y = p->pos.y;
+      CreateBattleVFX(BATTLE_VFX_EXPLOSION, &c);
+      PlaySound(SE_ENEMY_EXPLODE);
+      TryDropItem(4, &p->pos);
+      {
+        u32 n = RANDOM(gRng) & 3;
+        Coords32 c2;
+        c2.x = p->pos.x;
+        c2.y = p->pos.y;
+        CreateShotcounterDebrisParts(&c2, p->xflip, MOTION(OM004_SHOTCOUNTER, 9), n);
+        CreateShotcounterDebrisParts(&c2, p->xflip, MOTION(OM004_SHOTCOUNTER, 10), n);
+        CreateShotcounterDebrisParts(&c2, p->xflip, MOTION(OM004_SHOTCOUNTER, 11), n);
+      }
+      if (gScore.enemyCount < 9999) gScore.enemyCount++;
+      DropEnemyDisk(p, &p->pos);
+      p->flags &= ~DISPLAY;
+      SET_ENEMY_ROUTINE(p, ENTITY_EXIT);
+      return;
+    }
+  }
 }
 
-static bool8 FUN_080665e0(void* _) { return TRUE; }
+static bool32 true_080665e0(Shotcounter* _) { return TRUE; }
 
-static void FUN_080665e4(void* _) { return; }
+static void Shotcounter_Mode0(Shotcounter* _) { return; }
 
-static bool8 FUN_080665e8(void* _) { return TRUE; }
+static bool32 true_080665e8(Shotcounter* _) { return TRUE; }
 
-INCASM("asm/enemy/shotcounter.inc");
-
-// 0x08365D64
-static const struct Collision sCollisions[12] = {
+static const HitboxDef sShotcounterHitboxDefs[12] = {
     [0] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      damage : 2,
-      remaining : 4,
-      layer : 0x00000001,
-      range : {PIXEL(0), PIXEL(0), PIXEL(26), PIXEL(26)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           damage : 2,
+           remaining : 4,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(0), PIXEL(0), PIXEL(26), PIXEL(26)},
+           },
     [1] = {
-      kind : DRP2,
-      faction : FACTION_ENEMY,
-      LAYER(0xFFFFFFFF),
-      hitzone : 255,
-      hardness : METAL,
-      remaining : 3,
-      range : {-PIXEL(12), PIXEL(0), PIXEL(8), PIXEL(30)},
-    },
+           kind : HITBOX_GUARD,
+           faction : FACTION_ENEMY,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 255,
+           hardness : METAL,
+           remaining : 3,
+           range : {-PIXEL(12), PIXEL(0), PIXEL(8), PIXEL(30)},
+           },
     [2] = {
-      kind : DRP2,
-      faction : FACTION_ENEMY,
-      LAYER(0xFFFFFFFF),
-      hitzone : 255,
-      hardness : METAL,
-      remaining : 2,
-      layer : 0xFFFFFFFF,
-      range : {-PIXEL(6), PIXEL(12), PIXEL(12), PIXEL(8)},
-    },
+           kind : HITBOX_GUARD,
+           faction : FACTION_ENEMY,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 255,
+           hardness : METAL,
+           remaining : 2,
+           layer : {noDamage : 0xFFFFFFFF},
+           range : {-PIXEL(6), PIXEL(12), PIXEL(12), PIXEL(8)},
+           },
     [3] = {
-      kind : DRP2,
-      faction : FACTION_ENEMY,
-      LAYER(0xFFFFFFFF),
-      hitzone : 255,
-      hardness : METAL,
-      remaining : 1,
-      layer : 0xFFFFFFFF,
-      range : {-PIXEL(6), -PIXEL(12), PIXEL(12), PIXEL(8)},
-    },
+           kind : HITBOX_GUARD,
+           faction : FACTION_ENEMY,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 255,
+           hardness : METAL,
+           remaining : 1,
+           layer : {noDamage : 0xFFFFFFFF},
+           range : {-PIXEL(6), -PIXEL(12), PIXEL(12), PIXEL(8)},
+           },
     [4] = {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      LAYER(0xFFFFFFFF),
-      hitzone : 1,
-      remaining : 0,
-      range : {PIXEL(14), PIXEL(0), PIXEL(8), PIXEL(22)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ENEMY,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 1,
+           remaining : 0,
+           range : {PIXEL(14), PIXEL(0), PIXEL(8), PIXEL(22)},
+           },
     [5] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      damage : 2,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {PIXEL(0), PIXEL(0), PIXEL(12), PIXEL(26)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           damage : 2,
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(0), PIXEL(0), PIXEL(12), PIXEL(26)},
+           },
     [6] = {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      LAYER(0xFFFFFFFF),
-      hitzone : 1,
-      hardness : METAL,
-      remaining : 0,
-      priorityLayer : 0xFFFFFFFF,
-      range : {PIXEL(0), PIXEL(0), PIXEL(12), PIXEL(26)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ENEMY,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 1,
+           hardness : METAL,
+           remaining : 0,
+           layer : {noDamage : 0xFFFFFFFF},
+           range : {PIXEL(0), PIXEL(0), PIXEL(12), PIXEL(26)},
+           },
     [7] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      damage : 2,
-      remaining : 2,
-      layer : 0x00000001,
-      range : {PIXEL(0), PIXEL(0), PIXEL(26), PIXEL(26)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           damage : 2,
+           remaining : 2,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(0), PIXEL(0), PIXEL(26), PIXEL(26)},
+           },
     [8] = {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      LAYER(0xFFFFFFFF),
-      hitzone : 1,
-      remaining : 1,
-      range : {-PIXEL(10), PIXEL(0), PIXEL(8), PIXEL(18)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ENEMY,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 1,
+           remaining : 1,
+           range : {-PIXEL(10), PIXEL(0), PIXEL(8), PIXEL(18)},
+           },
     [9] = {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      LAYER(0xFFFFFFFF),
-      hitzone : 1,
-      remaining : 0,
-      range : {PIXEL(14), PIXEL(0), PIXEL(8), PIXEL(22)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ENEMY,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 1,
+           remaining : 0,
+           range : {PIXEL(14), PIXEL(0), PIXEL(8), PIXEL(22)},
+           },
     [10] = {
-      kind : DDP,
-      faction : FACTION_NEUTRAL,
-      damage : 2,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {PIXEL(0), PIXEL(0), PIXEL(26), PIXEL(26)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_NEUTRAL,
+           damage : 2,
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(0), PIXEL(0), PIXEL(26), PIXEL(26)},
+           },
     [11] = {
-      kind : DRP,
-      faction : FACTION_NEUTRAL,
-      LAYER(0xFFFFFFFF),
-      hitzone : 1,
-      remaining : 0,
-      range : {PIXEL(0), PIXEL(0), PIXEL(26), PIXEL(26)},
-    },
-};
+           kind : HITBOX_HURT,
+           faction : FACTION_NEUTRAL,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 1,
+           remaining : 0,
+           range : {PIXEL(0), PIXEL(0), PIXEL(26), PIXEL(26)},
+           },
+};  // 0x08365D64
 
-const Coords32 Coord_08365e84 = {0, 0};
+static const Coords32 sShotcounterElementCoord = {0, 0};
+
+// 向いている方へ加速しながら進み, PIXEL(84) 進んだら減速して PIXEL(96) で Mode2 に移る, 壁に当たったら押し戻される
+void Shotcounter_Mode1(Shotcounter* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      if (p->xflip == 0) {
+        SET_FACING(p, FALSE);
+        VELOCITY(p)->x = 0;
+        UNK_COORD(p)->x = -PIXEL(1);
+      } else {
+        SET_FACING(p, TRUE);
+        VELOCITY(p)->x = 0;
+        UNK_COORD(p)->x = PIXEL(1);
+      }
+      VELOCITY(p)->y = 0;
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      if (UNK_COORD(p)->x < 0) {
+        SET_FACING(p, FALSE);
+        p->xflip = 0;
+      } else {
+        SET_FACING(p, TRUE);
+        p->xflip = 1;
+      }
+      SetSpriteAnimation(p, MOTION(OM004_SHOTCOUNTER, 0));
+      p->unk_bd = 0;
+      Hitbox_SetDefs(&p->body, &sShotcounterHitboxDefs[0]);
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 2: {
+      s32 n;
+      p->pos.x += VELOCITY(p)->x;
+      p->travel += abs(VELOCITY(p)->x);
+      UpdateSpriteAnimation(p);
+      if (p->travel > PIXEL(84)) {
+        VELOCITY(p)->x += Q8_MUL_FLOOR((UNK_COORD(p)->x >> 2) - VELOCITY(p)->x, Q8(0.125));
+      } else {
+        VELOCITY(p)->x += Q8_MUL_FLOOR(UNK_COORD(p)->x - VELOCITY(p)->x, Q8(0.063));
+      }
+      if (VELOCITY(p)->x > 0) {
+        n = Collision_PushOutLeft(p->pos.x + PIXEL(16), p->pos.y + PIXEL(16));
+        if (n == 0) n = Collision_PushOutLeft(p->pos.x + PIXEL(16), p->pos.y - PIXEL(16));
+      } else {
+        n = Collision_PushOutRight(p->pos.x - PIXEL(16), p->pos.y + PIXEL(16));
+        if (n == 0) n = Collision_PushOutRight(p->pos.x - PIXEL(16), p->pos.y - PIXEL(16));
+      }
+      if (n != 0) p->pos.x += n;
+      if (p->travel >= PIXEL(96)) p->mode[1] = 2, p->mode[2] = 0;
+      break;
+    }
+  }
+}
+
+bool32 true_080667b8(Shotcounter* _) { return TRUE; }
+
+// 殻を開いて向いている方へ弾を 1 発撃ち, 閉じてから Mode3 で振り返る
+void Shotcounter_Mode2(Shotcounter* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      SetSpriteAnimation(p, MOTION(OM004_SHOTCOUNTER, 1));
+      PlaySound(SE_UNK_103);
+      p->unk_bd = 1;
+      Hitbox_SetDefs(&p->body, &sShotcounterHitboxDefs[7]);
+      p->work[2] = 0;
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      if (++p->work[2] == 2) {
+        p->unk_bd = 1;
+        Hitbox_SetDefs(&p->body, &sShotcounterHitboxDefs[7]);
+      }
+      UpdateSpriteAnimation(p);
+      if (IsSpriteAnimEnd(p)) {
+        p->work[2] = 12;
+        p->mode[2]++;
+      }
+      break;
+    }
+    case 2: {
+      UpdateSpriteAnimation(p);
+      if (IsSpriteAnimEnd(p) || (p->work[2] != 0 && --p->work[2] == 0)) p->mode[2]++;
+      break;
+    }
+    case 3: {
+      SetSpriteAnimation(p, MOTION(OM004_SHOTCOUNTER, 2));
+      p->work[2] = 2;
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 4: {
+      if (p->work[2] != 0 && --p->work[2] == 0) {
+        Coords32 c, d;
+        c.y = p->pos.y;
+        d.y = 0;
+        if (p->xflip == 0) {
+          c.x = p->pos.x - PIXEL(14);
+          d.x = -PIXEL(2.5);
+        } else {
+          c.x = p->pos.x + PIXEL(14);
+          d.x = PIXEL(2.5);
+        }
+        CreateShotcounterBullet(&c, &d, p->xflip, 0);
+        CreateBattleVFX(BATTLE_VFX_PUFF, &c);
+        PlaySound(SE_ENEMY_SHOT);
+      }
+      UpdateSpriteAnimation(p);
+      if (IsSpriteAnimEnd(p)) p->mode[2]++;
+      break;
+    }
+    case 5: {
+      p->work[2] = 12;
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 6: {
+      UpdateSpriteAnimation(p);
+      if (IsSpriteAnimEnd(p) || (p->work[2] != 0 && --p->work[2] == 0)) p->mode[2]++;
+      break;
+    }
+    case 7: {
+      SetSpriteAnimation(p, MOTION(OM004_SHOTCOUNTER, 3));
+      PlaySound(SE_UNK_103);
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 8: {
+      UpdateSpriteAnimation(p);
+      if (IsSpriteAnimEnd(p)) {
+        p->unk_bd = 1;
+        Hitbox_SetDefs(&p->body, &sShotcounterHitboxDefs[0]);
+        p->mode[1] = 3, p->mode[2] = 0;
+      }
+      break;
+    }
+  }
+}
+
+bool32 true_08066978(Shotcounter* _) { return TRUE; }
+
+// 止まって振り返りのアニメを流し, 途中で向きを変えて Mode1 に戻る
+void Shotcounter_Mode3(Shotcounter* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      SetSpriteAnimation(p, MOTION(OM004_SHOTCOUNTER, 4));
+      if (p->xflip == 0) {
+        SET_FACING(p, FALSE);
+        VELOCITY(p)->x = 0;
+      } else {
+        SET_FACING(p, TRUE);
+        VELOCITY(p)->x = 0;
+      }
+      VELOCITY(p)->y = 0;
+      p->travel = 0;
+      Hitbox_SetDefs(&p->body, &sShotcounterHitboxDefs[5]);
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      p->pos.x += VELOCITY(p)->x;
+      UpdateSpriteAnimation(p);
+      if (IsSpriteAnimEnd(p)) p->mode[2]++;
+      break;
+    }
+    case 2: {
+      SetSpriteAnimation(p, MOTION(OM004_SHOTCOUNTER, 5));
+      p->xflip ^= 1;
+      if (p->xflip == 0) {
+        SET_FACING(p, FALSE);
+        VELOCITY(p)->x = 0;
+      } else {
+        SET_FACING(p, TRUE);
+        VELOCITY(p)->x = 0;
+      }
+      VELOCITY(p)->y = 0;
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 3: {
+      p->pos.x += VELOCITY(p)->x;
+      UpdateSpriteAnimation(p);
+      if (IsSpriteAnimEnd(p)) p->mode[1] = 1, p->mode[2] = 0;
+      break;
+    }
+  }
+}
+
+bool32 true_08066ad0(Shotcounter* _) { return TRUE; }
+
+void Shotcounter_Mode4(Shotcounter* _) {}
+
+bool32 true_08066ad8(Shotcounter* _) { return TRUE; }
+
+// 電撃でしびれている間, エフェクトが消えたら Mode1 に戻る
+void Shotcounter_Mode5(Shotcounter* p) {
+  if (p->mode[2] == 0) {
+    Hitbox_SetDefs(&p->body, &sShotcounterHitboxDefs[8]);
+    p->mode[2]++;
+  }
+  if (Element_IsEffectDone(p->elfx)) {
+    p->elementHit = 0;
+    p->elfx = NULL;
+    p->mode[1] = 1, p->mode[2] = 0;
+    Hitbox_SetDefs(&p->body, &sShotcounterHitboxDefs[7]);
+    p->mode[2] = 1;
+  }
+}
+
+bool32 true_08066b30(Shotcounter* _) { return TRUE; }
+
+void Shotcounter_Mode6(Shotcounter* _) {}
+
+bool32 true_08066b38(Shotcounter* _) { return TRUE; }
+
+// 凍っている間は床まで落ちて止まり, エフェクトが消えたら Mode1 に戻る
+void Shotcounter_Mode7(Shotcounter* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      Hitbox_SetDefs(&p->body, &sShotcounterHitboxDefs[8]);
+      VELOCITY(p)->y = 0;
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      VELOCITY(p)->y += PIXEL(0.25);
+      if (VELOCITY(p)->y > PIXEL(7)) VELOCITY(p)->y = PIXEL(7);
+      if (Collision_GetAttrAt(p->pos.x, p->pos.y + VELOCITY(p)->y + PIXEL(16))) {
+        VELOCITY(p)->y = 0;
+        p->pos.y = Collision_FindFloorY(p->pos.x, p->pos.y) - PIXEL(16);
+      } else {
+        p->pos.y += VELOCITY(p)->y;
+      }
+      break;
+    }
+  }
+  if (Element_IsEffectDone(p->elfx)) {
+    p->elementHit = 0;
+    p->elfx = NULL;
+    p->mode[1] = 1, p->mode[2] = 0;
+    Hitbox_SetDefs(&p->body, &sShotcounterHitboxDefs[7]);
+    p->mode[2] = 1;
+  }
+}
+
+bool32 true_08066bdc(Shotcounter* _) { return TRUE; }
+
+// リコイルロッドで飛ばされて減速しながら飛び, 壁に当たるか体力が残っていなければ倒れる, 飛び終わったら受けた属性に応じたモードへ移る
+void Shotcounter_Mode8(Shotcounter* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      Hitbox_SetDefs(&p->body, &sShotcounterHitboxDefs[10]);
+      p->mode[3] = (pZero2->flags & X_FLIP) != 0;
+      p->work[2] = 26;
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      TileAttr attr;
+      attr = Collision_GetAttrAt(p->pos.x + VELOCITY(p)->x + PIXEL(16), p->pos.y + VELOCITY(p)->y + PIXEL(16));
+      if (attr != 0 && !(attr & TATTR_SOFT_PLATFORM)) {
+        SET_ENEMY_ROUTINE(p, ENTITY_DIE);
+        return;
+      }
+      attr = Collision_GetAttrAt(p->pos.x - VELOCITY(p)->x - PIXEL(16), p->pos.y + VELOCITY(p)->y + PIXEL(16));
+      if (attr != 0 && !(attr & TATTR_SOFT_PLATFORM)) {
+        SET_ENEMY_ROUTINE(p, ENTITY_DIE);
+        return;
+      }
+      attr = Collision_GetAttrAt(p->pos.x + VELOCITY(p)->x + PIXEL(16), p->pos.y + VELOCITY(p)->y - PIXEL(16));
+      if (attr != 0 && !(attr & TATTR_SOFT_PLATFORM)) {
+        SET_ENEMY_ROUTINE(p, ENTITY_DIE);
+        return;
+      }
+      attr = Collision_GetAttrAt(p->pos.x - VELOCITY(p)->x - PIXEL(16), p->pos.y + VELOCITY(p)->y - PIXEL(16));
+      if (attr != 0 && !(attr & TATTR_SOFT_PLATFORM)) {
+        SET_ENEMY_ROUTINE(p, ENTITY_DIE);
+        return;
+      }
+      p->pos.x += VELOCITY(p)->x;
+      p->pos.y += VELOCITY(p)->y;
+      VELOCITY(p)->x += Q8_MUL_FLOOR(-VELOCITY(p)->x, Q8(0.06));
+      VELOCITY(p)->y += Q8_MUL_FLOOR(-VELOCITY(p)->y, Q8(0.06));
+      if (Element_IsEffectDone(p->elfx)) {
+        p->elementHit = 0;
+        p->elfx = NULL;
+      }
+      if (--p->work[2] == 0) {
+        p->travel = 0;
+        if (p->elfx != NULL) {
+          if (p->elementHit == 1) {
+            if ((p->body).hp <= 1) {
+              SET_ENEMY_ROUTINE(p, ENTITY_DIE);
+            } else {
+              p->mode[1] = 5, p->mode[2] = 0;
+            }
+          } else if (p->elementHit == 2) {
+            if ((p->body).hp <= 1) {
+              SET_ENEMY_ROUTINE(p, ENTITY_DIE);
+            } else {
+              p->mode[1] = 7, p->mode[2] = 0;
+            }
+          } else {
+            if ((p->body).hp <= 1) {
+              SET_ENEMY_ROUTINE(p, ENTITY_DIE);
+            } else {
+              p->mode[1] = 1, p->mode[2] = 0;
+            }
+          }
+        } else {
+          if ((p->body).hp <= 1) {
+            SET_ENEMY_ROUTINE(p, ENTITY_DIE);
+          } else {
+            p->mode[1] = 1, p->mode[2] = 0;
+          }
+        }
+      }
+      break;
+    }
+  }
+}
+
+// 属性攻撃を受けたらエフェクトを付け, 電撃なら Mode5, 氷なら Mode7 に移る, リコイルロッドで飛ばされている間 (Mode8) は属性だけ覚える
+bool8 Shotcounter_ApplyElementHit(Shotcounter* p) {
+  if (p->elfx == NULL && ((p->body).status & BODY_STATUS_WHITE)) {
+    p->elfx = Element_ApplyEffect(0, (void*)p, &sShotcounterElementCoord);
+    if (p->mode[1] != 8) {
+      if (p->elfx != NULL) {
+        if ((p->body).hitElement == ELEMENT_THUNDER) {
+          p->elementHit = 1;
+          p->mode[1] = 5, p->mode[2] = 0;
+        } else if ((p->body).hitElement == ELEMENT_ICE) {
+          p->elementHit = 2;
+          p->mode[1] = 7, p->mode[2] = 0;
+        }
+      }
+    } else if (p->elfx != NULL) {
+      if ((p->body).hitElement == ELEMENT_THUNDER) {
+        p->elementHit = 1;
+      } else if ((p->body).hitElement == ELEMENT_ICE) {
+        p->elementHit = 2;
+      }
+    }
+  }
+  return TRUE;
+}
+
+// シールドブーメランなどで倒されたら吹き飛ぶ向きを決め, リコイルロッドで突かれたら (凍っていなければ HP を 1 残して) ゼロから離れる向きに吹き飛ぶ (Mode8)
+static void Shotcounter_OnHit(HitboxBody* body, Coords32* c1, Coords32* _) {
+  const HitboxDef* def = (body->opponent)->hitDef;
+  Shotcounter* p;
+  if ((def->attr.atk.type == ATK_SHIELD_BOOMERANG) || (def->attr.atk.type == ATK_UNK14) || (def->attr.atk.type == ATK_UNK15)) {
+    p = (Shotcounter*)body->owner;
+    if ((p->body).status & BODY_STATUS_DEAD) {
+      if (p->pos.x < c1->x) {
+        p->hitSide = 0xFF;
+      } else {
+        p->hitSide = 0xFE;
+      }
+    }
+  }
+  // type == ATK_ROD かつ flags に ATKFLAG_ENCHANTABLE (ゼロのリコイルロッド) を 1 ワードで見る
+  if ((def->attr.hurtMask & (0xFF | (ATKFLAG_ENCHANTABLE << 16))) == (ATK_ROD | (ATKFLAG_ENCHANTABLE << 16))) {
+    p = (Shotcounter*)body->owner;
+    if (p->mode[1] != 8) {
+      s32 dx, dy, y, len;
+      if (((p->body).status & BODY_STATUS_DEAD) && !IsFrozen((Entity*)p)) (p->body).hp = 1;
+      UNK_COORD(p)->x = dx = p->pos.x - pZero2->pos.x;
+      y = p->pos.y + PIXEL(16);
+      UNK_COORD(p)->y = dy = y - pZero2->pos.y;
+      len = Sqrt((dx >> 2) * (dx >> 2) + (dy >> 2) * (dy >> 2)) * 4;
+      if (len != 0) {
+        UNK_COORD(p)->x = (UNK_COORD(p)->x * PIXEL(1)) / len;
+        UNK_COORD(p)->y = (UNK_COORD(p)->y * PIXEL(1)) / len;
+      } else {
+        if (pZero2->pos.x > p->pos.x) {
+          UNK_COORD(p)->x = -PIXEL(1);
+        } else {
+          UNK_COORD(p)->x = PIXEL(1);
+        }
+        UNK_COORD(p)->y = len;
+      }
+      VELOCITY(p)->x = Q8_MUL_FLOOR(UNK_COORD(p)->x, PIXEL(7));
+      VELOCITY(p)->y = Q8_MUL_FLOOR(UNK_COORD(p)->y, PIXEL(7));
+      p->mode[1] = 8, p->mode[2] = 0;
+    }
+  }
+}

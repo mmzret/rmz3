@@ -1,0 +1,3 @@
+deno.lock linguist-generated=true
+*.inc linguist-language=Assembly
+*.sx linguist-language=Assembly

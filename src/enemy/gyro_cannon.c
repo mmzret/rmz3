@@ -1,603 +1,691 @@
-#include "collision.h"
+#include "element.h"
 #include "enemy.h"
+#include "entity_pool.h"
 #include "global.h"
+#include "hitbox.h"
 #include "mod.h"
-#include "story.h"
+#include "player.h"
+#include "progress.h"
+#include "projectile.h"
+#include "random.h"
+#include "score.h"
+#include "trig.h"
 #include "vfx.h"
+#include "vfx/battle.h"
+#include "vfx/broken_part.h"
+#include "world.h"
 
-struct GyroCannon {
-  OBJECT_HDR;
-  // props (16bytes, offset: 0xB4..)
+void CreateGyroCannonDebris(Coords32* c, bool8 xflip, u8 kind);
+void CreateProjectile8(s32 x, s32 y);
+
+typedef struct GyroCannon {
+  HITBOX_ENTITY_HDR;
   struct {
-    struct VFX* elfx;  // 0xB4
-    s32 init_y;        // 0xB8
-    bool8 is_right;    // 0xBC
-    u8 unk_bd;         // 0xBD
-    u8 unk_be;         // 0xBE
-    u8 unk_bf;         // 0xBF
-    u32 unk_c0;        // 0xC0
-  } props;
-};
-static_assert(sizeof(struct GyroCannon) == sizeof(struct Enemy));
+    Entity* elfx;    // 0xB4
+    s32 init_y;      // 0xB8
+    bool8 is_right;  // 0xBC
+    bool8 killed;    // 0xBD, 本体が倒された (GyroCannon_DieBody を通った) か
+    bool8 recoiled;  // 0xBE, リコイルロッドで飛ばされたか, 倒れたときは斬られた姿にならず爆発だけする
+    bool8 landed;    // 0xBF, プロペラを失って床に降りたか
+    u32 unk_c0;      // 0xC0
+  } props;           // props (16bytes, offset: 0xB4..)
+} GyroCannon;
+static_assert(sizeof(GyroCannon) == sizeof(Enemy));
 
-static const struct Collision sCollisions[];
+typedef void (*GyroCannonFunc)(GyroCannon*);
 
-static void GyroCannon_Init(struct Enemy* p);
-static void GyroCannon_Update(struct Enemy* p);
-static void GyroCannon_Die(struct Enemy* p);
+void GyroCannon_Mode1(GyroCannon* p);
+static const GyroCannonFunc sGyroCannonUpdates[10];
+static const GyroCannonFunc sGyroCannonDeads[3];
+static const HitboxDef sGyroCannonHitboxDefs[];
+static const Coords32 sGyroCannonElementCoord;
+const BrokenPartDef gGyroCannonBrokenParts[4];
 
-// clang-format off
+static void GyroCannon_Init(GyroCannon* p);
+static void GyroCannon_Update(GyroCannon* p);
+static void GyroCannon_Die(GyroCannon* p);
+
 const EnemyRoutine gGyroCannonRoutine = {
-    [ENTITY_INIT] =      (void*)GyroCannon_Init,
-    [ENTITY_UPDATE] =    (void*)GyroCannon_Update,
-    [ENTITY_DIE] =       (void*)GyroCannon_Die,
+    [ENTITY_INIT] = (void*)GyroCannon_Init,
+    [ENTITY_UPDATE] = (void*)GyroCannon_Update,
+    [ENTITY_DIE] = (void*)GyroCannon_Die,
     [ENTITY_DISAPPEAR] = (void*)DeleteEnemy,
-    [ENTITY_EXIT] =      (void*)DeleteEntity,
+    [ENTITY_EXIT] = (void*)DeleteEntity,
 };
-// clang-format on
 
-static struct Entity* CreateGyroCannon(struct Entity* e, bool8 isPropeller, u8 r2) {
-  struct Entity* p = AllocEntityLast(gEnemyHeaderPtr);
+static GyroCannon* CreateGyroCannon(Entity* q, bool8 isPropeller, u8 r2) {
+  GyroCannon* p = AllocEntityLast(gEnemyHeaderPtr);
   if (p != NULL) {
     INIT_ENEMY_ROUTINE(p, ENEMY_GYRO_CANNON);
-    p->unk_28 = e;
+    p->owner = q;
     p->work[0] = isPropeller, p->work[1] = r2;
   }
   return p;
 }
 
-// --------------------------------------------
+static void initGyroCannonMainBody(GyroCannon* p);
+static void initGyroCannonPropeller(GyroCannon* p);
 
-static void initGyroCannonMainBody(struct GyroCannon* p);
-static void initGyroCannonPropeller(struct GyroCannon* p);
-
-static void GyroCannon_Init(struct Enemy* p) {
+static void GyroCannon_Init(GyroCannon* p) {
   SET_ENEMY_ROUTINE(p, ENTITY_UPDATE);
-  InitNonAffineMotion(&p->s);
-  (p->s).flags |= DISPLAY;
-  (p->s).flags |= FLIPABLE;
-  if ((p->s).work[0] != 0) {  // propeller
-    initGyroCannonPropeller((void*)p);
+  EnableSpriteAnimation_Normal(p);
+  p->flags |= DISPLAY;
+  p->flags |= FLIPABLE;
+  if (p->work[0] != 0) {  // propeller
+    initGyroCannonPropeller(p);
   } else {
-    initGyroCannonMainBody((void*)p);
+    initGyroCannonMainBody(p);
   }
   GyroCannon_Update(p);
 }
 
-// --------------------------------------------
+void GyroCannon_UpdatePropeller(GyroCannon* p);
+static void GyroCannon_UpdateBody(GyroCannon* p);
 
-void gyrocannon_0806d32c(struct Enemy* p);
-static void gyrocannon_0806d1b4(struct Enemy* p);
-
-static void GyroCannon_Update(struct Enemy* p) {
+static void GyroCannon_Update(GyroCannon* p) {
   if (IS_METTAUR) {
-    (p->s).flags &= ~DISPLAY;
-    (p->s).flags &= ~FLIPABLE;
+    p->flags &= ~DISPLAY;
+    p->flags &= ~FLIPABLE;
     EXIT_BODY(p);
     SET_ENEMY_ROUTINE(p, ENTITY_DISAPPEAR);
     return;
   }
-
-  if ((p->s).work[0] != 0) {
-    gyrocannon_0806d32c(p);  // propeller
+  if (p->work[0] != 0) {
+    GyroCannon_UpdatePropeller(p);  // propeller
   } else {
-    gyrocannon_0806d1b4(p);
+    GyroCannon_UpdateBody(p);
   }
 }
 
-// --------------------------------------------
+void GyroCannon_DiePropeller(GyroCannon* p);
+void GyroCannon_DieBody(GyroCannon* p);
 
-void FUN_0806d524(struct Enemy* p);
-void FUN_0806d470(struct Enemy* p);
-
-static void GyroCannon_Die(struct Enemy* p) {
+static void GyroCannon_Die(GyroCannon* p) {
   if (IS_METTAUR) {
-    (p->s).flags &= ~DISPLAY;
-    (p->s).flags &= ~FLIPABLE;
+    p->flags &= ~DISPLAY;
+    p->flags &= ~FLIPABLE;
     EXIT_BODY(p);
     SET_ENEMY_ROUTINE(p, ENTITY_DISAPPEAR);
     return;
   }
-
-  if ((p->s).work[0] != 0) {
-    FUN_0806d524(p);  // propeller
+  if (p->work[0] != 0) {
+    GyroCannon_DiePropeller(p);  // propeller
   } else {
-    FUN_0806d470(p);
+    GyroCannon_DieBody(p);
   }
 }
 
-// --------------------------------------------
+static void GyroCannon_OnHit(HitboxBody* body, Coords32* r1, Coords32* r2);
 
-static void FUN_0806df10(struct Body* body, Coords32* r1 UNUSED, Coords32* r2 UNUSED);
-
-// 0x0806d0a8
-static void initGyroCannonMainBody(struct GyroCannon* p) {
-  SetSpriteAnimation(p, MOTION(SM023_GYRO_CANNON, 0));
+// 0x0806D0A8
+static void initGyroCannonMainBody(GyroCannon* p) {
+  SetSpriteAnimation(p, MOTION(OM023_GYRO_CANNON, 0));
   UpdateSpriteAnimation(p);
-  if (FLAG(gSystemSavedata.flags, MOD_120) && !FLAG(gCurStory.s.gameflags, DEMO_PLAY)) {
-    _INIT_BODY(p, sCollisions, 20);
+  if (FLAG(gSystemSaveData.flags, MOD_GYRO_CANNON) && !FLAG(gRunProgress.progress.flags, DEMO_PLAY)) {
+    INIT_BODY(p, sGyroCannonHitboxDefs, 20, NULL);
   } else {
-    _INIT_BODY(p, sCollisions, 16);
+    INIT_BODY(p, sGyroCannonHitboxDefs, 16, NULL);
   }
-  SET_BODY_INTERSECT_HANDLER(p, FUN_0806df10);
-  (p->s).unk_2c = CreateGyroCannon((void*)p, TRUE, 0);
-  (&p->props)->unk_bd = 0;
-  (&p->props)->init_y = (p->s).coord.y;
-  (&p->props)->unk_be = 0, (&p->props)->unk_bf = 0;
-  (p->s).d.y = 0;
-  (p->s).work[3] = 0;
+  HitboxBody_SetOnHit(GyroCannon_OnHit, &p->body);
+  p->link = (Entity*)CreateGyroCannon((Entity*)p, TRUE, 0);
+  (&p->props)->killed = 0;
+  (&p->props)->init_y = p->pos.y;
+  (&p->props)->recoiled = 0, (&p->props)->landed = 0;
+  VELOCITY(p)->y = 0;
+  p->work[3] = 0;
   (&p->props)->elfx = NULL;
-  (p->s).mode[1] = 2;
+  p->mode[1] = 2;
 }
 
-static void initGyroCannonPropeller(struct GyroCannon* p) {
-  SetSpriteAnimation(p, MOTION(SM023_GYRO_CANNON, 6));
+static void initGyroCannonPropeller(GyroCannon* p) {
+  SetSpriteAnimation(p, MOTION(OM023_GYRO_CANNON, 6));
   UpdateSpriteAnimation(p);
-  INIT_BODY(p, &sCollisions[2], 6, NULL);
-  (p->s).flags &= ~X_FLIP;
-  (p->s).spr.xflip = FALSE, (p->s).spr.oam.xflip = FALSE;
+  INIT_BODY(p, &sGyroCannonHitboxDefs[2], 6, NULL);
+  SET_FACING(p, FALSE);
   (p->props).elfx = NULL;
 }
 
-static const Coords32 sElementCoord;
-static const EnemyFunc PTR_ARRAY_0836666c[10];
-
-NAKED static void gyrocannon_0806d1b4(struct Enemy* p) {
-  asm(".syntax unified\n\
-	push {r4, r5, r6, lr}\n\
-	adds r4, r0, #0\n\
-	ldr r0, [r4, #0x54]\n\
-	ldr r1, [r4, #0x58]\n\
-	ldr r2, _0806D204 @ =0xFFFFE800\n\
-	adds r1, r1, r2\n\
-	bl IsVoidSpace\n\
-	lsls r0, r0, #0x18\n\
-	lsrs r2, r0, #0x18\n\
-	cmp r2, #0\n\
-	beq _0806D20C\n\
-	ldrb r1, [r4, #0xa]\n\
-	movs r0, #0xfe\n\
-	ands r0, r1\n\
-	movs r2, #0\n\
-	movs r1, #0xfd\n\
-	ands r0, r1\n\
-	strb r0, [r4, #0xa]\n\
-	adds r0, r4, #0\n\
-	adds r0, #0x8c\n\
-	str r2, [r0]\n\
-	adds r0, #4\n\
-	str r2, [r0]\n\
-	adds r0, #4\n\
-	strb r2, [r0]\n\
-	ldrb r1, [r4, #0xa]\n\
-	movs r0, #0xfb\n\
-	ands r0, r1\n\
-	strb r0, [r4, #0xa]\n\
-	ldr r1, _0806D208 @ =gEnemyFnTable\n\
-	ldrb r0, [r4, #9]\n\
-	lsls r0, r0, #2\n\
-	adds r0, r0, r1\n\
-	movs r1, #3\n\
-	str r1, [r4, #0xc]\n\
-	ldr r0, [r0]\n\
-	ldr r0, [r0, #0xc]\n\
-	str r0, [r4, #0x14]\n\
-	b _0806D31C\n\
-	.align 2, 0\n\
-_0806D204: .4byte 0xFFFFE800\n\
-_0806D208: .4byte gEnemyFnTable\n\
-_0806D20C:\n\
-	ldrb r0, [r4, #0xd]\n\
-	adds r1, r0, #0\n\
-	cmp r1, #1\n\
-	beq _0806D246\n\
-	ldr r0, [r4, #0x2c]\n\
-	cmp r0, #0\n\
-	beq _0806D222\n\
-	ldrb r0, [r0, #0xc]\n\
-	cmp r0, #1\n\
-	bls _0806D222\n\
-	str r2, [r4, #0x2c]\n\
-_0806D222:\n\
-	lsls r0, r1, #0x18\n\
-	lsrs r0, r0, #0x18\n\
-	cmp r0, #1\n\
-	beq _0806D246\n\
-	adds r3, r4, #0\n\
-	adds r3, #0x8c\n\
-	ldr r0, [r3]\n\
-	ldr r1, _0806D250 @ =0x00020001\n\
-	ands r0, r1\n\
-	cmp r0, r1\n\
-	bne _0806D240\n\
-	movs r1, #0\n\
-	movs r0, #1\n\
-	strb r0, [r4, #0xd]\n\
-	strb r1, [r4, #0xe]\n\
-_0806D240:\n\
-	ldrb r2, [r4, #0xd]\n\
-	cmp r2, #1\n\
-	bne _0806D254\n\
-_0806D246:\n\
-	adds r0, r4, #0\n\
-	bl FUN_0806d684\n\
-	b _0806D31C\n\
-	.align 2, 0\n\
-_0806D250: .4byte 0x00020001\n\
-_0806D254:\n\
-	ldr r1, [r3]\n\
-	movs r0, #0x80\n\
-	lsls r0, r0, #2\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	beq _0806D280\n\
-	ldr r1, _0806D27C @ =gEnemyFnTable\n\
-	ldrb r0, [r4, #9]\n\
-	lsls r0, r0, #2\n\
-	adds r0, r0, r1\n\
-	movs r1, #2\n\
-	str r1, [r4, #0xc]\n\
-	ldr r0, [r0]\n\
-	ldr r0, [r0, #8]\n\
-	str r0, [r4, #0x14]\n\
-	adds r0, r4, #0\n\
-	bl GyroCannon_Die\n\
-	b _0806D31C\n\
-	.align 2, 0\n\
-_0806D27C: .4byte gEnemyFnTable\n\
-_0806D280:\n\
-	adds r5, r4, #0\n\
-	adds r5, #0xb4\n\
-	cmp r2, #8\n\
-	beq _0806D2AC\n\
-	movs r0, #1\n\
-	ands r1, r0\n\
-	cmp r1, #0\n\
-	beq _0806D2AC\n\
-	ldr r6, [r5]\n\
-	cmp r6, #0\n\
-	bne _0806D2B2\n\
-	ldr r2, _0806D2D0 @ =0x083666A0\n\
-	movs r0, #0\n\
-	adds r1, r4, #0\n\
-	bl ApplyElementEffect\n\
-	str r0, [r5]\n\
-	cmp r0, #0\n\
-	beq _0806D2DC\n\
-	movs r0, #8\n\
-	strb r0, [r4, #0xd]\n\
-	strb r6, [r4, #0xe]\n\
-_0806D2AC:\n\
-	ldr r0, [r5]\n\
-	cmp r0, #0\n\
-	beq _0806D2DC\n\
-_0806D2B2:\n\
-	ldr r1, _0806D2D4 @ =0x0836666C\n\
-	ldrb r0, [r4, #0xd]\n\
-	lsls r0, r0, #2\n\
-	adds r0, r0, r1\n\
-	ldr r1, [r0]\n\
-	adds r0, r4, #0\n\
-	bl _call_via_r1\n\
-	adds r0, r4, #0\n\
-	adds r0, #0x74\n\
-	ldr r1, _0806D2D8 @ =0x083666C0\n\
-	bl SetDDP\n\
-	b _0806D31C\n\
-	.align 2, 0\n\
-_0806D2D0: .4byte sElementCoord\n\
-_0806D2D4: .4byte PTR_ARRAY_0836666c\n\
-_0806D2D8: .4byte sCollisions+(24*1)\n\
-_0806D2DC:\n\
-	adds r0, r4, #0\n\
-	adds r0, #0x74\n\
-	ldr r1, _0806D324 @ =sCollisions\n\
-	bl SetDDP\n\
-	adds r0, r4, #0\n\
-	bl IsFrozen\n\
-	cmp r0, #0\n\
-	bne _0806D31C\n\
-	ldrb r0, [r5, #0xb]\n\
-	cmp r0, #0\n\
-	bne _0806D306\n\
-	ldrb r0, [r4, #0xd]\n\
-	cmp r0, #0\n\
-	beq _0806D306\n\
-	ldr r0, [r4, #0x2c]\n\
-	cmp r0, #0\n\
-	bne _0806D306\n\
-	strb r0, [r4, #0xd]\n\
-	strb r0, [r4, #0xe]\n\
-_0806D306:\n\
-	ldr r0, _0806D328 @ =0x0836666C\n\
-	ldrb r1, [r4, #0xd]\n\
-	lsls r1, r1, #2\n\
-	adds r1, r1, r0\n\
-	ldr r1, [r1]\n\
-	adds r0, r4, #0\n\
-	bl _call_via_r1\n\
-	adds r0, r4, #0\n\
-	bl UpdateEntityAnim\n\
-_0806D31C:\n\
-	pop {r4, r5, r6}\n\
-	pop {r0}\n\
-	bx r0\n\
-	.align 2, 0\n\
-_0806D324: .4byte sCollisions\n\
-_0806D328: .4byte PTR_ARRAY_0836666c\n\
- .syntax divided\n");
+// 本体: ステージの外で消え, リコイルロッドで突かれたら mode 1, 倒されたら ENTITY_DIE, 属性攻撃を受けたら mode 8, プロペラを失って空中にいれば落ちる (mode 0)
+static void GyroCannon_UpdateBody(GyroCannon* p) {
+  if (IsOutOfStage(p->pos.x, p->pos.y - PIXEL(24))) {
+    p->flags &= ~DISPLAY;
+    p->flags &= ~FLIPABLE;
+    EXIT_BODY(p);
+    SET_ENEMY_ROUTINE(p, ENTITY_DISAPPEAR);
+    return;
+  }
+  if (p->mode[1] != 1) {
+    if (p->link != NULL && p->link->mode[0] > ENTITY_UPDATE) p->link = NULL;
+  }
+  if (p->mode[1] != 1) {
+    if (((p->body).status & (BODY_STATUS_RECOILED | BODY_STATUS_WHITE)) == (BODY_STATUS_RECOILED | BODY_STATUS_WHITE)) {
+      p->mode[1] = 1, p->mode[2] = 0;
+    }
+  }
+  if (p->mode[1] == 1) {
+    GyroCannon_Mode1(p);
+    return;
+  }
+  if ((p->body).status & BODY_STATUS_DEAD) {
+    SET_ENEMY_ROUTINE(p, ENTITY_DIE);
+    GyroCannon_Die(p);
+    return;
+  }
+  if (p->mode[1] != 8 && ((p->body).status & BODY_STATUS_WHITE) && (&p->props)->elfx == NULL) {
+    (&p->props)->elfx = (void*)Element_ApplyEffect(0, (HitboxEntity*)p, &sGyroCannonElementCoord);
+    if ((&p->props)->elfx != NULL) p->mode[1] = 8, p->mode[2] = 0;
+  }
+  if ((&p->props)->elfx != NULL) {
+    (sGyroCannonUpdates[p->mode[1]])(p);
+    Hitbox_SetDefs(&p->body, &sGyroCannonHitboxDefs[1]);
+    return;
+  }
+  Hitbox_SetDefs(&p->body, &sGyroCannonHitboxDefs[0]);
+  if (IsFrozen(p)) return;
+  if (!(&p->props)->landed && p->mode[1] != 0 && p->link == NULL) {
+    p->mode[1] = 0, p->mode[2] = 0;
+  }
+  (sGyroCannonUpdates[p->mode[1]])(p);
+  UpdateSpriteAnimation(p);
 }
 
-INCASM("asm/enemy/gyro_cannon.inc");
-
-NAKED static void FUN_0806ddfc(struct Enemy* p) {
-  asm(".syntax unified\n\
-	push {r4, r5, r6, r7, lr}\n\
-	mov r7, r8\n\
-	push {r7}\n\
-	adds r4, r0, #0\n\
-	ldrb r0, [r4, #0xf]\n\
-	cmp r0, #0\n\
-	bne _0806DE2E\n\
-	ldr r1, _0806DE64 @ =0x00001708\n\
-	adds r0, r4, #0\n\
-	bl SetMotion\n\
-	adds r0, r4, #0\n\
-	adds r0, #0x54\n\
-	ldrb r1, [r4, #0xa]\n\
-	lsrs r1, r1, #4\n\
-	movs r2, #1\n\
-	ands r1, r2\n\
-	movs r2, #0\n\
-	bl CreateGhost27\n\
-	movs r0, #0x30\n\
-	strb r0, [r4, #0x12]\n\
-	ldrb r0, [r4, #0xf]\n\
-	adds r0, #1\n\
-	strb r0, [r4, #0xf]\n\
-_0806DE2E:\n\
-	adds r0, r4, #0\n\
-	bl UpdateEntityAnim\n\
-	ldrb r0, [r4, #0x12]\n\
-	subs r0, #1\n\
-	strb r0, [r4, #0x12]\n\
-	lsls r0, r0, #0x18\n\
-	lsrs r0, r0, #0x18\n\
-	cmp r0, #0xff\n\
-	bne _0806DEFA\n\
-	adds r7, r4, #0\n\
-	adds r7, #0x54\n\
-	ldr r0, _0806DE68 @ =0x08366758\n\
-	mov ip, r0\n\
-	adds r2, r4, #0\n\
-	adds r2, #0xb4\n\
-	ldrb r5, [r2, #8]\n\
-	ldrb r1, [r4, #0xa]\n\
-	movs r3, #0x10\n\
-	adds r0, r3, #0\n\
-	ands r0, r1\n\
-	adds r6, r7, #0\n\
-	mov r8, r2\n\
-	cmp r0, #0\n\
-	beq _0806DE6C\n\
-	orrs r3, r5\n\
-	b _0806DE6E\n\
-	.align 2, 0\n\
-_0806DE64: .4byte 0x00001708\n\
-_0806DE68: .4byte sSlashedEnemies +(28*2)\n\
-_0806DE6C:\n\
-	adds r3, r5, #0\n\
-_0806DE6E:\n\
-	adds r0, r7, #0\n\
-	mov r1, ip\n\
-	movs r2, #0\n\
-	bl CreateSlashedEnemy\n\
-	adds r5, r6, #0\n\
-	ldr r7, _0806DE90 @ =0x08366774\n\
-	mov r0, r8\n\
-	ldrb r2, [r0, #8]\n\
-	ldrb r1, [r4, #0xa]\n\
-	movs r3, #0x10\n\
-	adds r0, r3, #0\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	beq _0806DE94\n\
-	orrs r3, r2\n\
-	b _0806DE96\n\
-	.align 2, 0\n\
-_0806DE90: .4byte sSlashedEnemies +(28*3)\n\
-_0806DE94:\n\
-	adds r3, r2, #0\n\
-_0806DE96:\n\
-	adds r0, r5, #0\n\
-	adds r1, r7, #0\n\
-	movs r2, #0\n\
-	bl CreateSlashedEnemy\n\
-	movs r0, #1\n\
-	adds r1, r6, #0\n\
-	bl CreateSmoke\n\
-	ldrb r1, [r4, #0xa]\n\
-	movs r0, #0x10\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	beq _0806DEBC\n\
-	movs r0, #2\n\
-	adds r1, r6, #0\n\
-	bl CreateSmoke\n\
-	b _0806DEC4\n\
-_0806DEBC:\n\
-	movs r0, #2\n\
-	adds r1, r6, #0\n\
-	bl CreateSmoke\n\
-_0806DEC4:\n\
-	adds r1, r6, #0\n\
-	movs r0, #4\n\
-	bl TryDropItem\n\
-	movs r0, #0x2a\n\
-	bl PlaySound\n\
-	ldr r2, _0806DF04 @ =gScore\n\
-	ldrh r1, [r2, #0xc]\n\
-	ldr r0, _0806DF08 @ =0x0000270E\n\
-	cmp r1, r0\n\
-	bhi _0806DEE0\n\
-	adds r0, r1, #1\n\
-	strh r0, [r2, #0xc]\n\
-_0806DEE0:\n\
-	adds r0, r4, #0\n\
-	adds r1, r6, #0\n\
-	bl TryDropZakoDisk\n\
-	ldr r1, _0806DF0C @ =gEnemyFnTable\n\
-	ldrb r0, [r4, #9]\n\
-	lsls r0, r0, #2\n\
-	adds r0, r0, r1\n\
-	movs r1, #4\n\
-	str r1, [r4, #0xc]\n\
-	ldr r0, [r0]\n\
-	ldr r0, [r0, #0x10]\n\
-	str r0, [r4, #0x14]\n\
-_0806DEFA:\n\
-	pop {r3}\n\
-	mov r8, r3\n\
-	pop {r4, r5, r6, r7}\n\
-	pop {r0}\n\
-	bx r0\n\
-	.align 2, 0\n\
-_0806DF04: .4byte gScore\n\
-_0806DF08: .4byte 0x0000270E\n\
-_0806DF0C: .4byte gEnemyFnTable\n\
- .syntax divided\n");
-}
-
-// 0x0806df10
-static void FUN_0806df10(struct Body* body, Coords32* r1 UNUSED, Coords32* r2 UNUSED) {
-  if (body->hitboxFlags & BODY_STATUS_WHITE) {
-    struct Entity* other = (struct Entity*)body->enemy->parent;
-    struct GyroCannon* self = (struct GyroCannon*)body->parent;
-    (&self->props)->is_right = (other->coord).x > (self->s).coord.x;
+// プロペラが本体に付いて回り, 本体が倒されたら 64 フレーム上へ飛んでいってから倒れ, 本体が消えたら一緒に消える
+void GyroCannon_UpdatePropeller(GyroCannon* p) {
+  GyroCannon* body = (GyroCannon*)p->owner;
+  if ((p->body).status & BODY_STATUS_DEAD) {
+    SET_ENEMY_ROUTINE(p, ENTITY_DIE);
+    GyroCannon_Die(p);
+    return;
+  }
+  if (p->mode[1] == 0) {
+    if (body->mode[1] != 8) {
+      Hitbox_SetDefs(&p->body, &sGyroCannonHitboxDefs[2]);
+      if (!IsFrozen(body)) UpdateSpriteAnimation(p);
+    } else {
+      Hitbox_SetDefs(&p->body, &sGyroCannonHitboxDefs[3]);
+    }
+    p->pos.x = body->pos.x;
+    p->pos.y = body->pos.y;
+    if (body->mode[0] > ENTITY_UPDATE) {
+      if ((&body->props)->killed == 0) {
+        p->flags &= ~DISPLAY;
+        p->flags &= ~FLIPABLE;
+        EXIT_BODY(p);
+        SET_ENEMY_ROUTINE(p, ENTITY_DISAPPEAR);
+        return;
+      }
+      p->work[2] = 64;
+      p->mode[1]++;
+    }
+    if (IsOutOfStage(body->pos.x, body->pos.y - PIXEL(24))) {
+      p->flags &= ~DISPLAY;
+      p->flags &= ~FLIPABLE;
+      EXIT_BODY(p);
+      SET_ENEMY_ROUTINE(p, ENTITY_DISAPPEAR);
+    }
+  } else {
+    UpdateSpriteAnimation(p);
+    p->pos.y -= PIXEL(2);
+    if (p->work[2]-- == 0 || Collision_GetAttrAt(p->pos.x, p->pos.y - PIXEL(12))) {
+      SET_ENEMY_ROUTINE(p, ENTITY_DIE);
+      GyroCannon_Die(p);
+    }
   }
 }
 
-void FUN_0806d618(struct Enemy* p);
-void FUN_0806d684(struct Enemy* p);
-void FUN_0806d7e0(struct Enemy* p);
-void FUN_0806d8b0(struct Enemy* p);
-void FUN_0806d998(struct Enemy* p);
-void FUN_0806d9d4(struct Enemy* p);
-void FUN_0806da20(struct Enemy* p);
-void FUN_0806da5c(struct Enemy* p);
-void FUN_0806dab8(struct Enemy* p);
-void FUN_0806db58(struct Enemy* p);
+// 本体が倒されたとき, 斬られたかどうか, プロペラや床が残っているかで倒れ方を選ぶ
+void GyroCannon_DieBody(GyroCannon* p) {
+  if (p->mode[2] == 0) {
+    if ((&p->props)->recoiled) {
+      p->mode[1] = 0;
+    } else if ((p->body).status & BODY_STATUS_SLASHED) {
+      Coords32 c;
+      c.x = p->pos.x;
+      c.y = p->pos.y - PIXEL(20);
+      CreateScaledBattleVFX(BATTLE_VFX_OIL, &c, Q8(2), (&p->props)->is_right);
+      if (p->link != NULL) {
+        p->mode[1] = 1;
+      } else if (Collision_GetAttrAt(p->pos.x, p->pos.y + PIXEL(11))) {
+        p->mode[1] = 2;
+      } else {
+        p->mode[1] = 0;
+      }
+    } else {
+      p->mode[1] = 0;
+    }
+    EXIT_BODY(p);
+    (&p->props)->killed = 1;
+    p->mode[2]++;
+  }
+  (sGyroCannonDeads[p->mode[1]])(p);
+}
 
-// clang-format off
-static const EnemyFunc PTR_ARRAY_0836666c[10] = {
-    FUN_0806d618,
-    FUN_0806d684,
-    FUN_0806d7e0,
-    FUN_0806d8b0,
-    FUN_0806d998,
-    FUN_0806d9d4,
-    FUN_0806da20,
-    FUN_0806da5c,
-    FUN_0806dab8,
-    FUN_0806db58,
+// プロペラが倒されたとき, 煙を出し, 空中なら破片を 4 つ散らして消える
+void GyroCannon_DiePropeller(GyroCannon* p) {
+  Coords32 c;
+  c.x = p->pos.x;
+  c.y = p->pos.y - PIXEL(18);
+  CreateBattleVFX(BATTLE_VFX_EXPLOSION_S, &c);
+  if (!Collision_GetAttrAt(c.x, c.y)) {
+    CreateBrokenPart(&c, &gGyroCannonBrokenParts[0], 0, (&p->props)->is_right | ((p->flags & X_FLIP) ? X_FLIP : 0));
+    CreateBrokenPart(&c, &gGyroCannonBrokenParts[0], 0, (&p->props)->is_right | ((p->flags & X_FLIP) ? X_FLIP : 0));
+    CreateBrokenPart(&c, &gGyroCannonBrokenParts[1], 0, (&p->props)->is_right | ((p->flags & X_FLIP) ? X_FLIP : 0));
+    CreateBrokenPart(&c, &gGyroCannonBrokenParts[1], 0, (&p->props)->is_right | ((p->flags & X_FLIP) ? X_FLIP : 0));
+  }
+  PlaySound(SE_ENEMY_EXPLODE);
+  SET_ENEMY_ROUTINE(p, ENTITY_EXIT);
+}
+
+// 落ちて床に着いたら床から 10px 上に止まり, mode 7 に移る
+void GyroCannon_Mode0(GyroCannon* p) {
+  if (p->mode[2] == 0) {
+    SetSpriteAnimation(p, MOTION(OM023_GYRO_CANNON, 0));
+    VELOCITY(p)->y = 0;
+    p->mode[2]++;
+  }
+  VELOCITY(p)->y += PIXEL(0.25);
+  if (VELOCITY(p)->y > PIXEL(7)) VELOCITY(p)->y = PIXEL(7);
+  p->pos.y += VELOCITY(p)->y;
+  if (Collision_GetAttrAt(p->pos.x, p->pos.y + PIXEL(10))) {
+    p->pos.y = Collision_FindFloorY(p->pos.x, p->pos.y) - PIXEL(10);
+    p->mode[1] = 7, p->mode[2] = 0;
+    (&p->props)->landed = 1;
+  }
+}
+
+// リコイルロッドで突かれて, ゼロと反対の向きへ飛ばされ, 地形に当たったら倒れる
+void GyroCannon_Mode1(GyroCannon* p) {
+  if (p->mode[2] == 0) {
+    s32 dx, dy, len;
+    SetSpriteAnimation(p, MOTION(OM023_GYRO_CANNON, 0));
+    VELOCITY(p)->x = dx = p->pos.x - pZero2->pos.x;
+    VELOCITY(p)->y = dy = p->pos.y - pZero2->pos.y - PIXEL(24);
+    len = (dx >> 8) * (dx >> 8);
+    len += (dy >> 8) * (dy >> 8);
+    len = Sqrt(len);
+    if (len != 0) {
+      // FAKEMATCH(staged-store)
+      VELOCITY(p)->x = VELOCITY(p)->x / len;
+      VELOCITY(p)->y = VELOCITY(p)->y / len;
+      VELOCITY(p)->x *= 6;
+      VELOCITY(p)->y *= 6;
+    } else {
+      if (pZero2->flags & X_FLIP) {
+        VELOCITY(p)->x = PIXEL(6);
+      } else {
+        VELOCITY(p)->x = -PIXEL(6);
+      }
+      VELOCITY(p)->y = 0;
+    }
+    if (VELOCITY(p)->x > 0) {
+      SET_FACING(p, FALSE);
+    } else {
+      SET_FACING(p, TRUE);
+    }
+    (&p->props)->recoiled = 1;
+    Hitbox_SetDefs(&p->body, &sGyroCannonHitboxDefs[4]);
+    p->mode[2]++;
+  }
+  UpdateSpriteAnimation(p);
+  p->pos.x += VELOCITY(p)->x;
+  p->pos.y += VELOCITY(p)->y;
+  VELOCITY(p)->y += PIXEL(0.25);
+  if (Collision_GetAttrAt(p->pos.x + VELOCITY(p)->x, p->pos.y) || Collision_GetAttrAt(p->pos.x + VELOCITY(p)->x, p->pos.y - PIXEL(24))) {
+    SET_ENEMY_ROUTINE(p, ENTITY_DIE);
+    GyroCannon_Die(p);
+  }
+}
+
+// ゼロの方を向いて上下に揺れながら 120 フレーム浮かび, レモンを撃つ (mode 3) か爆弾を落とす (mode 5)
+void GyroCannon_Mode2(GyroCannon* p) {
+  if (p->mode[2] == 0) {
+    SetSpriteAnimation(p, MOTION(OM023_GYRO_CANNON, 0));
+    p->work[2] = 120;
+    p->mode[2]++;
+  }
+  SET_FACING(p, p->pos.x < pZero2->pos.x);
+  p->pos.y = (&p->props)->init_y + SIN(p->work[3]) * 32;
+  p->work[3]++;
+  if (p->work[2]-- == 0) {
+    if ((RANDOM(gRng) & 15) < 10) {
+      p->mode[1] = 3;
+    } else {
+      p->mode[1] = 5;
+    }
+    p->mode[2] = 0;
+  }
+}
+
+// 前へレモンを 2 発撃って 48 フレーム待つ, プロペラが無く床に着いていれば mode 0, 待ち終わったらプロペラがあれば mode 4, 無ければ mode 7 に移る
+void GyroCannon_Mode3(GyroCannon* p) {
+  if (p->mode[2] == 0) {
+    Coords32 c;
+    SetSpriteAnimation(p, MOTION(OM023_GYRO_CANNON, 3));
+    c.y = p->pos.y + PIXEL(8);
+    if (p->flags & X_FLIP) {
+      c.x = p->pos.x + PIXEL(16);
+      CreateLemon(&c, PIXEL(1.5), 0x90);
+      c.y = p->pos.y - PIXEL(5);
+      CreateLemon(&c, PIXEL(1.5), 0x70);
+    } else {
+      c.x = p->pos.x - PIXEL(16);
+      CreateLemon(&c, PIXEL(1.5), 0xEF);
+      c.y = p->pos.y - PIXEL(5);
+      CreateLemon(&c, PIXEL(1.5), 0x10);
+    }
+    PlaySound(SE_ENEMY_SHOT);
+    p->work[2] = 48;
+    p->mode[2]++;
+  }
+  if (p->link == NULL && Collision_GetAttrAt(p->pos.x, p->pos.y + PIXEL(10))) {
+    p->mode[1] = 0, p->mode[2] = 0;
+  } else if (p->work[2]-- == 0) {
+    if (p->link != NULL) {
+      p->mode[1] = 4, p->mode[2] = 0;
+    } else {
+      p->mode[1] = 7, p->mode[2] = 0;
+    }
+  }
+}
+
+// 8 フレーム待って mode 2 に戻る
+void GyroCannon_Mode4(GyroCannon* p) {
+  if (p->mode[2] == 0) {
+    SetSpriteAnimation(p, MOTION(OM023_GYRO_CANNON, 0));
+    p->work[2] = 8;
+    p->mode[2]++;
+  }
+  if (p->work[2]-- == 0) {
+    p->mode[1] = 2, p->mode[2] = 0;
+  }
+}
+
+// 8 フレーム構えてから真下へ爆弾を落とし, mode 6 に移る
+void GyroCannon_Mode5(GyroCannon* p) {
+  if (p->mode[2] == 0) {
+    SetSpriteAnimation(p, MOTION(OM023_GYRO_CANNON, 4));
+    p->work[2] = 8;
+    p->mode[2]++;
+  }
+  if (p->work[2]-- == 0) {
+    CreateProjectile8(p->pos.x, p->pos.y + PIXEL(12));
+    p->mode[1] = 6, p->mode[2] = 0;
+  }
+}
+
+// 爆弾を落としたあと 8 フレーム待って mode 2 に戻る
+void GyroCannon_Mode6(GyroCannon* p) {
+  if (p->mode[2] == 0) {
+    SetSpriteAnimation(p, MOTION(OM023_GYRO_CANNON, 5));
+    p->work[2] = 8;
+    p->mode[2]++;
+  }
+  if (p->work[2]-- == 0) {
+    p->mode[1] = 2, p->mode[2] = 0;
+  }
+}
+
+// 床に降りて 120 フレーム止まり, 床が無くなれば mode 0, 時間がたてば mode 3 に移る
+void GyroCannon_Mode7(GyroCannon* p) {
+  if (p->mode[2] == 0) {
+    SetSpriteAnimation(p, MOTION(OM023_GYRO_CANNON, 0));
+    p->work[2] = 120;
+    p->mode[2]++;
+  }
+  (&p->props)->landed = 1;
+  if (!Collision_GetAttrAt(p->pos.x, p->pos.y + PIXEL(11))) {
+    p->mode[1] = 0, p->mode[2] = 0;
+  } else if (p->work[2]-- == 0) {
+    p->mode[1] = 3, p->mode[2] = 0;
+  }
+}
+
+// 属性エフェクトが付いている間は落ち, エフェクトが消えたらプロペラが残っていれば mode 9 で浮かび直し, 無ければ mode 0 で落ちる
+void GyroCannon_Mode8(GyroCannon* p) {
+  if (p->mode[2] == 0) {
+    SetSpriteAnimation(p, MOTION(OM023_GYRO_CANNON, 0));
+    Hitbox_SetDefs(&p->body, &sGyroCannonHitboxDefs[1]);
+    VELOCITY(p)->y = 0;
+    p->mode[2]++;
+  }
+  VELOCITY(p)->y += PIXEL(0.25);
+  if (VELOCITY(p)->y > PIXEL(7)) VELOCITY(p)->y = PIXEL(7);
+  p->pos.y += VELOCITY(p)->y;
+  if (Collision_GetAttrAt(p->pos.x, p->pos.y + PIXEL(10))) {
+    p->pos.y = Collision_FindFloorY(p->pos.x, p->pos.y) - PIXEL(10);
+  }
+  if (Element_IsEffectDone((&p->props)->elfx)) {
+    (&p->props)->elfx = NULL;
+    Hitbox_SetDefs(&p->body, &sGyroCannonHitboxDefs[0]);
+    if (p->link != NULL) {
+      p->mode[1] = 9, p->mode[2] = 0;
+    } else {
+      p->mode[1] = 0, p->mode[2] = 1;
+    }
+  }
+}
+
+// 上がって置かれた高さまで戻ったら mode 2 に移る
+void GyroCannon_Mode9(GyroCannon* p) {
+  UpdateSpriteAnimation(p);
+  p->pos.y -= PIXEL(2);
+  if (p->pos.y < (&p->props)->init_y) {
+    p->pos.y = (&p->props)->init_y;
+    p->mode[1] = 2, p->mode[2] = 0;
+    p->work[3] = 127;
+  }
+}
+
+// 本体が斬られずに倒れたとき, 破片と煙を出してアイテム, スコア, ディスクの判定をして消える
+void GyroCannon_Death0(GyroCannon* p) {
+  CreateBrokenPart(&p->pos, &gGyroCannonBrokenParts[2], 0, (&p->props)->is_right | ((p->flags & X_FLIP) ? X_FLIP : 0));
+  CreateBrokenPart(&p->pos, &gGyroCannonBrokenParts[2], 0, (&p->props)->is_right | ((p->flags & X_FLIP) ? X_FLIP : 0));
+  CreateBrokenPart(&p->pos, &gGyroCannonBrokenParts[3], 0, (&p->props)->is_right | ((p->flags & X_FLIP) ? X_FLIP : 0));
+  CreateBrokenPart(&p->pos, &gGyroCannonBrokenParts[3], 0, (&p->props)->is_right | ((p->flags & X_FLIP) ? X_FLIP : 0));
+  CreateBattleVFX(BATTLE_VFX_EXPLOSION, &p->pos);
+  if (p->flags & X_FLIP) {
+    CreateBattleVFX(BATTLE_VFX_EXPLOSION_S, &p->pos);
+    CreateBattleVFX(BATTLE_VFX_EXPLOSION_S, &p->pos);
+  } else {
+    CreateBattleVFX(BATTLE_VFX_EXPLOSION_S, &p->pos);
+    CreateBattleVFX(BATTLE_VFX_EXPLOSION_S, &p->pos);
+  }
+  p->flags &= ~DISPLAY;
+  PlaySound(SE_ENEMY_EXPLODE);
+  TryDropItem(4, &p->pos);
+  if (gScore.enemyCount < 9999) gScore.enemyCount++;
+  DropEnemyDisk(p, &p->pos);
+  SET_ENEMY_ROUTINE(p, ENTITY_EXIT);
+}
+
+// 本体が斬られてプロペラが残っているとき, 斬られた姿でプロペラと一緒に昇っていき, プロペラが消えたら破片と煙を出して消える
+void GyroCannon_Death1(GyroCannon* p) {
+  if (p->mode[3] == 0) {
+    SetSpriteAnimation(p, MOTION(OM023_GYRO_CANNON, 7));
+    CreateGyroCannonDebris(&p->pos, (p->flags & X_FLIP) != 0, 1);
+    p->pos = p->link->pos;
+    p->mode[3]++;
+  }
+  UpdateSpriteAnimation(p);
+  if (p->link != NULL) {
+    if (p->link->mode[0] > ENTITY_UPDATE) {
+      p->link = NULL;
+    } else {
+      p->pos.y = (p->link->pos).y - PIXEL(2);
+    }
+  }
+  if (p->link == NULL) {
+    CreateBrokenPart(&p->pos, &gGyroCannonBrokenParts[2], 0, (&p->props)->is_right | ((p->flags & X_FLIP) ? X_FLIP : 0));
+    CreateBrokenPart(&p->pos, &gGyroCannonBrokenParts[3], 0, (&p->props)->is_right | ((p->flags & X_FLIP) ? X_FLIP : 0));
+    CreateBattleVFX(BATTLE_VFX_EXPLOSION, &p->pos);
+    if (p->flags & X_FLIP) {
+      CreateBattleVFX(BATTLE_VFX_EXPLOSION_S, &p->pos);
+    } else {
+      CreateBattleVFX(BATTLE_VFX_EXPLOSION_S, &p->pos);
+    }
+    TryDropItem(4, &p->pos);
+    PlaySound(SE_ENEMY_EXPLODE);
+    if (gScore.enemyCount < 9999) gScore.enemyCount++;
+    DropEnemyDisk(p, &p->pos);
+    SET_ENEMY_ROUTINE(p, ENTITY_EXIT);
+  }
+}
+
+// 本体が斬られて床にいるとき, 斬られた姿で 48 フレーム置かれてから破片と煙を出して消える
+static void GyroCannon_Death2(GyroCannon* p) {
+  if (p->mode[3] == 0) {
+    SetSpriteAnimation(p, MOTION(OM023_GYRO_CANNON, 8));
+    CreateGyroCannonDebris(&p->pos, (p->flags & X_FLIP) != 0, 0);
+    p->work[2] = 48;
+    p->mode[3]++;
+  }
+  UpdateSpriteAnimation(p);
+  if (p->work[2]-- == 0) {
+    CreateBrokenPart(&p->pos, &gGyroCannonBrokenParts[2], 0, (&p->props)->is_right | ((p->flags & X_FLIP) ? X_FLIP : 0));
+    CreateBrokenPart(&p->pos, &gGyroCannonBrokenParts[3], 0, (&p->props)->is_right | ((p->flags & X_FLIP) ? X_FLIP : 0));
+    CreateBattleVFX(BATTLE_VFX_EXPLOSION, &p->pos);
+    if (p->flags & X_FLIP) {
+      CreateBattleVFX(BATTLE_VFX_EXPLOSION_S, &p->pos);
+    } else {
+      CreateBattleVFX(BATTLE_VFX_EXPLOSION_S, &p->pos);
+    }
+    TryDropItem(4, &p->pos);
+    PlaySound(SE_ENEMY_EXPLODE);
+    if (gScore.enemyCount < 9999) gScore.enemyCount++;
+    DropEnemyDisk(p, &p->pos);
+    SET_ENEMY_ROUTINE(p, ENTITY_EXIT);
+  }
+}
+
+// 0x0806DF10
+static void GyroCannon_OnHit(HitboxBody* body, Coords32* r1, Coords32* r2) {
+  if (body->hitStatus & BODY_STATUS_WHITE) {
+    Entity* q = (Entity*)body->opponent->owner;
+    GyroCannon* p = (GyroCannon*)body->owner;
+    (&p->props)->is_right = q->pos.x > p->pos.x;
+  }
+}
+
+void GyroCannon_Mode0(GyroCannon* p);
+void GyroCannon_Mode1(GyroCannon* p);
+void GyroCannon_Mode2(GyroCannon* p);
+void GyroCannon_Mode3(GyroCannon* p);
+void GyroCannon_Mode4(GyroCannon* p);
+void GyroCannon_Mode5(GyroCannon* p);
+void GyroCannon_Mode6(GyroCannon* p);
+void GyroCannon_Mode7(GyroCannon* p);
+void GyroCannon_Mode8(GyroCannon* p);
+void GyroCannon_Mode9(GyroCannon* p);
+
+static const GyroCannonFunc sGyroCannonUpdates[10] = {
+    GyroCannon_Mode0,
+    GyroCannon_Mode1,
+    GyroCannon_Mode2,
+    GyroCannon_Mode3,
+    GyroCannon_Mode4,
+    GyroCannon_Mode5,
+    GyroCannon_Mode6,
+    GyroCannon_Mode7,
+    GyroCannon_Mode8,
+    GyroCannon_Mode9,
 };
-// clang-format on
 
-void gyroCannon_0806db8c(struct Enemy* p);
-void gyroCannon_0806dccc(struct Enemy* p);
-static void FUN_0806ddfc(struct Enemy* p);
+void GyroCannon_Death0(GyroCannon* p);
+void GyroCannon_Death1(GyroCannon* p);
+static void GyroCannon_Death2(GyroCannon* p);
 
-static const EnemyFunc sUpdates2[3] = {
-    gyroCannon_0806db8c,
-    gyroCannon_0806dccc,
-    FUN_0806ddfc,
+static const GyroCannonFunc sGyroCannonDeads[3] = {
+    GyroCannon_Death0,
+    GyroCannon_Death1,
+    GyroCannon_Death2,
 };
 
-static const Coords32 sElementCoord = {PIXEL(0), PIXEL(0)};
+static const Coords32 sGyroCannonElementCoord = {PIXEL(0), PIXEL(0)};
 
-// 0x083666a8
-static const struct Collision sCollisions[5] = {
+static const HitboxDef sGyroCannonHitboxDefs[5] = {
     {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      damage : 2,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {PIXEL(0), PIXEL(4), PIXEL(32), PIXEL(24)},
-    },
+     kind : HITBOX_ATTACK,
+     faction : FACTION_ENEMY,
+     damage : 2,
+     remaining : 1,
+     layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+     range : {PIXEL(0), PIXEL(4), PIXEL(32), PIXEL(24)},
+     },
     {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      LAYER(0xFFFFFFFF),
-      hitzone : 2,
-      hardness : HARDNESS_B3,
-      remaining : 0,
-      range : {PIXEL(0), PIXEL(4), PIXEL(32), PIXEL(24)},
-    },
+     kind : HITBOX_HURT,
+     faction : FACTION_ENEMY,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 2,
+     hardness : HARDNESS_B3,
+     remaining : 0,
+     range : {PIXEL(0), PIXEL(4), PIXEL(32), PIXEL(24)},
+     },
     {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      damage : 2,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {PIXEL(0), -PIXEL(20), PIXEL(32), PIXEL(8)},
-    },
+     kind : HITBOX_ATTACK,
+     faction : FACTION_ENEMY,
+     damage : 2,
+     remaining : 1,
+     layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+     range : {PIXEL(0), -PIXEL(20), PIXEL(32), PIXEL(8)},
+     },
     {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      LAYER(0xFFFFFFFF),
-      hitzone : 2,
-      hardness : HARDNESS_B3,
-      remaining : 0,
-      range : {PIXEL(0), -PIXEL(20), PIXEL(32), PIXEL(8)},
-    },
+     kind : HITBOX_HURT,
+     faction : FACTION_ENEMY,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 2,
+     hardness : HARDNESS_B3,
+     remaining : 0,
+     range : {PIXEL(0), -PIXEL(20), PIXEL(32), PIXEL(8)},
+     },
     {
-      kind : DDP,
-      faction : FACTION_NEUTRAL,
-      special : 0,
-      damage : 2,
-      remaining : 0,
-      layer : 0x00000001,
-      range : {PIXEL(0), PIXEL(4), PIXEL(32), PIXEL(24)},
-    },
-};
+     kind : HITBOX_ATTACK,
+     faction : FACTION_NEUTRAL,
+     damage : 2,
+     remaining : 0,
+     layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+     range : {PIXEL(0), PIXEL(4), PIXEL(32), PIXEL(24)},
+     },
+};  // 0x083666A8
 
-// 0x08366720
-static const struct SlashedEnemy sSlashedEnemies[4] = {
+const BrokenPartDef gGyroCannonBrokenParts[4] = {
     {
-      m : 0x170B,
-      unk_02 : {255, 17},
-      c : {0x0000, 0x0000},
-      d : {0x0100, -0x0400},
-      unk_coord_0c : {0x03FF, 0x01FF},
-      unk_10 : {0x0000, 0x0040},
-      unk_14 : {0, 0},
-    },
+     m : MOTION(OM023_GYRO_CANNON,     11),
+     lifetime : 255,
+     flags : BROKEN_PART_DIE_PUFF | BROKEN_PART_BLINK,
+     offset : {PIXEL(0), PIXEL(0)},
+     velocity : {PIXEL(1), PIXEL(-4)},
+     velocityRandMask : {0x3FF, 0x1FF},
+     accel : {PIXEL(0), PIXEL(0.25)},
+     wallCheckDist : {PIXEL(0), PIXEL(0)},
+     },
     {
-      m : 0x170C,
-      unk_02 : {255, 17},
-      c : {0x0000, 0x0000},
-      d : {0x0100, -0x0300},
-      unk_coord_0c : {0x01FF, 0x01FF},
-      unk_10 : {0x0000, 0x0040},
-      unk_14 : {0, 0},
-    },
+     m : MOTION(OM023_GYRO_CANNON,                                12),
+     lifetime : 255,
+     flags : BROKEN_PART_DIE_PUFF | BROKEN_PART_BLINK,
+     offset : {PIXEL(0), PIXEL(0)},
+     velocity : {PIXEL(1), PIXEL(-3)},
+     velocityRandMask : {0x1FF, 0x1FF},
+     accel : {PIXEL(0), PIXEL(0.25)},
+     wallCheckDist : {PIXEL(0), PIXEL(0)},
+     },
     {
-      m : 0x170D,
-      unk_02 : {255, 17},
-      c : {0x0000, 0x0000},
-      d : {0x0100, -0x0400},
-      unk_coord_0c : {0x03FF, 0x01FF},
-      unk_10 : {0x0000, 0x0040},
-      unk_14 : {0, 0},
-    },
+     m : MOTION(OM023_GYRO_CANNON,  13),
+     lifetime : 255,
+     flags : BROKEN_PART_DIE_PUFF | BROKEN_PART_BLINK,
+     offset : {PIXEL(0), PIXEL(0)},
+     velocity : {PIXEL(1), PIXEL(-4)},
+     velocityRandMask : {0x3FF, 0x1FF},
+     accel : {PIXEL(0), PIXEL(0.25)},
+     wallCheckDist : {PIXEL(0), PIXEL(0)},
+     },
     {
-      m : 0x170E,
-      unk_02 : {255, 17},
-      c : {0x0000, 0x0000},
-      d : {0x0100, -0x0300},
-      unk_coord_0c : {0x01FF, 0x01FF},
-      unk_10 : {0x0000, 0x0040},
-      unk_14 : {0, 0},
-    },
-};
+     m : MOTION(OM023_GYRO_CANNON, 14),
+     lifetime : 255,
+     flags : BROKEN_PART_DIE_PUFF | BROKEN_PART_BLINK,
+     offset : {PIXEL(0), PIXEL(0)},
+     velocity : {PIXEL(1), PIXEL(-3)},
+     velocityRandMask : {0x1FF, 0x1FF},
+     accel : {PIXEL(0), PIXEL(0.25)},
+     wallCheckDist : {PIXEL(0), PIXEL(0)},
+     },
+};  // 0x08366720

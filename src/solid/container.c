@@ -1,57 +1,58 @@
-#include "collision.h"
+#include "entity_pool.h"
 #include "global.h"
-#include "overworld.h"
-#include "physics.h"
+#include "graphics/object.h"
+#include "hitbox.h"
 #include "pickup.h"
 #include "solid.h"
 #include "vfx.h"
+#include "vfx/battle.h"
+#include "vfx/broken_part.h"
+#include "world.h"
 
 // ゼロが壊すとアイテムとかディスクが出る箱
 
-static const struct Collision sCollision;
-static const struct SlashedEnemy sSlashedEnemies[4];
-static const struct Rect sSize;
+static const HitboxDef sSolid35HitboxDef;
+static const BrokenPartDef sSolid35BrokenParts[4];
+static const Rect sSolid35Size;
 
-static void Container_Init(struct Solid* p);
-static void Solid35_Update(struct Solid* p);
-static void Solid35_Die(struct Solid* p);
+static void Container_Init(Solid* p);
+static void Solid35_Update(Solid* p);
+static void Solid35_Die(Solid* p);
 
-// clang-format off
 const SolidRoutine gContainerRoutine = {
-    [ENTITY_INIT] =      Container_Init,
-    [ENTITY_UPDATE] =    Solid35_Update,
-    [ENTITY_DIE] =       Solid35_Die,
+    [ENTITY_INIT] = Container_Init,
+    [ENTITY_UPDATE] = Solid35_Update,
+    [ENTITY_DIE] = Solid35_Die,
     [ENTITY_DISAPPEAR] = (void*)DeleteSolid,
-    [ENTITY_EXIT] =      (SolidFunc)DeleteEntity,
+    [ENTITY_EXIT] = (SolidFunc)DeleteEntity,
 };
-// clang-format on
 
-static void Container_Init(struct Solid* p) {
-  const s32 n = SM226_CRASH_CONTAINER + (p->s).work[0];
-  LOAD_STATIC_GRAPHIC(n);
+static void Container_Init(Solid* p) {
+  const s32 n = OM226_CRASH_CONTAINER + p->work[0];
+  LOAD_OBJECT_GRAPHIC(n);
 
-  InitNonAffineMotion(&p->s);
-  (p->s).flags |= DISPLAY;
-  (p->s).flags |= FLIPABLE;
-  SetSpriteAnimation(p, MOTION(SM226_CRASH_CONTAINER, 0));
-  SET_XFLIP(p, FALSE);
-  INIT_BODY(p, &sCollision, 6, NULL);
-  (p->s).flags2 |= ENTI_PHYSICS;
-  (p->s).size = &sSize;
-  (p->s).physicsAttr = SHAPE_BLOCK;
-  (p->s).coord.y = FUN_08009f6c((p->s).coord.x, (p->s).coord.y);
+  EnableSpriteAnimation_Normal(p);
+  p->flags |= DISPLAY;
+  p->flags |= FLIPABLE;
+  SetSpriteAnimation(p, MOTION(OM226_CRASH_CONTAINER, 0));
+  SET_FACING(p, FALSE);
+  INIT_BODY(p, &sSolid35HitboxDef, 6, NULL);
+  p->flags2 |= ENTI_PHYSICS;
+  p->size = &sSolid35Size;
+  p->physicsAttr = SHAPE_BLOCK;
+  p->pos.y = Collision_FindFloorY(p->pos.x, p->pos.y);
 
-  if (FUN_080098a4((p->s).coord.x - PIXEL(12), (p->s).coord.y) != 0) {
-    (p->s).coord.x += (PushoutToRight1((p->s).coord.x - PIXEL(12), (p->s).coord.y) - PIXEL(1));
+  if (Collision_GetAttrAt(p->pos.x - PIXEL(12), p->pos.y) != 0) {
+    p->pos.x += (Collision_PushOutRight(p->pos.x - PIXEL(12), p->pos.y) - PIXEL(1));
   }
-  if (FUN_080098a4((p->s).coord.x + PIXEL(12), (p->s).coord.y) != 0) {
-    (p->s).coord.x += PushoutToLeft1((p->s).coord.x + PIXEL(12), (p->s).coord.y) + PIXEL(1);
+  if (Collision_GetAttrAt(p->pos.x + PIXEL(12), p->pos.y) != 0) {
+    p->pos.x += Collision_PushOutLeft(p->pos.x + PIXEL(12), p->pos.y) + PIXEL(1);
   }
   SET_SOLID_ROUTINE(p, ENTITY_UPDATE);
   Solid35_Update(p);
 }
 
-static void Solid35_Update(struct Solid* p) {
+static void Solid35_Update(Solid* p) {
   if ((p->body).status & BODY_STATUS_DEAD) {
     SET_SOLID_ROUTINE(p, ENTITY_DIE);
     Solid35_Die(p);
@@ -60,150 +61,154 @@ static void Solid35_Update(struct Solid* p) {
   UpdateSpriteAnimation(p);
 }
 
-static void FUN_080dc434(struct Solid* p);
-static void FUN_080dc524(struct Solid* p);
+static void FUN_080dc434(Solid* p);
+static void FUN_080dc524(Solid* p);
 
-static void Solid35_Die(struct Solid* p) {
-  static const SolidFunc sDeads[2] = {
+static void Solid35_Die(Solid* p) {
+  static const SolidFunc sSolid35Deads[2] = {
       FUN_080dc434,
       FUN_080dc524,
   };
 
-  if ((p->s).mode[2] == 0) {
+  if (p->mode[2] == 0) {
     if ((p->body).status & BODY_STATUS_SLASHED) {
-      (p->s).mode[1] = 1;
+      p->mode[1] = 1;
     } else {
-      (p->s).mode[1] = 0;
+      p->mode[1] = 0;
     }
     EXIT_BODY(p);
-    (p->s).flags2 &= ~ENTI_PHYSICS;
+    p->flags2 &= ~ENTI_PHYSICS;
   }
-  (sDeads[(p->s).mode[1]])(p);
+  (sSolid35Deads[p->mode[1]])(p);
 }
 
-static void FUN_080dc434(struct Solid* p) {
-  u8 diskNo;
+static void FUN_080dc434(Solid* p) {
+  DiskNOu8 diskNo;
   Coords32 c;
 
-  c.x = (p->s).coord.x - PIXEL(4);
-  c.y = (p->s).coord.y - PIXEL(15);
-  CreateSlashedEnemy(&c, &sSlashedEnemies[0], 0, 0);
-  c.x = (p->s).coord.x + PIXEL(8);
-  c.y = (p->s).coord.y - PIXEL(15);
-  CreateSlashedEnemy(&c, &sSlashedEnemies[1], 0, 0);
-  c.x = (p->s).coord.x - PIXEL(4);
-  c.y = (p->s).coord.y + PIXEL(1);
-  CreateSlashedEnemy(&c, &sSlashedEnemies[2], 0, 0);
-  c.x = (p->s).coord.x;
-  c.y = (p->s).coord.y - PIXEL(12);
-  CreateSmoke(1, &c);
-  if ((p->s).coord.y > gOverworld.sea) {
+  c.x = p->pos.x - PIXEL(4);
+  c.y = p->pos.y - PIXEL(15);
+  CreateBrokenPart(&c, &sSolid35BrokenParts[0], 0, 0);
+  c.x = p->pos.x + PIXEL(8);
+  c.y = p->pos.y - PIXEL(15);
+  CreateBrokenPart(&c, &sSolid35BrokenParts[1], 0, 0);
+  c.x = p->pos.x - PIXEL(4);
+  c.y = p->pos.y + PIXEL(1);
+  CreateBrokenPart(&c, &sSolid35BrokenParts[2], 0, 0);
+  c.x = p->pos.x;
+  c.y = p->pos.y - PIXEL(12);
+  CreateBattleVFX(BATTLE_VFX_EXPLOSION, &c);
+  if (p->pos.y > gWorld.sea) {
     PlaySound(SE_UNK_31);
   } else {
-    PlaySound(SE_ZAKO_EXPLODE);
+    PlaySound(SE_ENEMY_EXPLODE);
   }
 
-  diskNo = (p->s).work[1];
+  diskNo = p->work[1];
   if (diskNo < 180) {
-    CreateMapDisk(diskNo, &(p->s).coord, 1);
+    CreateMapDisk(diskNo, &p->pos, 1);
   } else if (diskNo == 254) {
-    TryDropItem(4, &(p->s).coord);
+    TryDropItem(4, &p->pos);
   }
-  (p->s).flags &= ~DISPLAY;
+  p->flags &= ~DISPLAY;
   SET_SOLID_ROUTINE(p, ENTITY_EXIT);
 }
 
-static void FUN_080dc524(struct Solid* p) {
-  u8 diskNo;
+static void FUN_080dc524(Solid* p) {
+  DiskNOu8 diskNo;
   Coords32 c;
 
-  if ((p->s).mode[2] == 0) {
-    SetSpriteAnimation(p, MOTION(SM226_CRASH_CONTAINER, 2));
-    (p->s).work[2] = 32;
-    CreateSlashedEnemy(&(p->s).coord, &sSlashedEnemies[3], 0, 0);
-    (p->s).mode[2]++;
+  if (p->mode[2] == 0) {
+    SetSpriteAnimation(p, MOTION(OM226_CRASH_CONTAINER, 2));
+    p->work[2] = 32;
+    CreateBrokenPart(&p->pos, &sSolid35BrokenParts[3], 0, 0);
+    p->mode[2]++;
   }
 
   UpdateSpriteAnimation(p);
-  (p->s).work[2]--;
-  if ((p->s).work[2] == 0xFF) {
-    c.x = (p->s).coord.x + PIXEL(11);
-    c.y = (p->s).coord.y - PIXEL(9);
-    CreateSlashedEnemy(&c, &sSlashedEnemies[0], 0, 0);
-    c.x = (p->s).coord.x + PIXEL(23);
-    c.y = (p->s).coord.y - PIXEL(9);
-    CreateSlashedEnemy(&c, &sSlashedEnemies[1], 0, 0);
-    c.x = (p->s).coord.x - PIXEL(4);
-    c.y = (p->s).coord.y + PIXEL(1);
-    CreateSlashedEnemy(&c, &sSlashedEnemies[2], 0, 0);
-    c.x = (p->s).coord.x + PIXEL(10);
-    c.y = (p->s).coord.y - PIXEL(8);
-    CreateSmoke(1, &c);
-    if ((p->s).coord.y > gOverworld.sea) {
+  p->work[2]--;
+  if (p->work[2] == 0xFF) {
+    c.x = p->pos.x + PIXEL(11);
+    c.y = p->pos.y - PIXEL(9);
+    CreateBrokenPart(&c, &sSolid35BrokenParts[0], 0, 0);
+    c.x = p->pos.x + PIXEL(23);
+    c.y = p->pos.y - PIXEL(9);
+    CreateBrokenPart(&c, &sSolid35BrokenParts[1], 0, 0);
+    c.x = p->pos.x - PIXEL(4);
+    c.y = p->pos.y + PIXEL(1);
+    CreateBrokenPart(&c, &sSolid35BrokenParts[2], 0, 0);
+    c.x = p->pos.x + PIXEL(10);
+    c.y = p->pos.y - PIXEL(8);
+    CreateBattleVFX(BATTLE_VFX_EXPLOSION, &c);
+    if (p->pos.y > gWorld.sea) {
       PlaySound(SE_UNK_31);
     } else {
-      PlaySound(SE_ZAKO_EXPLODE);
+      PlaySound(SE_ENEMY_EXPLODE);
     }
 
-    diskNo = (p->s).work[1];
+    diskNo = p->work[1];
     if (diskNo < 180) {
-      CreateMapDisk(diskNo, &(p->s).coord, 1);
+      CreateMapDisk(diskNo, &p->pos, 1);
     } else if (diskNo == 254) {
-      TryDropItem(4, &(p->s).coord);
+      TryDropItem(4, &p->pos);
     }
-    (p->s).flags &= ~DISPLAY;
+    p->flags &= ~DISPLAY;
     SET_SOLID_ROUTINE(p, ENTITY_EXIT);
   }
 }
 
-static const struct Collision sCollision = {
-  kind : DRP,
+static const HitboxDef sSolid35HitboxDef = {
+  kind : HITBOX_HURT,
   faction : FACTION_ENEMY,
   damage : 0,
-  LAYER(0xFFFFFFFF),
+  attr : {hurtMask : 0xFFFFFFFF},
   hitzone : 1,
   hardness : HARDNESS_B3,
   remaining : 0,
   range : {PIXEL(0), -PIXEL(10), PIXEL(24), PIXEL(24)},
 };
 
-static const struct SlashedEnemy sSlashedEnemies[4] = {
+static const BrokenPartDef sSolid35BrokenParts[4] = {
     {
-      m : MOTION(SM226_CRASH_CONTAINER, 3),
-      unk_02 : {0xFF, 0x51},
-      c : {0, 0},
-      d : {0x180, 0xFB00},
-      unk_coord_0c : {0xFF, 0x1FF},
-      unk_10 : {0x00, 0x40},
-      unk_14 : {0x400, 0x400},
-    },
+     m : MOTION(OM226_CRASH_CONTAINER,   3),
+     lifetime : 0xFF,
+     flags : BROKEN_PART_DIE_PUFF | BROKEN_PART_BLINK | BROKEN_PART_IGNORE_METTAUR,
+     offset : {PIXEL(0), PIXEL(0)},
+     velocity : {PIXEL(1.5), PIXEL(-5)},
+     velocityRandMask : {0xFF, 0x1FF},
+     accel : {PIXEL(0), PIXEL(0.25)},
+     wallCheckDist : {PIXEL(4), PIXEL(4)},
+     },
     {
-      m : MOTION(SM226_CRASH_CONTAINER, 4),
-      unk_02 : {0xFF, 0x51},
-      c : {0, 0},
-      d : {0xFE80, 0xFB00},
-      unk_coord_0c : {0xFF, 0x1FF},
-      unk_10 : {0x00, 0x40},
-      unk_14 : {0x400, 0x400},
-    },
+     m : MOTION(OM226_CRASH_CONTAINER,                                  4),
+     lifetime : 0xFF,
+     flags : BROKEN_PART_DIE_PUFF | BROKEN_PART_BLINK | BROKEN_PART_IGNORE_METTAUR,
+     offset : {PIXEL(0), PIXEL(0)},
+     velocity : {PIXEL(-1.5), PIXEL(-5)},
+     velocityRandMask : {0xFF, 0x1FF},
+     accel : {PIXEL(0), PIXEL(0.25)},
+     wallCheckDist : {PIXEL(4), PIXEL(4)},
+     },
     {
-      m : MOTION(SM226_CRASH_CONTAINER, 5),
-      unk_02 : {0xFF, 0x51},
-      c : {0, 0},
-      d : {0x80, 0xFA00},
-      unk_coord_0c : {0xFF, 0x1FF},
-      unk_10 : {0x00, 0x40},
-      unk_14 : {0x400, 0x400},
-    },
+     m : MOTION(OM226_CRASH_CONTAINER,    5),
+     lifetime : 0xFF,
+     flags : BROKEN_PART_DIE_PUFF | BROKEN_PART_BLINK | BROKEN_PART_IGNORE_METTAUR,
+     offset : {PIXEL(0), PIXEL(0)},
+     velocity : {PIXEL(0.5), PIXEL(-6)},
+     velocityRandMask : {0xFF, 0x1FF},
+     accel : {PIXEL(0), PIXEL(0.25)},
+     wallCheckDist : {PIXEL(4), PIXEL(4)},
+     },
     {
-      m : MOTION(SM226_CRASH_CONTAINER, 1),
-      unk_02 : {0x20, 0x60},
-      c : {0, 0},
-      d : {0x100, 0x80},
-      unk_coord_0c : {0, 0},
-      unk_10 : {-8, -4},
-      unk_14 : {0, 0},
-    },
+     m : MOTION(OM226_CRASH_CONTAINER, 1),
+     lifetime : 0x20,
+     flags : BROKEN_PART_THROUGH_WALLS | BROKEN_PART_IGNORE_METTAUR,
+     offset : {PIXEL(0), PIXEL(0)},
+     velocity : {PIXEL(1), PIXEL(0.5)},
+     velocityRandMask : {0, 0},
+     accel : {PIXEL(-0.032), PIXEL(-0.016)},
+     wallCheckDist : {PIXEL(0), PIXEL(0)},
+     },
 };
 
-static const struct Rect sSize = {PIXEL(0), -PIXEL(10), PIXEL(24), PIXEL(24)};
+static const Rect sSolid35Size = {PIXEL(0), PIXEL(-10), PIXEL(24), PIXEL(24)};

@@ -1,326 +1,652 @@
-#include "collision.h"
+#include "boss/phantom.h"
+
+#include "entity_pool.h"
 #include "global.h"
+#include "hitbox.h"
 #include "projectile.h"
+#include "sound.h"
+#include "stagerun.h"
+#include "tile.h"
+#include "trig.h"
+#include "vfx/battle.h"
+#include "world.h"
 
-static void PhantomProjectile_Init(struct Projectile* p);
-static void PhantomProjectile_Update(struct Projectile* p);
-void PhantomProjectile_Die(struct Projectile* p);
+typedef struct PhantomProjectile {
+  HITBOX_ENTITY_HDR;  // 0x00
+  u8 unk_b4[16];      // 0xB4
+} PhantomProjectile;
+static_assert(sizeof(PhantomProjectile) == sizeof(Projectile));
 
-// clang-format off
+typedef void (*PhantomProjectileFunc)(PhantomProjectile*);
+static const PhantomProjectileFunc sPhantomProjKind0Mode2Steps[3];
+
+static void PhantomProj_Init(PhantomProjectile* p);
+static void PhantomProj_Update(PhantomProjectile* p);
+static void PhantomProj_Die(PhantomProjectile* p);
+
 const ProjectileRoutine gPhantomProjectileRoutine = {
-    [ENTITY_INIT] =      PhantomProjectile_Init,
-    [ENTITY_UPDATE] =    PhantomProjectile_Update,
-    [ENTITY_DIE] =       PhantomProjectile_Die,
+    [ENTITY_INIT] = (void*)PhantomProj_Init,
+    [ENTITY_UPDATE] = (void*)PhantomProj_Update,
+    [ENTITY_DIE] = (void*)PhantomProj_Die,
     [ENTITY_DISAPPEAR] = (void*)DeleteProjectile,
-    [ENTITY_EXIT] =      (ProjectileFunc)DeleteEntity,
-};
-// clang-format on
-
-static const struct Collision sCollisions[8] = {
-    {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      damage : 3,
-      atkType : 0x00,
-      comboLv : 0,
-      remaining : 0,
-      layer : 0x00000001,
-      range : {PIXEL(5), -PIXEL(5), PIXEL(10), PIXEL(10)},
-    },
-    {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      damage : 3,
-      LAYER(0xFFFFFFFF),
-      hitzone : 0,
-      remaining : 0,
-      range : {PIXEL(0), PIXEL(0), PIXEL(16), PIXEL(8)},
-    },
-    {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      damage : 5,
-      atkType : 0x00,
-      comboLv : 0,
-      remaining : 0,
-      layer : 0x00000001,
-      range : {PIXEL(0), PIXEL(0), PIXEL(24), PIXEL(8)},
-    },
-    {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      damage : 5,
-      LAYER(0xFFFFFFFF),
-      hitzone : 0,
-      remaining : 0,
-      range : {PIXEL(0), PIXEL(0), PIXEL(16), PIXEL(8)},
-    },
-    {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      damage : 5,
-      atkType : 0x00,
-      comboLv : 0,
-      remaining : 0,
-      layer : 0x00000001,
-      range : {PIXEL(0), PIXEL(0), PIXEL(20), PIXEL(20)},
-    },
-    {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      damage : 5,
-      LAYER(0xFFFFFFFF),
-      hitzone : 0,
-      remaining : 0,
-      range : {PIXEL(0), PIXEL(0), PIXEL(16), PIXEL(8)},
-    },
-    {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      damage : 4,
-      atkType : 0x00,
-      comboLv : 0,
-      remaining : 0,
-      layer : 0x00000001,
-      range : {PIXEL(0), PIXEL(0), PIXEL(16), PIXEL(16)},
-    },
-    {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      damage : 4,
-      LAYER(0xFFFFFFFF),
-      hitzone : 0,
-      remaining : 0,
-      range : {PIXEL(0), PIXEL(0), PIXEL(16), PIXEL(8)},
-    },
+    [ENTITY_EXIT] = (void*)DeleteEntity,
 };
 
-// --------------------------------------------
+static const HitboxDef sPhantomProjHitboxDefs[8] = {
+    {
+     kind : HITBOX_ATTACK,
+     faction : FACTION_ENEMY,
+     damage : 3,
+     remaining : 0,
+     layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+     range : {PIXEL(5), -PIXEL(5), PIXEL(10), PIXEL(10)},
+     },
+    {
+     kind : HITBOX_HURT,
+     faction : FACTION_ENEMY,
+     damage : 3,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 0,
+     remaining : 0,
+     range : {PIXEL(0), PIXEL(0), PIXEL(16), PIXEL(8)},
+     },
+    {
+     kind : HITBOX_ATTACK,
+     faction : FACTION_ENEMY,
+     damage : 5,
+     remaining : 0,
+     layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+     range : {PIXEL(0), PIXEL(0), PIXEL(24), PIXEL(8)},
+     },
+    {
+     kind : HITBOX_HURT,
+     faction : FACTION_ENEMY,
+     damage : 5,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 0,
+     remaining : 0,
+     range : {PIXEL(0), PIXEL(0), PIXEL(16), PIXEL(8)},
+     },
+    {
+     kind : HITBOX_ATTACK,
+     faction : FACTION_ENEMY,
+     damage : 5,
+     remaining : 0,
+     layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+     range : {PIXEL(0), PIXEL(0), PIXEL(20), PIXEL(20)},
+     },
+    {
+     kind : HITBOX_HURT,
+     faction : FACTION_ENEMY,
+     damage : 5,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 0,
+     remaining : 0,
+     range : {PIXEL(0), PIXEL(0), PIXEL(16), PIXEL(8)},
+     },
+    {
+     kind : HITBOX_ATTACK,
+     faction : FACTION_ENEMY,
+     damage : 4,
+     remaining : 0,
+     layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+     range : {PIXEL(0), PIXEL(0), PIXEL(16), PIXEL(16)},
+     },
+    {
+     kind : HITBOX_HURT,
+     faction : FACTION_ENEMY,
+     damage : 4,
+     attr : {hurtMask : 0xFFFFFFFF},
+     hitzone : 0,
+     remaining : 0,
+     range : {PIXEL(0), PIXEL(0), PIXEL(16), PIXEL(8)},
+     },
+};
 
-static void FUN_080af114(struct Projectile* p);
-static void FUN_080af1b4(struct Projectile* p);
-static void FUN_080af214(struct Projectile* p);
-static void FUN_080af250(struct Projectile* p);
-void FUN_080af70c(struct Projectile* p);
-static void FUN_080af2b0(struct Projectile* p);
+static void PhantomProj_InitKind0(PhantomProjectile* p);
+static void PhantomProj_InitKind1(PhantomProjectile* p);
+static void PhantomProj_InitKind2(PhantomProjectile* p);
+static void PhantomProj_InitKind3(PhantomProjectile* p);
+static void PhantomProj_InitKind4(PhantomProjectile* p);
+static void PhantomProj_InitKind5(PhantomProjectile* p);
 
-static void PhantomProjectile_Init(struct Projectile* p) {
-  // clang-format off
-  static const ProjectileFunc sInitializers[6] = {
-    FUN_080af114,
-    FUN_080af1b4,
-    FUN_080af214,
-    FUN_080af250,
-    FUN_080af70c,
-    FUN_080af2b0,
+static void PhantomProj_Init(PhantomProjectile* p) {
+  static const PhantomProjectileFunc sPhantomProjInits[6] = {
+      PhantomProj_InitKind0,
+      PhantomProj_InitKind1,
+      PhantomProj_InitKind2,
+      PhantomProj_InitKind3,
+      PhantomProj_InitKind4,
+      PhantomProj_InitKind5,
   };
-  // clang-format on
-  (sInitializers[(p->s).work[0]])(p);
+  (sPhantomProjInits[p->work[0]])(p);
 }
 
-NAKED static void FUN_080af114(struct Projectile* p) {
-  asm(".syntax unified\n\
-	push {r4, lr}\n\
-	adds r4, r0, #0\n\
-	ldr r1, [r4, #0x28]\n\
-	ldrb r0, [r1, #0xc]\n\
-	cmp r0, #1\n\
-	bls _080AF15C\n\
-	ldrb r1, [r4, #0xa]\n\
-	movs r0, #0xfe\n\
-	ands r0, r1\n\
-	movs r2, #0\n\
-	movs r1, #0xfd\n\
-	ands r0, r1\n\
-	strb r0, [r4, #0xa]\n\
-	adds r0, r4, #0\n\
-	adds r0, #0x8c\n\
-	str r2, [r0]\n\
-	adds r0, #4\n\
-	str r2, [r0]\n\
-	adds r0, #4\n\
-	strb r2, [r0]\n\
-	ldrb r1, [r4, #0xa]\n\
-	movs r0, #0xfb\n\
-	ands r0, r1\n\
-	strb r0, [r4, #0xa]\n\
-	ldr r1, _080AF158 @ =gProjectileFnTable\n\
-	ldrb r0, [r4, #9]\n\
-	lsls r0, r0, #2\n\
-	adds r0, r0, r1\n\
-	movs r1, #3\n\
-	str r1, [r4, #0xc]\n\
-	ldr r0, [r0]\n\
-	ldr r0, [r0, #0xc]\n\
-	str r0, [r4, #0x14]\n\
-	b _080AF1A2\n\
-	.align 2, 0\n\
-_080AF158: .4byte gProjectileFnTable\n\
-_080AF15C:\n\
-	ldrh r1, [r1, #0xe]\n\
-	ldr r0, _080AF1A8 @ =0x00000101\n\
-	cmp r1, r0\n\
-	bne _080AF1A2\n\
-	ldr r1, _080AF1AC @ =gProjectileFnTable\n\
-	ldrb r0, [r4, #9]\n\
-	lsls r0, r0, #2\n\
-	adds r0, r0, r1\n\
-	movs r1, #1\n\
-	str r1, [r4, #0xc]\n\
-	ldr r0, [r0]\n\
-	ldr r0, [r0, #4]\n\
-	str r0, [r4, #0x14]\n\
-	movs r0, #0\n\
-	strb r0, [r4, #0xd]\n\
-	adds r0, r4, #0\n\
-	bl InitNonAffineMotion\n\
-	adds r1, r4, #0\n\
-	adds r1, #0x25\n\
-	movs r0, #0x19\n\
-	strb r0, [r1]\n\
-	ldrb r0, [r4, #0xa]\n\
-	movs r1, #1\n\
-	orrs r0, r1\n\
-	movs r1, #2\n\
-	orrs r0, r1\n\
-	strb r0, [r4, #0xa]\n\
-	ldr r1, _080AF1B0 @ =0x00008603\n\
-	adds r0, r4, #0\n\
-	bl SetMotion\n\
-	adds r0, r4, #0\n\
-	bl PhantomProjectile_Update\n\
-_080AF1A2:\n\
-	pop {r4}\n\
-	pop {r0}\n\
-	bx r0\n\
-	.align 2, 0\n\
-_080AF1A8: .4byte 0x00000101\n\
-_080AF1AC: .4byte gProjectileFnTable\n\
-_080AF1B0: .4byte 0x00008603\n\
- .syntax divided\n");
+static void PhantomProj_InitKind0(PhantomProjectile* p) {
+  if ((p->owner)->mode[0] > 1) {
+    p->flags &= ~DISPLAY;
+    p->flags &= ~FLIPABLE;
+    EXIT_BODY(p);
+    SET_PROJECTILE_ROUTINE(p, ENTITY_DISAPPEAR);
+  } else if (*((u16*)&(p->owner)->mode[2]) == 0x101) {
+    SET_PROJECTILE_ROUTINE(p, ENTITY_UPDATE);
+    p->mode[1] = 0;
+    EnableSpriteAnimation_Normal(p);
+    p->renderPrio = 25;
+    p->flags |= DISPLAY;
+    p->flags |= FLIPABLE;
+    SetSpriteAnimation(p, MOTION(OM134_NINJA_STAR, 3));
+    PhantomProj_Update(p);
+  }
 }
 
-static void FUN_080af1b4(struct Projectile* p) {
-  INIT_BODY(p, &sCollisions[0], 0, NULL);
+static void PhantomProj_InitKind1(PhantomProjectile* p) {
+  INIT_BODY(p, &sPhantomProjHitboxDefs[0], 0, NULL);
   SET_PROJECTILE_ROUTINE(p, ENTITY_UPDATE);
-  (p->s).mode[1] = 0;
-  InitRotatableMotion(&p->s);
-  (p->s).flags |= DISPLAY;
-  (p->s).flags |= FLIPABLE;
-  PhantomProjectile_Update(p);
+  p->mode[1] = 0;
+  EnableSpriteAnimation_Rotatable(p);
+  p->flags |= DISPLAY;
+  p->flags |= FLIPABLE;
+  PhantomProj_Update(p);
 }
 
-static void FUN_080af214(struct Projectile* p) {
+static void PhantomProj_InitKind2(PhantomProjectile* p) {
   SET_PROJECTILE_ROUTINE(p, ENTITY_UPDATE);
-  (p->s).mode[1] = 0;
-  InitRotatableMotion(&p->s);
-  (p->s).flags |= DISPLAY;
-  (p->s).flags |= FLIPABLE;
-  PhantomProjectile_Update(p);
+  p->mode[1] = 0;
+  EnableSpriteAnimation_Rotatable(p);
+  p->flags |= DISPLAY;
+  p->flags |= FLIPABLE;
+  PhantomProj_Update(p);
 }
 
-static void FUN_080af250(struct Projectile* p) {
-  INIT_BODY(p, &sCollisions[4], 0, NULL);
+static void PhantomProj_InitKind3(PhantomProjectile* p) {
+  INIT_BODY(p, &sPhantomProjHitboxDefs[4], 0, NULL);
   SET_PROJECTILE_ROUTINE(p, ENTITY_UPDATE);
-  (p->s).mode[1] = 0;
-  InitNonAffineMotion(&p->s);
-  (p->s).flags |= DISPLAY;
-  (p->s).flags |= FLIPABLE;
-  PhantomProjectile_Update(p);
+  p->mode[1] = 0;
+  EnableSpriteAnimation_Normal(p);
+  p->flags |= DISPLAY;
+  p->flags |= FLIPABLE;
+  PhantomProj_Update(p);
 }
 
-static void FUN_080af2b0(struct Projectile* p) {
-  INIT_BODY(p, &sCollisions[6], 0, NULL);
+static void PhantomProj_InitKind5(PhantomProjectile* p) {
+  INIT_BODY(p, &sPhantomProjHitboxDefs[6], 0, NULL);
   SET_PROJECTILE_ROUTINE(p, ENTITY_UPDATE);
-  (p->s).flags &= ~DISPLAY;
-  (p->s).flags |= FLIPABLE;
-  PhantomProjectile_Update(p);
+  p->flags &= ~DISPLAY;
+  p->flags |= FLIPABLE;
+  PhantomProj_Update(p);
 }
 
-// --------------------------------------------
+static void PhantomProj_UpdateKind0(PhantomProjectile* p);
+static void PhantomProj_UpdateKind1(PhantomProjectile* p);
+void PhantomProj_UpdateKind2(PhantomProjectile* p);
+PhantomProjectile* CreatePhantomKunai(Coords32*, s32, u8, u8);
 
-static void FUN_080af32c(struct Projectile* p);
-void FUN_080af61c(struct Projectile* p);
-void FUN_080af8b0(struct Projectile* p);
-void FUN_080af9b0(struct Projectile* p);
-void FUN_080af748(struct Projectile* p);
-void FUN_080afb1c(struct Projectile* p);
+void PhantomProj_UpdateKind3(PhantomProjectile* p);
+void PhantomProj_UpdateKind4(PhantomProjectile* p);
+static void PhantomProj_UpdateKind5(PhantomProjectile* p);
 
-static void PhantomProjectile_Update(struct Projectile* p) {
-  // clang-format off
-  static const ProjectileFunc sUpdates[6] = {
-    FUN_080af32c,
-    FUN_080af61c,
-    FUN_080af8b0,
-    FUN_080af9b0,
-    FUN_080af748,
-    FUN_080afb1c,
+static void PhantomProj_Update(PhantomProjectile* p) {
+  static const PhantomProjectileFunc sPhantomProjUpdates[6] = {
+      PhantomProj_UpdateKind0,
+      PhantomProj_UpdateKind1,
+      PhantomProj_UpdateKind2,
+      PhantomProj_UpdateKind3,
+      PhantomProj_UpdateKind4,
+      PhantomProj_UpdateKind5,
   };
-  // clang-format on
-  (sUpdates[(p->s).work[0]])(p);
+  (sPhantomProjUpdates[p->work[0]])(p);
   UpdateSpriteAnimation(p);
 }
 
-void FUN_080af368(struct Projectile* p);
-void FUN_080af3ec(struct Projectile* p);
-void FUN_080af46c(struct Projectile* p);
+static void PhantomProj_Kind0Mode0(PhantomProjectile* p);
+static void PhantomProj_Kind0Mode1(PhantomProjectile* p);
+static void PhantomProj_Kind0Mode2(PhantomProjectile* p);
 
-static void FUN_080af32c(struct Projectile* p) {
-  static const ProjectileFunc PTR_ARRAY_0836d418[3] = {
-      FUN_080af368,
-      FUN_080af3ec,
-      FUN_080af46c,
+static void PhantomProj_UpdateKind0(PhantomProjectile* p) {
+  static const PhantomProjectileFunc sPhantomProjKind0Modes[3] = {
+      PhantomProj_Kind0Mode0,
+      PhantomProj_Kind0Mode1,
+      PhantomProj_Kind0Mode2,
   };
 
-  if (((p->s).unk_28)->mode[0] >= 2) {
+  if ((p->owner)->mode[0] >= 2) {
     SET_PROJECTILE_ROUTINE(p, ENTITY_DIE);
     return;
   }
-  (PTR_ARRAY_0836d418[(p->s).mode[1]])(p);
+  (sPhantomProjKind0Modes[p->mode[1]])(p);
 }
 
-INCASM("asm/projectile/phantom.inc");
+static const PhantomProjectileFunc sPhantomProjKind1Modes[2];
+static const PhantomProjectileFunc sPhantomProjKind4Modes[2];
+static const PhantomProjectileFunc sPhantomProjKind2Modes[3];
+static const PhantomProjectileFunc sPhantomProjKind3Modes[2];
 
-void FUN_080af518(struct Projectile* p);
-void FUN_080af5cc(struct Projectile* p);
-void FUN_080af5f4(struct Projectile* p);
+bool8 PhantomProj_MoveShurikenStraight(Entity* e, Coords32* a, Coords32* b, Coords32* c);
 
-static const ProjectileFunc PTR_ARRAY_0836d424[3] = {
-    FUN_080af518,
-    FUN_080af5cc,
-    FUN_080af5f4,
+static void PhantomProj_Kind0Mode0(PhantomProjectile* p) {
+  s32 x = (p->owner->pos).x;
+  s32 y = (p->owner->pos).y;
+  s32 flip = (p->owner->flags >> 4) & 1;
+  s32 dir;
+  SET_FACING(p, flip);
+  dir = -1;
+  if (!flip) {
+    dir = 1;
+  }
+  p->pos.x = x + dir * PIXEL(16);
+  p->pos.y = y - PIXEL(28);
+  if (IsSpriteAnimEnd(p)) {
+    p->mode[1] = 1;
+    SetSpriteAnimation(p, MOTION(OM134_NINJA_STAR, 1));
+  }
+}
+
+static void PhantomProj_Kind0Mode1(PhantomProjectile* p) {
+  s32 x, y, flip, dir;
+  if (p->owner->mode[3] > 2) {
+    p->mode[1] = 2, p->mode[2] = 0;
+    PhantomProj_Kind0Mode2(p);
+    return;
+  }
+  x = (p->owner->pos).x;
+  y = (p->owner->pos).y;
+  flip = (p->owner->flags >> 4) & 1;
+  SET_FACING(p, flip);
+  dir = -1;
+  if (!flip) {
+    dir = 1;
+  }
+  p->pos.x = x + dir * PIXEL(14);
+  p->pos.y = y - PIXEL(23);
+}
+
+static void PhantomProj_Kind0Mode2(PhantomProjectile* p) {
+  Entity* q = p->owner;
+  if (q->mode[0] >= ENTITY_DIE) {
+    SET_PROJECTILE_ROUTINE(p, ENTITY_DIE);
+    return;
+  }
+  (sPhantomProjKind0Mode2Steps[p->mode[2]])(p);
+  if ((q->link == (Entity*)p) && (q->mode[2] <= 4)) {
+    if (q->mode[2] == 4) {
+      q->pos = p->pos;
+    }
+  } else if (Camera_GetDistance(CAM, &p->pos) > PIXEL(32)) {
+    p->flags &= ~DISPLAY;
+    p->flags &= ~FLIPABLE;
+    EXIT_BODY(p);
+    SET_PROJECTILE_ROUTINE(p, ENTITY_DISAPPEAR);
+  }
+}
+
+// 大手裏剣を親の向いている側へ投げ始める
+// 残差はレジスタ割当のみ (mode[2] の 1 と & 1 の共有, dir の写し, x/y の置き場), 命令数 +5
+// 試済: 三項演算子, bool8 の flip, 親を局所変数に受ける, 未: Tier C の宣言順
+NON_MATCH void PhantomProj_Kind0Mode2Step0(PhantomProjectile* p) {
+#ifdef NONMATCHING_C
+  s32 x, y, flip, dir;
+  INIT_BODY(p, &sPhantomProjHitboxDefs[2], 0, NULL);
+  p->mode[2] = 1;
+  SetSpriteAnimation(p, MOTION(OM134_NINJA_STAR, 0));
+  x = (p->owner->pos).x;
+  y = (p->owner->pos).y;
+  flip = (p->owner->flags >> 4) & 1;
+  SET_FACING(p, !flip);
+  dir = flip ? 1 : -1;
+  p->pos.x = x + dir * PIXEL(33);
+  p->pos.y = y - PIXEL(14);
+  VELOCITY(p)->x = dir * PIXEL(4);
+  VELOCITY(p)->y = 0;
+  UNK_COORD(p)->x = dir * -PIXEL(0.25);
+#else
+  INCFUNC("asm/func/PhantomProj_Kind0Mode2Step0.inc");
+#endif
+}
+
+void PhantomProj_Kind0Mode2Step1(PhantomProjectile* p) {
+  if (PhantomProj_MoveShurikenStraight(p->owner, &p->pos, VELOCITY(p), UNK_COORD(p))) {
+    p->mode[2] = 2;
+  }
+}
+
+bool8 PhantomProj_MoveShurikenSwing(Entity* e, Coords32* a, Coords32* b, Coords32* c);
+
+void PhantomProj_Kind0Mode2Step2(PhantomProjectile* p) {
+  if (PhantomProj_MoveShurikenSwing(p->owner, &p->pos, VELOCITY(p), UNK_COORD(p))) {
+    p->mode[2] = 1;
+  }
+}
+
+static void PhantomProj_UpdateKind1(PhantomProjectile* p) { (sPhantomProjKind1Modes[p->mode[1]])(p); }
+
+static void PhantomProj_Kind1Mode1(PhantomProjectile* p);
+
+void PhantomProj_Kind1Mode0(PhantomProjectile* p) {
+  SetSpriteAnimation(p, MOTION(OM134_NINJA_STAR, 5));
+  p->angle = p->work[2] + 0x20;
+  p->mode[1] = 1;
+  PhantomProj_Kind1Mode1(p);
+}
+
+static void PhantomProj_Kind1Mode1(PhantomProjectile* p) {
+  p->pos.x += VELOCITY(p)->x;
+  p->pos.y += VELOCITY(p)->y;
+  if (p->work[1] != 0) {
+    s32 dx = COS(p->work[2]) * 8;
+    s32 dy = SIN(p->work[2]) * 8;
+    if (Collision_GetAttrAt(p->pos.x + dx, p->pos.y + dy)) {
+      PlaySound(SE_PHANTOM_SE);
+      p->work[0] = 4;
+      p->mode[1] = 0;
+    }
+  }
+  if (Camera_GetDistance(CAM, &p->pos) > PIXEL(96)) {
+    p->flags &= ~DISPLAY;
+    p->flags &= ~FLIPABLE;
+    EXIT_BODY(p);
+    SET_PROJECTILE_ROUTINE(p, ENTITY_DISAPPEAR);
+  }
+}
+
+static void PhantomProj_InitKind4(PhantomProjectile* p) {
+  EXIT_BODY(p);
+  SET_PROJECTILE_ROUTINE(p, ENTITY_UPDATE);
+  p->mode[1] = 0;
+  PhantomProj_Update(p);
+}
+
+static void PhantomProj_Kind4Mode1(PhantomProjectile* p);
+
+void PhantomProj_UpdateKind4(PhantomProjectile* p) { (sPhantomProjKind4Modes[p->mode[1]])(p); }
+
+static void PhantomProj_Kind4Mode0(PhantomProjectile* p) {
+  EXIT_BODY(p);
+  SetSpriteAnimation(p, MOTION(OM134_NINJA_STAR, 5));
+  p->angle = p->work[2] + 0x20;
+  VELOCITY(p)->y -= PIXEL(6);
+  p->work[3] = 28;
+  p->mode[1] = 1;
+  PhantomProj_Kind4Mode1(p);
+}
+
+// 壁に刺さったクナイ, 点滅しながら跳ねて転がり消える
+static void PhantomProj_Kind4Mode1(PhantomProjectile* p) {
+  s32 dx, dy, push;
+  if ((--p->work[3] >> 1) & 1) {
+    p->flags &= ~DISPLAY;
+  } else {
+    p->flags |= DISPLAY;
+  }
+  if (p->work[3] == 0) {
+    p->flags &= ~DISPLAY;
+    p->flags &= ~FLIPABLE;
+    EXIT_BODY(p);
+    SET_PROJECTILE_ROUTINE(p, ENTITY_DISAPPEAR);
+    return;
+  }
+  VELOCITY(p)->y += PIXEL(0.25);
+  if (VELOCITY(p)->y > PIXEL(7)) {
+    VELOCITY(p)->y = PIXEL(7);
+  }
+  p->pos.x += VELOCITY(p)->x;
+  p->pos.y += VELOCITY(p)->y;
+  dx = COS(p->work[2]) * 8;
+  dy = SIN(p->work[2]) * 8;
+  push = Collision_PushOutUp(p->pos.x + dx, p->pos.y + dy);
+  if (push < 0) {
+    PlaySound(SE_PHANTOM_SE);
+    p->pos.y += push;
+    VELOCITY(p)->y = Q8_MUL(VELOCITY(p)->y, Q8(-0.9));
+  }
+  p->work[2] += (VELOCITY(p)->x > 0) ? 8 : -8;
+  p->angle = p->work[2] + 0x20;
+}
+
+void PhantomProj_UpdateKind2(PhantomProjectile* p) { (sPhantomProjKind2Modes[p->mode[1]])(p); }
+
+static void PhantomProj_Kind2Mode1(PhantomProjectile* p);
+
+void PhantomProj_Kind2Mode0(PhantomProjectile* p) {
+  SetSpriteAnimation(p, MOTION(OM134_NINJA_STAR, 5));
+  p->mode[1] = 1;
+  PhantomProj_Kind2Mode1(p);
+}
+
+// 十字手裏剣の刃, 中心の周りを回りながら付いていく
+static void PhantomProj_Kind2Mode1(PhantomProjectile* p) {
+  Entity* q = p->owner;
+  if (q->mode[0] >= ENTITY_DIE) {
+    p->flags &= ~DISPLAY;
+    p->flags &= ~FLIPABLE;
+    EXIT_BODY(p);
+    SET_PROJECTILE_ROUTINE(p, ENTITY_DISAPPEAR);
+    return;
+  }
+  // FAKEMATCH(staged-store)
+  p->pos.x = q->pos.x;
+  p->pos.x += COS(p->work[2]) * 8;
+  p->pos.y = q->pos.y;
+  p->pos.y += SIN(p->work[2]) * 8;
+  p->angle = p->work[2] + 0x20;
+  p->work[2] += 8;
+  if (Camera_GetDistance(CAM, &p->pos) > PIXEL(96)) {
+    p->flags &= ~DISPLAY;
+    p->flags &= ~FLIPABLE;
+    EXIT_BODY(p);
+    SET_PROJECTILE_ROUTINE(p, ENTITY_DISAPPEAR);
+  }
+}
+
+void PhantomProj_Kind2Mode2(PhantomProjectile* p) {}
+
+void PhantomProj_UpdateKind3(PhantomProjectile* p) { (sPhantomProjKind3Modes[p->mode[1]])(p); }
+
+static void PhantomProj_Kind3Mode1(PhantomProjectile* p);
+
+void PhantomProj_Kind3Mode0(PhantomProjectile* p) {
+  SetSpriteAnimation(p, MOTION(OM134_NINJA_STAR, 2));
+  p->angle = p->work[2] + 0x20;
+  p->mode[1] = 1;
+  p->work[3] = 0;
+  PhantomProj_Kind3Mode1(p);
+}
+
+// 十字手裏剣, 飛びながら一定間隔で四方にクナイを撒き, 地形に当たると消える
+static void PhantomProj_Kind3Mode1(PhantomProjectile* p) {
+  p->pos.x += VELOCITY(p)->x;
+  p->pos.y += VELOCITY(p)->y;
+  if (p->work[3] % 10 == 0) {
+    s32 i;
+    for (i = 0; i < 4; i++) {
+      u8 angle = p->work[3] * 16 + i * 64;
+      Coords32 c = p->pos;
+      c.x += COS(angle) * 8;
+      c.y += SIN(angle) * 8;
+      CreatePhantomKunai(&c, PIXEL(3.75), angle, 0);
+    }
+  }
+  p->work[3]++;
+  if (Collision_GetAttrAt(p->pos.x, p->pos.y + PIXEL(8))) {
+    PlaySound(SE_PHANTOM_SE);
+    p->flags &= ~DISPLAY;
+    p->flags &= ~FLIPABLE;
+    EXIT_BODY(p);
+    SET_PROJECTILE_ROUTINE(p, ENTITY_DISAPPEAR);
+  }
+  if (Camera_GetDistance(CAM, &p->pos) > PIXEL(96)) {
+    p->flags &= ~DISPLAY;
+    p->flags &= ~FLIPABLE;
+    EXIT_BODY(p);
+    SET_PROJECTILE_ROUTINE(p, ENTITY_DISAPPEAR);
+  }
+}
+
+static void PhantomProj_UpdateKind5(PhantomProjectile* p) {
+  if (p->owner->mode[0] >= ENTITY_DIE) {
+    p->flags &= ~DISPLAY;
+    p->flags &= ~FLIPABLE;
+    EXIT_BODY(p);
+    SET_PROJECTILE_ROUTINE(p, ENTITY_DISAPPEAR);
+  }
+}
+
+static void PhantomProj_Die(PhantomProjectile* p) {
+  SET_PROJECTILE_ROUTINE(p, ENTITY_EXIT);
+  CreateBattleVFX(BATTLE_VFX_EXPLOSION, &p->pos);
+  EXIT_BODY(p);
+  p->flags &= ~DISPLAY;
+}
+
+PhantomProjectile* CreatePhantomProj(Entity* parent, u8 kind) {
+  PhantomProjectile* p = AllocEntityFirst(gProjectileHeaderPtr);
+  if (p != NULL) {
+    p->renderPrio = 8;
+    INIT_PROJECTILE_ROUTINE(p, PROJ_40);
+    p->work[0] = kind;
+    p->owner = parent;
+  }
+  return p;
+}
+
+PhantomProjectile* CreatePhantomKunai(Coords32* c, s32 speed, u8 angle, u8 a3) {
+  PhantomProjectile* p = AllocEntityFirst(gProjectileHeaderPtr);
+  if (p != NULL) {
+    p->renderPrio = 8;
+    INIT_PROJECTILE_ROUTINE(p, PROJ_40);
+    p->work[0] = 1;
+    p->pos = *c;
+    VELOCITY(p)->x = Q8_MUL(COS(angle), speed);
+    VELOCITY(p)->y = Q8_MUL(SIN(angle), speed);
+    p->work[2] = angle;
+    p->work[1] = a3;
+  }
+  return p;
+}
+
+static PhantomProjectile* CreatePhantomCrossShurikenBlade(Entity* parent, u8 n) {
+  PhantomProjectile* p = AllocEntityLast(gProjectileHeaderPtr);
+  if (p != NULL) {
+    p->renderPrio = 8;
+    INIT_PROJECTILE_ROUTINE(p, PROJ_40);
+    p->work[0] = 2;
+    p->work[2] = n;
+    p->owner = parent;
+  }
+  return p;
+}
+
+PhantomProjectile* CreatePhantomCrossShuriken(Coords32* c, s32 speed, u8 angle) {
+  PhantomProjectile* p = AllocEntityFirst(gProjectileHeaderPtr);
+  if (p != NULL) {
+    p->renderPrio = 8;
+    INIT_PROJECTILE_ROUTINE(p, PROJ_40);
+    p->work[0] = 3;
+    p->pos = *c;
+    VELOCITY(p)->x = Q8_MUL(COS(angle), speed);
+    VELOCITY(p)->y = Q8_MUL(SIN(angle), speed);
+    p->work[2] = angle;
+    CreatePhantomCrossShurikenBlade((Entity*)p, 0x00);
+    CreatePhantomCrossShurikenBlade((Entity*)p, 0x40);
+    CreatePhantomCrossShurikenBlade((Entity*)p, 0x80);
+    CreatePhantomCrossShurikenBlade((Entity*)p, 0xC0);
+  }
+  return p;
+}
+
+PhantomProjectile* CreatePhantomBlastHitbox(Entity* parent) {
+  PhantomProjectile* p = AllocEntityFirst(gProjectileHeaderPtr);
+  if (p != NULL) {
+    p->renderPrio = 8;
+    INIT_PROJECTILE_ROUTINE(p, PROJ_40);
+    p->work[0] = 5;
+    p->owner = parent;
+  }
+  return p;
+}
+
+// 手裏剣をまっすぐ動かし, 部屋の端を越えて外向きに進んでいたら TRUE
+// 残差は x と差のレジスタ割当だけ (2 hunk, 命令数 -1)
+// 原典は x - PIXEL(38) を先に作ってから arenaLeft を引く, x - PIXEL(38) - arenaLeft と書いても x - (arenaLeft + PIXEL(38)) に畳まれる
+// 試済: 局所変数に受ける, 端の座標の足し方, 未: x を a->x から読み直す書き方
+NON_MATCH bool8 PhantomProj_MoveShurikenStraight(Entity* e, Coords32* a, Coords32* b, Coords32* c) {
+#ifdef NONMATCHING_C
+  s32 dx = b->x;
+  s32 x = a->x + dx;
+  u32 limit;
+  s32 d;
+  a->x = x;
+  a->y += b->y;
+  limit = ((BossPhantom*)e)->arenaWidth - PIXEL(76);
+  d = x - (((BossPhantom*)e)->arenaLeft + PIXEL(38));
+  if ((d > limit) && (d * dx > 0)) {
+    return TRUE;
+  }
+  return FALSE;
+#else
+  INCFUNC("asm/func/PhantomProj_MoveShurikenStraight.inc");
+#endif
+}
+
+bool8 PhantomProj_MoveShurikenSwing(Entity* e, Coords32* a, Coords32* b, Coords32* c) {
+  s32 ax = c->x;
+  s32 vx = b->x + ax;
+  s32 vy;
+  b->x = vx;
+  vy = b->y;
+  if (vy > -128) {
+    vy -= 8;
+    b->y = vy;
+  }
+  a->x += vx;
+  a->y += vy;
+  if (!((vx >= -0x3FF) && (vx <= 0x3FF))) {
+    c->x = -ax;
+    return TRUE;
+  }
+  return FALSE;
+}
+
+void PhantomProj_Kind0Mode2Step0(PhantomProjectile* p);
+void PhantomProj_Kind0Mode2Step1(PhantomProjectile* p);
+void PhantomProj_Kind0Mode2Step2(PhantomProjectile* p);
+
+static const PhantomProjectileFunc sPhantomProjKind0Mode2Steps[3] = {
+    PhantomProj_Kind0Mode2Step0,
+    PhantomProj_Kind0Mode2Step1,
+    PhantomProj_Kind0Mode2Step2,
 };
 
-void FUN_080af634(struct Projectile* p);
-void FUN_080af65c(struct Projectile* p);
+void PhantomProj_Kind1Mode0(PhantomProjectile* p);
+static void PhantomProj_Kind1Mode1(PhantomProjectile* p);
 
-static const ProjectileFunc PTR_ARRAY_0836d430[2] = {
-    FUN_080af634,
-    FUN_080af65c,
+static const PhantomProjectileFunc sPhantomProjKind1Modes[2] = {
+    PhantomProj_Kind1Mode0,
+    PhantomProj_Kind1Mode1,
 };
 
-void FUN_080af760(struct Projectile* p);
-void FUN_080af7b0(struct Projectile* p);
+static void PhantomProj_Kind4Mode0(PhantomProjectile* p);
+static void PhantomProj_Kind4Mode1(PhantomProjectile* p);
 
-static const ProjectileFunc PTR_ARRAY_0836d438[2] = {
-    FUN_080af760,
-    FUN_080af7b0,
+static const PhantomProjectileFunc sPhantomProjKind4Modes[2] = {
+    PhantomProj_Kind4Mode0,
+    PhantomProj_Kind4Mode1,
 };
 
-void FUN_080af8c8(struct Projectile* p);
-void FUN_080af8e8(struct Projectile* p);
-void nop_080af9ac(struct Projectile* p);
+void PhantomProj_Kind2Mode0(PhantomProjectile* p);
+static void PhantomProj_Kind2Mode1(PhantomProjectile* p);
+void PhantomProj_Kind2Mode2(PhantomProjectile* p);
 
-static const ProjectileFunc PTR_ARRAY_0836d440[3] = {
-    FUN_080af8c8,
-    FUN_080af8e8,
-    nop_080af9ac,
+static const PhantomProjectileFunc sPhantomProjKind2Modes[3] = {
+    PhantomProj_Kind2Mode0,
+    PhantomProj_Kind2Mode1,
+    PhantomProj_Kind2Mode2,
 };
 
-void FUN_080af9c8(struct Projectile* p);
-void FUN_080af9f4(struct Projectile* p);
+void PhantomProj_Kind3Mode0(PhantomProjectile* p);
+static void PhantomProj_Kind3Mode1(PhantomProjectile* p);
 
-static const ProjectileFunc PTR_ARRAY_0836d44c[2] = {
-    FUN_080af9c8,
-    FUN_080af9f4,
+static const PhantomProjectileFunc sPhantomProjKind3Modes[2] = {
+    PhantomProj_Kind3Mode0,
+    PhantomProj_Kind3Mode1,
 };

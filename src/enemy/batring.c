@@ -1,272 +1,131 @@
-#include "collision.h"
+#include "element.h"
 #include "enemy.h"
+#include "entity_pool.h"
 #include "global.h"
+#include "hitbox.h"
+#include "mod.h"
+#include "player.h"
+#include "progress.h"
+#include "random.h"
+#include "score.h"
 #include "vfx.h"
-#include "zero.h"
+#include "vfx/battle.h"
+#include "world.h"
 
-bool8 batring_08068130(struct Enemy* p);
+// x が lo 以上 hi 未満かを, 符号なしの 1 回の比較で調べる
+// 幅は hi - lo のまま渡す (2 * 距離 の定数に書き直すと, 比べる値が 1 小さく正規化されて一致しない)
+#define IN_RANGE(x, lo, hi) ((u32)((x) - (lo)) < (u32)((hi) - (lo)))
 
-static const Coords32 sElementCoord;
+typedef struct Batring {
+  HITBOX_ENTITY_HDR;  // 0x00
+  s32 initX;          // 0xB4
+  u8 xflip;           // 0xB8, 向き (X_FLIP を立てるか)
+  u8 unk_b9;          // 0xB9
+  u8 hitSide;         // 0xBA, シールドブーメランなどで倒されたときの攻撃の来た側, 0xFF: 右, 0xFE: 左
+  u8 unk_bb;          // 0xBB
+  Entity* elfx;       // 0xBC, 属性攻撃を受けたときのエフェクト
+  u8 elementHit;      // 0xC0, 受けた属性 (1: 電撃, 2: 氷), 0 なら受けていない
+  u8 unk_c1[3];       // 0xC1
+} Batring;
+static_assert(sizeof(Batring) == sizeof(Enemy));
 
-static void Batring_Init(struct Enemy* p);
-static void Batring_Update(struct Enemy* p);
-static void Batring_Die(struct Enemy* p);
+typedef bool32 (*BatringBoolFunc)(Batring*);
+typedef void (*BatringFunc)(Batring*);
 
-// clang-format off
+static bool8 Batring_ApplyElementHit(Batring*);
+
+Entity* CreateBatringDebrisBody(Coords32*, u8);
+Entity* CreateBatringDebrisParts(Coords32*, u8, MotionID, s32);
+
+static const HitboxDef sBatringHitboxDefs[14];
+static const Coords32 sBatringElementCoord;
+
+static void Batring_OnHit(HitboxBody*, Coords32*, Coords32*);
+
+static void Batring_Init(Batring*);
+static void Batring_Update(Batring*);
+static void Batring_Die(Batring*);
+
 const EnemyRoutine gBatringRoutine = {
-    [ENTITY_INIT] =      Batring_Init,
-    [ENTITY_UPDATE] =    Batring_Update,
-    [ENTITY_DIE] =       Batring_Die,
+    [ENTITY_INIT] = (void*)Batring_Init,
+    [ENTITY_UPDATE] = (void*)Batring_Update,
+    [ENTITY_DIE] = (void*)Batring_Die,
     [ENTITY_DISAPPEAR] = (void*)DeleteEnemy,
-    [ENTITY_EXIT] =      (EnemyFunc)DeleteEntity,
+    [ENTITY_EXIT] = (EnemyFunc)DeleteEntity,
 };
-// clang-format on
 
 // Unused
-static struct Enemy* CreateBatring(Coords32* c, u8 n) {
-  struct Enemy* p = (struct Enemy*)AllocEntityLast(gEnemyHeaderPtr);
+static Batring* CreateBatring(Coords32* c, u8 n) {
+  Batring* p = AllocEntityLast(gEnemyHeaderPtr);
   if (p != NULL) {
     INIT_ENEMY_ROUTINE(p, ENEMY_BATRING);
-    (p->s).coord = *c;
-    (p->s).work[0] = n;
+    p->pos = *c;
+    p->work[0] = n;
   }
   return p;
 }
 
-// --------------------------------------------
-
-NAKED static void Batring_Init(struct Enemy* p) {
-  asm(".syntax unified\n\
-	push {r4, r5, r6, lr}\n\
-	adds r6, r0, #0\n\
-	bl InitNonAffineMotion\n\
-	ldrb r1, [r6, #0xa]\n\
-	movs r0, #1\n\
-	orrs r0, r1\n\
-	movs r1, #2\n\
-	orrs r0, r1\n\
-	movs r3, #0\n\
-	movs r2, #0\n\
-	movs r1, #0xef\n\
-	ands r0, r1\n\
-	strb r0, [r6, #0xa]\n\
-	adds r0, r6, #0\n\
-	adds r0, #0x4c\n\
-	strb r2, [r0]\n\
-	adds r2, r6, #0\n\
-	adds r2, #0x4a\n\
-	ldrb r1, [r2]\n\
-	movs r0, #0x11\n\
-	rsbs r0, r0, #0\n\
-	ands r0, r1\n\
-	strb r0, [r2]\n\
-	ldrb r0, [r6, #0x10]\n\
-	cmp r0, #0\n\
-	bne _08067048\n\
-	ldr r0, [r6, #0x54]\n\
-	ldr r1, [r6, #0x58]\n\
-	bl FUN_0800a134\n\
-	movs r1, #0xe0\n\
-	lsls r1, r1, #4\n\
-	adds r0, r0, r1\n\
-	str r0, [r6, #0x58]\n\
-	ldr r0, _08067024 @ =gSystemSavedata\n\
-	ldrb r1, [r0, #0x14]\n\
-	movs r0, #8\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	beq _08067030\n\
-	ldr r0, _08067028 @ =gCurStory\n\
-	ldrb r1, [r0, #4]\n\
-	movs r0, #0x40\n\
-	ands r0, r1\n\
-	lsls r0, r0, #0x18\n\
-	lsrs r5, r0, #0x18\n\
-	cmp r5, #0\n\
-	bne _08067030\n\
-	ldrb r0, [r6, #0xa]\n\
-	movs r1, #4\n\
-	orrs r0, r1\n\
-	strb r0, [r6, #0xa]\n\
-	adds r4, r6, #0\n\
-	adds r4, #0x74\n\
-	ldr r1, _0806702C @ =sCollisions\n\
-	adds r2, r6, #0\n\
-	adds r2, #0x54\n\
-	adds r0, r4, #0\n\
-	movs r3, #0xa\n\
-	b _080670A0\n\
-	.align 2, 0\n\
-_08067024: .4byte gSystemSavedata\n\
-_08067028: .4byte gCurStory\n\
-_0806702C: .4byte sCollisions\n\
-_08067030:\n\
-	ldrb r1, [r6, #0xa]\n\
-	movs r0, #4\n\
-	movs r5, #0\n\
-	orrs r0, r1\n\
-	strb r0, [r6, #0xa]\n\
-	adds r4, r6, #0\n\
-	adds r4, #0x74\n\
-	ldr r1, _08067044 @ =sCollisions\n\
-	b _08067098\n\
-	.align 2, 0\n\
-_08067044: .4byte sCollisions\n\
-_08067048:\n\
-	ldr r0, _0806707C @ =gSystemSavedata\n\
-	ldrb r1, [r0, #0x14]\n\
-	movs r0, #8\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	beq _08067088\n\
-	ldr r0, _08067080 @ =gCurStory\n\
-	ldrb r1, [r0, #4]\n\
-	movs r0, #0x40\n\
-	ands r0, r1\n\
-	lsls r0, r0, #0x18\n\
-	lsrs r5, r0, #0x18\n\
-	cmp r5, #0\n\
-	bne _08067088\n\
-	ldrb r0, [r6, #0xa]\n\
-	movs r1, #4\n\
-	orrs r0, r1\n\
-	strb r0, [r6, #0xa]\n\
-	adds r4, r6, #0\n\
-	adds r4, #0x74\n\
-	ldr r1, _08067084 @ =sCollisions+48\n\
-	adds r2, r6, #0\n\
-	adds r2, #0x54\n\
-	adds r0, r4, #0\n\
-	movs r3, #0xa\n\
-	b _080670A0\n\
-	.align 2, 0\n\
-_0806707C: .4byte gSystemSavedata\n\
-_08067080: .4byte gCurStory\n\
-_08067084: .4byte sCollisions+48\n\
-_08067088:\n\
-	ldrb r1, [r6, #0xa]\n\
-	movs r0, #4\n\
-	movs r5, #0\n\
-	orrs r0, r1\n\
-	strb r0, [r6, #0xa]\n\
-	adds r4, r6, #0\n\
-	adds r4, #0x74\n\
-	ldr r1, _080670E8 @ =sCollisions+48\n\
-_08067098:\n\
-	adds r2, r6, #0\n\
-	adds r2, #0x54\n\
-	adds r0, r4, #0\n\
-	movs r3, #6\n\
-_080670A0:\n\
-	bl InitBody\n\
-	str r6, [r4, #0x2c]\n\
-	str r5, [r4, #0x24]\n\
-	ldr r0, _080670EC @ =batring_080681c4\n\
-	str r0, [r4, #0x24]\n\
-	adds r1, r6, #0\n\
-	adds r1, #0xb4\n\
-	ldr r0, [r6, #0x54]\n\
-	str r0, [r1]\n\
-	movs r2, #0\n\
-	str r2, [r6, #0x60]\n\
-	str r2, [r6, #0x5c]\n\
-	adds r0, r6, #0\n\
-	adds r0, #0xbc\n\
-	str r2, [r0]\n\
-	subs r0, #3\n\
-	strb r2, [r0]\n\
-	subs r0, #1\n\
-	strb r2, [r0]\n\
-	adds r0, #3\n\
-	strb r2, [r0]\n\
-	ldrb r0, [r6, #0x10]\n\
-	cmp r0, #0\n\
-	bne _080670F4\n\
-	ldr r1, _080670F0 @ =gEnemyFnTable\n\
-	ldrb r0, [r6, #9]\n\
-	lsls r0, r0, #2\n\
-	adds r0, r0, r1\n\
-	movs r1, #1\n\
-	str r1, [r6, #0xc]\n\
-	ldr r0, [r0]\n\
-	ldr r0, [r0, #4]\n\
-	str r0, [r6, #0x14]\n\
-	strb r1, [r6, #0xd]\n\
-	b _0806710A\n\
-	.align 2, 0\n\
-_080670E8: .4byte sCollisions+48\n\
-_080670EC: .4byte batring_080681c4\n\
-_080670F0: .4byte gEnemyFnTable\n\
-_080670F4:\n\
-	ldr r1, _0806712C @ =gEnemyFnTable\n\
-	ldrb r0, [r6, #9]\n\
-	lsls r0, r0, #2\n\
-	adds r0, r0, r1\n\
-	movs r1, #1\n\
-	str r1, [r6, #0xc]\n\
-	ldr r0, [r0]\n\
-	ldr r0, [r0, #4]\n\
-	str r0, [r6, #0x14]\n\
-	movs r0, #2\n\
-	strb r0, [r6, #0xd]\n\
-_0806710A:\n\
-	strb r2, [r6, #0xe]\n\
-	strb r2, [r6, #0xf]\n\
-	movs r0, #0\n\
-	strb r0, [r6, #0x11]\n\
-	adds r0, r6, #0\n\
-	bl IsFrozen\n\
-	cmp r0, #0\n\
-	beq _08067142\n\
-	ldrb r0, [r6, #0x10]\n\
-	cmp r0, #0\n\
-	bne _08067134\n\
-	ldr r1, _08067130 @ =0x00000602\n\
-	adds r0, r6, #0\n\
-	bl SetMotion\n\
-	b _0806713C\n\
-	.align 2, 0\n\
-_0806712C: .4byte gEnemyFnTable\n\
-_08067130: .4byte 0x00000602\n\
-_08067134:\n\
-	ldr r1, _0806715C @ =0x00000601\n\
-	adds r0, r6, #0\n\
-	bl SetMotion\n\
-_0806713C:\n\
-	adds r0, r6, #0\n\
-	bl UpdateEntityAnim\n\
-_08067142:\n\
-	adds r0, r6, #0\n\
-	adds r0, #0xc0\n\
-	movs r1, #0\n\
-	strb r1, [r0]\n\
-	subs r0, #6\n\
-	strb r1, [r0]\n\
-	adds r0, r6, #0\n\
-	bl Batring_Update\n\
-	pop {r4, r5, r6}\n\
-	pop {r0}\n\
-	bx r0\n\
-	.align 2, 0\n\
-_0806715C: .4byte 0x00000601\n\
- .syntax divided\n");
+static void Batring_Init(Batring* p) {
+  EnableSpriteAnimation_Normal(p);
+  p->flags |= DISPLAY;
+  p->flags |= FLIPABLE;
+  SET_FACING(p, FALSE);
+  if (p->work[0] == 0) {
+    p->pos.y = Collision_FindCeilingY(p->pos.x, p->pos.y) + PIXEL(14);
+    if (FLAG(gSystemSaveData.flags, MOD_BATRING) && !FLAG(gRunProgress.progress.flags, DEMO_PLAY)) {
+      INIT_BODY(p, &sBatringHitboxDefs[0], 10, NULL);
+    } else {
+      INIT_BODY(p, &sBatringHitboxDefs[0], 6, NULL);
+    }
+  } else {
+    if (FLAG(gSystemSaveData.flags, MOD_BATRING) && !FLAG(gRunProgress.progress.flags, DEMO_PLAY)) {
+      INIT_BODY(p, &sBatringHitboxDefs[2], 10, NULL);
+    } else {
+      INIT_BODY(p, &sBatringHitboxDefs[2], 6, NULL);
+    }
+  }
+  HitboxBody_SetOnHit(Batring_OnHit, &p->body);
+  p->initX = p->pos.x;
+  VELOCITY(p)->x = VELOCITY(p)->y = 0;
+  p->elfx = NULL;
+  p->unk_b9 = 0;
+  p->xflip = 0;
+  p->unk_bb = 0;
+  if (p->work[0] == 0) {
+    SET_ENEMY_ROUTINE(p, ENTITY_UPDATE);
+    p->mode[1] = 1, p->mode[2] = 0, p->mode[3] = 0;
+  } else {
+    SET_ENEMY_ROUTINE(p, ENTITY_UPDATE);
+    p->mode[1] = 2, p->mode[2] = 0, p->mode[3] = 0;
+  }
+  p->work[1] = 0;
+  if (IsFrozen(p)) {
+    if (p->work[0] == 0) {
+      SetSpriteAnimation(p, MOTION(OM006_BATRING, 2));
+    } else {
+      SetSpriteAnimation(p, MOTION(OM006_BATRING, 1));
+    }
+    UpdateSpriteAnimation(p);
+  }
+  p->elementHit = 0;
+  p->hitSide = 0;
+  Batring_Update(p);
 }
 
-static bool8 FUN_08067694(struct Enemy* p);
-static bool8 FUN_080676ac(struct Enemy* p);
-static bool8 FUN_080677dc(struct Enemy* p);
-void FUN_08067a60(struct Enemy* p);
-void FUN_08067c48(struct Enemy* p);
-void FUN_08067f18(struct Enemy* p);
-void FUN_08067f6c(struct Enemy* p);
-void FUN_08067f74(struct Enemy* p);
-void FUN_08068014(struct Enemy* p);
+static bool32 FUN_08067694(Batring*);
+static bool32 FUN_080676ac(Batring*);
+static bool32 FUN_080677dc(Batring*);
+static bool32 FUN_08067a60(Batring*);
+static bool32 FUN_08067c48(Batring*);
+static bool32 FUN_08067f18(Batring*);
+static bool32 FUN_08067f6c(Batring*);
+static bool32 FUN_08067f74(Batring*);
+static bool32 FUN_08068014(Batring*);
 
-// clang-format off
-const EnemyFunc sBatringUpdates1[9] = {
-    (EnemyFunc)FUN_08067694,
-    (EnemyFunc)FUN_080676ac,
-    (EnemyFunc)FUN_080677dc,
+const BatringBoolFunc sBatringUpdates1[9] = {
+    FUN_08067694,
+    FUN_080676ac,
+    FUN_080677dc,
     FUN_08067a60,
     FUN_08067c48,
     FUN_08067f18,
@@ -274,976 +133,853 @@ const EnemyFunc sBatringUpdates1[9] = {
     FUN_08067f74,
     FUN_08068014,
 };
-// clang-format on
 
-static void FUN_08067698(struct Enemy* p);
-static void FUN_080676b0(struct Enemy* p);
-void batring_080677e0(struct Enemy* p);
-void FUN_08067a64(struct Enemy* p);
-void FUN_08067c4c(struct Enemy* p);
-void FUN_08067f1c(struct Enemy* p);
-void nop_08067f70(struct Enemy* p);
-void FUN_08067f78(struct Enemy* p);
-void FUN_08068018(struct Enemy* p);
+static void Batring_Mode0(Batring*);
+static void Batring_Mode1(Batring*);
+static void Batring_Mode2(Batring*);
+static void Batring_Mode3(Batring*);
+static void Batring_Mode4(Batring*);
+static void Batring_Mode5(Batring*);
+static void Batring_Mode6(Batring*);
+static void Batring_Mode7(Batring*);
+static void Batring_Mode8(Batring*);
 
-// clang-format off
-const EnemyFunc sBatringUpdates2[9] = {
-    FUN_08067698,
-    FUN_080676b0,
-    batring_080677e0,
-    FUN_08067a64,
-    FUN_08067c4c,
-    FUN_08067f1c,
-    nop_08067f70,
-    FUN_08067f78,
-    FUN_08068018,
+const BatringFunc sBatringUpdates2[9] = {
+    Batring_Mode0,
+    Batring_Mode1,
+    Batring_Mode2,
+    Batring_Mode3,
+    Batring_Mode4,
+    Batring_Mode5,
+    Batring_Mode6,
+    Batring_Mode7,
+    Batring_Mode8,
 };
-// clang-format on
 
-NAKED static void Batring_Update(struct Enemy* p) {
-  asm(".syntax unified\n\
-	push {r4, lr}\n\
-	adds r4, r0, #0\n\
-	adds r0, #0x8c\n\
-	ldr r0, [r0]\n\
-	movs r1, #0x80\n\
-	lsls r1, r1, #2\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	beq _0806719C\n\
-	ldrb r0, [r4, #0xd]\n\
-	cmp r0, #8\n\
-	bne _08067182\n\
-	adds r0, r4, #0\n\
-	bl IsFrozen\n\
-	cmp r0, #0\n\
-	beq _0806719C\n\
-_08067182:\n\
-	ldr r1, _08067198 @ =gEnemyFnTable\n\
-	ldrb r0, [r4, #9]\n\
-	lsls r0, r0, #2\n\
-	adds r0, r0, r1\n\
-	movs r1, #2\n\
-	str r1, [r4, #0xc]\n\
-	ldr r0, [r0]\n\
-	ldr r0, [r0, #8]\n\
-	str r0, [r4, #0x14]\n\
-	b _080671D8\n\
-	.align 2, 0\n\
-_08067198: .4byte gEnemyFnTable\n\
-_0806719C:\n\
-	ldr r0, _080671B4 @ =pZero2\n\
-	ldr r0, [r0]\n\
-	ldr r0, [r0, #0x54]\n\
-	ldr r1, [r4, #0x54]\n\
-	subs r2, r0, r1\n\
-	cmp r2, #0\n\
-	ble _080671B8\n\
-	movs r0, #0x8c\n\
-	lsls r0, r0, #9\n\
-	cmp r2, r0\n\
-	bgt _080671C2\n\
-	b _080671E4\n\
-	.align 2, 0\n\
-_080671B4: .4byte pZero2\n\
-_080671B8:\n\
-	subs r1, r1, r0\n\
-	movs r0, #0x8c\n\
-	lsls r0, r0, #9\n\
-	cmp r1, r0\n\
-	ble _080671E4\n\
-_080671C2:\n\
-	ldr r1, _080671E0 @ =gEnemyFnTable\n\
-	ldrb r0, [r4, #9]\n\
-	lsls r0, r0, #2\n\
-	adds r0, r0, r1\n\
-	movs r1, #2\n\
-	str r1, [r4, #0xc]\n\
-	ldr r0, [r0]\n\
-	ldr r0, [r0, #8]\n\
-	str r0, [r4, #0x14]\n\
-	movs r0, #1\n\
-	strb r0, [r4, #0x11]\n\
-_080671D8:\n\
-	adds r0, r4, #0\n\
-	bl Batring_Die\n\
-	b _08067222\n\
-	.align 2, 0\n\
-_080671E0: .4byte gEnemyFnTable\n\
-_080671E4:\n\
-	ldr r0, _08067228 @ =sBatringUpdates1\n\
-	ldrb r1, [r4, #0xd]\n\
-	lsls r1, r1, #2\n\
-	adds r1, r1, r0\n\
-	ldr r1, [r1]\n\
-	adds r0, r4, #0\n\
-	bl _call_via_r1\n\
-	adds r0, r4, #0\n\
-	bl batring_08068130\n\
-	ldrb r0, [r4, #0xd]\n\
-	cmp r0, #8\n\
-	beq _08067212\n\
-	cmp r0, #5\n\
-	beq _08067212\n\
-	cmp r0, #7\n\
-	beq _08067212\n\
-	adds r0, r4, #0\n\
-	bl IsFrozen\n\
-	cmp r0, #0\n\
-	bne _08067222\n\
-_08067212:\n\
-	ldr r0, _0806722C @ =sBatringUpdates2\n\
-	ldrb r1, [r4, #0xd]\n\
-	lsls r1, r1, #2\n\
-	adds r1, r1, r0\n\
-	ldr r1, [r1]\n\
-	adds r0, r4, #0\n\
-	bl _call_via_r1\n\
-_08067222:\n\
-	pop {r4}\n\
-	pop {r0}\n\
-	bx r0\n\
-	.align 2, 0\n\
-_08067228: .4byte sBatringUpdates1\n\
-_0806722C: .4byte sBatringUpdates2\n\
- .syntax divided\n");
-}
-
-// --------------------------------------------
-
-NAKED static void Batring_Die(struct Enemy* p) {
-  asm(".syntax unified\n\
-	push {r4, r5, r6, r7, lr}\n\
-	mov r7, r8\n\
-	push {r7}\n\
-	sub sp, #0x20\n\
-	adds r7, r0, #0\n\
-	ldr r0, _0806727C @ =gCurStory\n\
-	ldrb r1, [r0, #8]\n\
-	movs r0, #0x40\n\
-	ands r0, r1\n\
-	cmp r0, #0\n\
-	beq _08067284\n\
-	ldrb r1, [r7, #0xa]\n\
-	movs r0, #0xfe\n\
-	ands r0, r1\n\
-	movs r2, #0\n\
-	movs r1, #0xfd\n\
-	ands r0, r1\n\
-	strb r0, [r7, #0xa]\n\
-	adds r0, r7, #0\n\
-	adds r0, #0x8c\n\
-	str r2, [r0]\n\
-	adds r0, #4\n\
-	str r2, [r0]\n\
-	adds r0, #4\n\
-	strb r2, [r0]\n\
-	ldrb r1, [r7, #0xa]\n\
-	movs r0, #0xfb\n\
-	ands r0, r1\n\
-	strb r0, [r7, #0xa]\n\
-	ldr r1, _08067280 @ =gEnemyFnTable\n\
-	ldrb r0, [r7, #9]\n\
-	lsls r0, r0, #2\n\
-	adds r0, r0, r1\n\
-	movs r1, #3\n\
-	str r1, [r7, #0xc]\n\
-	ldr r0, [r0]\n\
-	ldr r0, [r0, #0xc]\n\
-	b _08067664\n\
-	.align 2, 0\n\
-_0806727C: .4byte gCurStory\n\
-_08067280: .4byte gEnemyFnTable\n\
-_08067284:\n\
-	ldrb r0, [r7, #0xe]\n\
-	cmp r0, #0xb\n\
-	bls _0806728C\n\
-	b _08067666\n\
-_0806728C:\n\
-	lsls r0, r0, #2\n\
-	ldr r1, _08067298 @ =_0806729C\n\
-	adds r0, r0, r1\n\
-	ldr r0, [r0]\n\
-	mov pc, r0\n\
-	.align 2, 0\n\
-_08067298: .4byte _0806729C\n\
-_0806729C: @ jump table\n\
-	.4byte _080672CC @ case 0\n\
-	.4byte _0806741C @ case 1\n\
-	.4byte _0806731C @ case 2\n\
-	.4byte _080673B2 @ case 3\n\
-	.4byte _08067428 @ case 4\n\
-	.4byte _08067666 @ case 5\n\
-	.4byte _08067666 @ case 6\n\
-	.4byte _08067666 @ case 7\n\
-	.4byte _08067666 @ case 8\n\
-	.4byte _08067666 @ case 9\n\
-	.4byte _0806741C @ case 10\n\
-	.4byte _080675B8 @ case 11\n\
-_080672CC:\n\
-	ldr r1, _080672F4 @ =0x00000606\n\
-	adds r0, r7, #0\n\
-	bl SetMotion\n\
-	adds r1, r7, #0\n\
-	adds r1, #0x8c\n\
-	ldr r2, [r1]\n\
-	movs r0, #0x80\n\
-	lsls r0, r0, #2\n\
-	ands r0, r2\n\
-	adds r3, r1, #0\n\
-	cmp r0, #0\n\
-	beq _080672F8\n\
-	movs r0, #0x80\n\
-	lsls r0, r0, #9\n\
-	ands r2, r0\n\
-	cmp r2, #0\n\
-	beq _080672F8\n\
-	movs r0, #1\n\
-	b _080672FA\n\
-	.align 2, 0\n\
-_080672F4: .4byte 0x00000606\n\
-_080672F8:\n\
-	movs r0, #0xa\n\
-_080672FA:\n\
-	strb r0, [r7, #0xe]\n\
-	movs r1, #0\n\
-	str r1, [r3]\n\
-	adds r0, r7, #0\n\
-	adds r0, #0x90\n\
-	str r1, [r0]\n\
-	adds r0, #4\n\
-	strb r1, [r0]\n\
-	ldrb r2, [r7, #0xa]\n\
-	movs r0, #0xfb\n\
-	ands r0, r2\n\
-	strb r0, [r7, #0xa]\n\
-	adds r0, r7, #0\n\
-	adds r0, #0x5c\n\
-	str r1, [r0, #4]\n\
-	str r1, [r7, #0x5c]\n\
-	b _0806741C\n\
-_0806731C:\n\
-	movs r0, #0\n\
-	str r0, [r7, #0x60]\n\
-	ldr r1, [r7, #0x54]\n\
-	str r1, [sp]\n\
-	ldr r2, [r7, #0x58]\n\
-	str r2, [sp, #4]\n\
-	adds r0, r7, #0\n\
-	adds r0, #0xb8\n\
-	ldrb r0, [r0]\n\
-	adds r3, r1, #0\n\
-	cmp r0, #0\n\
-	bne _08067348\n\
-	ldr r1, _08067344 @ =0xFFFFF800\n\
-	adds r0, r3, r1\n\
-	str r0, [sp]\n\
-	movs r1, #0x80\n\
-	lsls r1, r1, #4\n\
-	adds r0, r2, r1\n\
-	b _08067352\n\
-	.align 2, 0\n\
-_08067344: .4byte 0xFFFFF800\n\
-_08067348:\n\
-	movs r0, #0x80\n\
-	lsls r0, r0, #4\n\
-	adds r1, r3, r0\n\
-	str r1, [sp]\n\
-	adds r0, r2, r0\n\
-_08067352:\n\
-	str r0, [sp, #4]\n\
-	adds r0, r7, #0\n\
-	adds r0, #0xba\n\
-	ldrb r0, [r0]\n\
-	cmp r0, #0xff\n\
-	beq _0806737C\n\
-	cmp r0, #0xfe\n\
-	bne _08067372\n\
-	movs r2, #0x80\n\
-	lsls r2, r2, #2\n\
-	movs r0, #0\n\
-	mov r1, sp\n\
-	movs r3, #0\n\
-	bl FUN_080b2b40\n\
-	b _0806739E\n\
-_08067372:\n\
-	ldr r0, _0806738C @ =pZero2\n\
-	ldr r0, [r0]\n\
-	ldr r0, [r0, #0x54]\n\
-	cmp r0, r3\n\
-	ble _08067390\n\
-_0806737C:\n\
-	movs r2, #0x80\n\
-	lsls r2, r2, #2\n\
-	movs r0, #0\n\
-	mov r1, sp\n\
-	movs r3, #1\n\
-	bl FUN_080b2b40\n\
-	b _0806739E\n\
-	.align 2, 0\n\
-_0806738C: .4byte pZero2\n\
-_08067390:\n\
-	movs r2, #0x80\n\
-	lsls r2, r2, #2\n\
-	movs r0, #0\n\
-	mov r1, sp\n\
-	movs r3, #0\n\
-	bl FUN_080b2b40\n\
-_0806739E:\n\
-	ldrb r0, [r7, #0x11]\n\
-	cmp r0, #0\n\
-	bne _080673AE\n\
-	adds r1, r7, #0\n\
-	adds r1, #0x54\n\
-	movs r0, #1\n\
-	bl TryDropItem\n\
-_080673AE:\n\
-	movs r0, #1\n\
-	b _0806741A\n\
-_080673B2:\n\
-	ldr r0, [r7, #0x60]\n\
-	adds r0, #0x10\n\
-	str r0, [r7, #0x60]\n\
-	movs r1, #0xe0\n\
-	lsls r1, r1, #3\n\
-	cmp r0, r1\n\
-	ble _080673C2\n\
-	str r1, [r7, #0x60]\n\
-_080673C2:\n\
-	ldr r1, [r7, #0x58]\n\
-	ldr r0, [r7, #0x60]\n\
-	adds r2, r1, r0\n\
-	str r2, [r7, #0x58]\n\
-	ldr r1, [r7, #0x5c]\n\
-	rsbs r0, r1, #0\n\
-	lsls r0, r0, #2\n\
-	asrs r0, r0, #8\n\
-	adds r1, r1, r0\n\
-	str r1, [r7, #0x5c]\n\
-	ldr r0, [r7, #0x54]\n\
-	adds r1, r0, r1\n\
-	str r1, [r7, #0x54]\n\
-	ldrb r0, [r7, #0x12]\n\
-	cmp r0, #0\n\
-	beq _080673FC\n\
-	subs r0, #1\n\
-	strb r0, [r7, #0x12]\n\
-	lsls r0, r0, #0x18\n\
-	cmp r0, #0\n\
-	beq _080673FC\n\
-	adds r0, r1, #0\n\
-	adds r1, r2, #0\n\
-	bl FUN_080098a4\n\
-	lsls r0, r0, #0x10\n\
-	cmp r0, #0\n\
-	bne _080673FC\n\
-	b _08067666\n\
-_080673FC:\n\
-	adds r0, r7, #0\n\
-	adds r0, #0x54\n\
-	adds r1, r7, #0\n\
-	adds r1, #0xb8\n\
-	ldrb r1, [r1]\n\
-	bl FUN_080b7680\n\
-	ldr r1, _08067424 @ =0x00000606\n\
-	adds r0, r7, #0\n\
-	bl SetMotion\n\
-	adds r0, r7, #0\n\
-	bl UpdateEntityAnim\n\
-	movs r0, #0x44\n\
-_0806741A:\n\
-	strb r0, [r7, #0x12]\n\
-_0806741C:\n\
-	ldrb r0, [r7, #0xe]\n\
-	adds r0, #1\n\
-	strb r0, [r7, #0xe]\n\
-	b _08067666\n\
-	.align 2, 0\n\
-_08067424: .4byte 0x00000606\n\
-_08067428:\n\
-	ldrb r0, [r7, #0x13]\n\
-	adds r0, #1\n\
-	strb r0, [r7, #0x13]\n\
-	adds r0, r7, #0\n\
-	bl UpdateEntityAnim\n\
-	ldr r0, [r7, #0x60]\n\
-	adds r0, #0x10\n\
-	str r0, [r7, #0x60]\n\
-	movs r1, #0xe0\n\
-	lsls r1, r1, #3\n\
-	cmp r0, r1\n\
-	ble _08067444\n\
-	str r1, [r7, #0x60]\n\
-_08067444:\n\
-	ldr r1, [r7, #0x58]\n\
-	ldr r0, [r7, #0x60]\n\
-	adds r1, r1, r0\n\
-	str r1, [r7, #0x58]\n\
-	ldr r2, [r7, #0x5c]\n\
-	rsbs r0, r2, #0\n\
-	lsls r0, r0, #2\n\
-	asrs r0, r0, #8\n\
-	adds r2, r2, r0\n\
-	str r2, [r7, #0x5c]\n\
-	ldr r0, [r7, #0x54]\n\
-	adds r0, r0, r2\n\
-	str r0, [r7, #0x54]\n\
-	bl FUN_080098a4\n\
-	lsls r0, r0, #0x10\n\
-	cmp r0, #0\n\
-	beq _08067508\n\
-	ldr r0, [r7, #0x54]\n\
-	str r0, [sp]\n\
-	ldr r0, [r7, #0x58]\n\
-	str r0, [sp, #4]\n\
-	movs r0, #2\n\
-	mov r1, sp\n\
-	bl CreateSmoke\n\
-	ldr r2, _080674EC @ =RNG_0202f388\n\
-	ldr r1, [r2]\n\
-	ldr r0, _080674F0 @ =0x000343FD\n\
-	adds r4, r1, #0\n\
-	muls r4, r0, r4\n\
-	ldr r0, _080674F4 @ =0x00269EC3\n\
-	adds r4, r4, r0\n\
-	lsls r4, r4, #1\n\
-	lsrs r0, r4, #1\n\
-	str r0, [r2]\n\
-	lsrs r4, r4, #0x11\n\
-	movs r0, #3\n\
-	ands r4, r0\n\
-	ldr r0, [r7, #0x54]\n\
-	str r0, [sp, #8]\n\
-	ldr r0, [r7, #0x58]\n\
-	add r6, sp, #8\n\
-	str r0, [r6, #4]\n\
-	adds r5, r7, #0\n\
-	adds r5, #0xb8\n\
-	ldrb r1, [r5]\n\
-	movs r2, #0xc1\n\
-	lsls r2, r2, #3\n\
-	adds r0, r6, #0\n\
-	adds r3, r4, #0\n\
-	bl FUN_080b76d4\n\
-	ldrb r1, [r5]\n\
-	ldr r2, _080674F8 @ =0x00000609\n\
-	adds r0, r6, #0\n\
-	adds r3, r4, #0\n\
-	bl FUN_080b76d4\n\
-	ldrb r1, [r5]\n\
-	ldr r2, _080674FC @ =0x0000060A\n\
-	adds r0, r6, #0\n\
-	adds r3, r4, #0\n\
-	bl FUN_080b76d4\n\
-	movs r0, #0x2a\n\
-	bl PlaySound\n\
-	ldrb r0, [r7, #0x11]\n\
-	cmp r0, #0\n\
-	beq _080674D4\n\
-	b _0806764C\n\
-_080674D4:\n\
-	ldr r2, _08067500 @ =gScore\n\
-	ldrh r1, [r2, #0xc]\n\
-	ldr r0, _08067504 @ =0x0000270E\n\
-	cmp r1, r0\n\
-	bhi _080674E2\n\
-	adds r0, r1, #1\n\
-	strh r0, [r2, #0xc]\n\
-_080674E2:\n\
-	adds r1, r7, #0\n\
-	adds r1, #0x54\n\
-	adds r0, r7, #0\n\
-	b _08067648\n\
-	.align 2, 0\n\
-_080674EC: .4byte RNG_0202f388\n\
-_080674F0: .4byte 0x000343FD\n\
-_080674F4: .4byte 0x00269EC3\n\
-_080674F8: .4byte 0x00000609\n\
-_080674FC: .4byte 0x0000060A\n\
-_08067500: .4byte gScore\n\
-_08067504: .4byte 0x0000270E\n\
-_08067508:\n\
-	ldrb r0, [r7, #0x12]\n\
-	cmp r0, #0\n\
-	bne _08067510\n\
-	b _08067666\n\
-_08067510:\n\
-	subs r0, #1\n\
-	strb r0, [r7, #0x12]\n\
-	lsls r0, r0, #0x18\n\
-	cmp r0, #0\n\
-	beq _0806751C\n\
-	b _08067666\n\
-_0806751C:\n\
-	ldr r0, [r7, #0x54]\n\
-	str r0, [sp]\n\
-	ldr r0, [r7, #0x58]\n\
-	str r0, [sp, #4]\n\
-	movs r0, #2\n\
-	mov r1, sp\n\
-	bl CreateSmoke\n\
-	ldr r2, _0806759C @ =RNG_0202f388\n\
-	ldr r1, [r2]\n\
-	ldr r0, _080675A0 @ =0x000343FD\n\
-	adds r4, r1, #0\n\
-	muls r4, r0, r4\n\
-	ldr r1, _080675A4 @ =0x00269EC3\n\
-	adds r4, r4, r1\n\
-	lsls r4, r4, #1\n\
-	lsrs r0, r4, #1\n\
-	str r0, [r2]\n\
-	lsrs r4, r4, #0x11\n\
-	movs r0, #3\n\
-	ands r4, r0\n\
-	ldr r0, [r7, #0x54]\n\
-	str r0, [sp, #0x10]\n\
-	ldr r0, [r7, #0x58]\n\
-	add r6, sp, #0x10\n\
-	str r0, [r6, #4]\n\
-	adds r5, r7, #0\n\
-	adds r5, #0xb8\n\
-	ldrb r1, [r5]\n\
-	movs r2, #0xc1\n\
-	lsls r2, r2, #3\n\
-	adds r0, r6, #0\n\
-	adds r3, r4, #0\n\
-	bl FUN_080b76d4\n\
-	ldrb r1, [r5]\n\
-	ldr r2, _080675A8 @ =0x00000609\n\
-	adds r0, r6, #0\n\
-	adds r3, r4, #0\n\
-	bl FUN_080b76d4\n\
-	ldrb r1, [r5]\n\
-	ldr r2, _080675AC @ =0x0000060A\n\
-	adds r0, r6, #0\n\
-	adds r3, r4, #0\n\
-	bl FUN_080b76d4\n\
-	movs r0, #0x2a\n\
-	bl PlaySound\n\
-	ldrb r0, [r7, #0x11]\n\
-	cmp r0, #0\n\
-	bne _0806764C\n\
-	ldr r2, _080675B0 @ =gScore\n\
-	ldrh r1, [r2, #0xc]\n\
-	ldr r0, _080675B4 @ =0x0000270E\n\
-	cmp r1, r0\n\
-	bhi _08067594\n\
-	adds r0, r1, #1\n\
-	strh r0, [r2, #0xc]\n\
-_08067594:\n\
-	adds r1, r7, #0\n\
-	adds r1, #0x54\n\
-	adds r0, r7, #0\n\
-	b _08067648\n\
-	.align 2, 0\n\
-_0806759C: .4byte RNG_0202f388\n\
-_080675A0: .4byte 0x000343FD\n\
-_080675A4: .4byte 0x00269EC3\n\
-_080675A8: .4byte 0x00000609\n\
-_080675AC: .4byte 0x0000060A\n\
-_080675B0: .4byte gScore\n\
-_080675B4: .4byte 0x0000270E\n\
-_080675B8:\n\
-	ldr r0, [r7, #0x54]\n\
-	str r0, [sp]\n\
-	ldr r0, [r7, #0x58]\n\
-	str r0, [sp, #4]\n\
-	ldrb r0, [r7, #0x11]\n\
-	cmp r0, #0\n\
-	bne _0806764C\n\
-	movs r0, #0x54\n\
-	adds r0, r0, r7\n\
-	mov r8, r0\n\
-	movs r0, #1\n\
-	mov r1, r8\n\
-	bl TryDropItem\n\
-	movs r0, #1\n\
-	mov r1, sp\n\
-	bl CreateSmoke\n\
-	movs r0, #0x2a\n\
-	bl PlaySound\n\
-	ldr r2, _08067674 @ =RNG_0202f388\n\
-	ldr r1, [r2]\n\
-	ldr r0, _08067678 @ =0x000343FD\n\
-	adds r4, r1, #0\n\
-	muls r4, r0, r4\n\
-	ldr r1, _0806767C @ =0x00269EC3\n\
-	adds r4, r4, r1\n\
-	lsls r4, r4, #1\n\
-	lsrs r0, r4, #1\n\
-	str r0, [r2]\n\
-	lsrs r4, r4, #0x11\n\
-	movs r0, #3\n\
-	ands r4, r0\n\
-	ldr r0, [r7, #0x54]\n\
-	str r0, [sp, #0x18]\n\
-	ldr r0, [r7, #0x58]\n\
-	add r6, sp, #0x18\n\
-	str r0, [r6, #4]\n\
-	adds r5, r7, #0\n\
-	adds r5, #0xb8\n\
-	ldrb r1, [r5]\n\
-	movs r2, #0xc1\n\
-	lsls r2, r2, #3\n\
-	adds r0, r6, #0\n\
-	adds r3, r4, #0\n\
-	bl FUN_080b76d4\n\
-	ldrb r1, [r5]\n\
-	ldr r2, _08067680 @ =0x00000609\n\
-	adds r0, r6, #0\n\
-	adds r3, r4, #0\n\
-	bl FUN_080b76d4\n\
-	ldrb r1, [r5]\n\
-	ldr r2, _08067684 @ =0x0000060A\n\
-	adds r0, r6, #0\n\
-	adds r3, r4, #0\n\
-	bl FUN_080b76d4\n\
-	ldrb r0, [r7, #0x11]\n\
-	cmp r0, #0\n\
-	bne _0806764C\n\
-	ldr r2, _08067688 @ =gScore\n\
-	ldrh r1, [r2, #0xc]\n\
-	ldr r0, _0806768C @ =0x0000270E\n\
-	cmp r1, r0\n\
-	bhi _08067644\n\
-	adds r0, r1, #1\n\
-	strh r0, [r2, #0xc]\n\
-_08067644:\n\
-	adds r0, r7, #0\n\
-	mov r1, r8\n\
-_08067648:\n\
-	bl TryDropZakoDisk\n\
-_0806764C:\n\
-	ldrb r1, [r7, #0xa]\n\
-	movs r0, #0xfe\n\
-	ands r0, r1\n\
-	strb r0, [r7, #0xa]\n\
-	ldr r1, _08067690 @ =gEnemyFnTable\n\
-	ldrb r0, [r7, #9]\n\
-	lsls r0, r0, #2\n\
-	adds r0, r0, r1\n\
-	movs r1, #4\n\
-	str r1, [r7, #0xc]\n\
-	ldr r0, [r0]\n\
-	ldr r0, [r0, #0x10]\n\
-_08067664:\n\
-	str r0, [r7, #0x14]\n\
-_08067666:\n\
-	add sp, #0x20\n\
-	pop {r3}\n\
-	mov r8, r3\n\
-	pop {r4, r5, r6, r7}\n\
-	pop {r0}\n\
-	bx r0\n\
-	.align 2, 0\n\
-_08067674: .4byte RNG_0202f388\n\
-_08067678: .4byte 0x000343FD\n\
-_0806767C: .4byte 0x00269EC3\n\
-_08067680: .4byte 0x00000609\n\
-_08067684: .4byte 0x0000060A\n\
-_08067688: .4byte gScore\n\
-_0806768C: .4byte 0x0000270E\n\
-_08067690: .4byte gEnemyFnTable\n\
- .syntax divided\n");
-}
-
-// --------------------------------------------
-
-static bool8 FUN_08067694(struct Enemy* p) { return TRUE; }
-
-static void FUN_08067698(struct Enemy* p) {
-  if ((p->s).mode[2] == 0) {
-    (p->s).mode[2] = 1;
+static void Batring_Update(Batring* p) {
+  if (((p->body).status & BODY_STATUS_DEAD) && (p->mode[1] != 8 || IsFrozen((Entity*)p))) {
+    SET_ENEMY_ROUTINE(p, ENTITY_DIE);
+    Batring_Die(p);
+    return;
+  }
+  // ゼロから左右 280 ドットより離れたら消える
+  if ((pZero2->pos.x - p->pos.x > 0) ? (pZero2->pos.x - p->pos.x > PIXEL(280)) : (p->pos.x - pZero2->pos.x > PIXEL(280))) {
+    SET_ENEMY_ROUTINE(p, ENTITY_DIE);
+    p->work[1] = 1;
+    Batring_Die(p);
+    return;
+  }
+  sBatringUpdates1[p->mode[1]](p);
+  Batring_ApplyElementHit(p);
+  if (p->mode[1] == 8 || p->mode[1] == 5 || p->mode[1] == 7 || !IsFrozen((Entity*)p)) {
+    sBatringUpdates2[p->mode[1]](p);
   }
 }
 
-static bool8 FUN_080676ac(struct Enemy* p) { return TRUE; }
-
-NAKED static void FUN_080676b0(struct Enemy* p) {
-  asm(".syntax unified\n\
-	push {r4, r5, lr}\n\
-	adds r5, r0, #0\n\
-	ldrb r4, [r5, #0xe]\n\
-	cmp r4, #1\n\
-	beq _08067750\n\
-	cmp r4, #1\n\
-	bgt _080676C4\n\
-	cmp r4, #0\n\
-	beq _080676CA\n\
-	b _080677D6\n\
-_080676C4:\n\
-	cmp r4, #2\n\
-	beq _0806776C\n\
-	b _080677D6\n\
-_080676CA:\n\
-	ldr r1, _08067700 @ =0x00000601\n\
-	adds r0, r5, #0\n\
-	movs r2, #2\n\
-	movs r3, #0\n\
-	bl GotoMotion\n\
-	adds r0, r5, #0\n\
-	adds r0, #0xb8\n\
-	ldrb r0, [r0]\n\
-	cmp r0, #0\n\
-	bne _08067704\n\
-	ldrb r1, [r5, #0xa]\n\
-	movs r0, #0xef\n\
-	ands r0, r1\n\
-	strb r0, [r5, #0xa]\n\
-	adds r0, r5, #0\n\
-	adds r0, #0x4c\n\
-	strb r4, [r0]\n\
-	adds r2, r5, #0\n\
-	adds r2, #0x4a\n\
-	ldrb r1, [r2]\n\
-	movs r0, #0x11\n\
-	rsbs r0, r0, #0\n\
-	ands r0, r1\n\
-	strb r0, [r2]\n\
-	b _08067726\n\
-	.align 2, 0\n\
-_08067700: .4byte 0x00000601\n\
-_08067704:\n\
-	movs r2, #1\n\
-	ldrb r1, [r5, #0xa]\n\
-	movs r0, #0x10\n\
-	orrs r0, r1\n\
-	strb r0, [r5, #0xa]\n\
-	adds r0, r5, #0\n\
-	adds r0, #0x4c\n\
-	strb r2, [r0]\n\
-	adds r3, r5, #0\n\
-	adds r3, #0x4a\n\
-	movs r2, #0x10\n\
-	ldrb r1, [r3]\n\
-	movs r0, #0x11\n\
-	rsbs r0, r0, #0\n\
-	ands r0, r1\n\
-	orrs r0, r2\n\
-	strb r0, [r3]\n\
-_08067726:\n\
-	movs r4, #0\n\
-	str r4, [r5, #0x60]\n\
-	str r4, [r5, #0x5c]\n\
-	adds r0, r5, #0\n\
-	bl UpdateEntityAnim\n\
-	adds r0, r5, #0\n\
-	adds r0, #0xb9\n\
-	strb r4, [r0]\n\
-	subs r0, #0x45\n\
-	ldr r1, _08067768 @ =sCollisions\n\
-	bl SetDDP\n\
-	adds r0, r5, #0\n\
-	adds r0, #0xbb\n\
-	strb r4, [r0]\n\
-	movs r0, #1\n\
-	strb r0, [r5, #0x12]\n\
-	ldrb r0, [r5, #0xe]\n\
-	adds r0, #1\n\
-	strb r0, [r5, #0xe]\n\
-_08067750:\n\
-	ldrb r0, [r5, #0x12]\n\
-	cmp r0, #0\n\
-	beq _08067760\n\
-	subs r0, #1\n\
-	strb r0, [r5, #0x12]\n\
-	lsls r0, r0, #0x18\n\
-	cmp r0, #0\n\
-	bne _080677D6\n\
-_08067760:\n\
-	ldrb r0, [r5, #0xe]\n\
-	adds r0, #1\n\
-	b _080677D4\n\
-	.align 2, 0\n\
-_08067768: .4byte sCollisions\n\
-_0806776C:\n\
-	ldr r0, _080677B8 @ =pZero2\n\
-	ldr r2, [r0]\n\
-	ldr r0, [r2, #0x54]\n\
-	movs r1, #0xa0\n\
-	lsls r1, r1, #7\n\
-	adds r0, r0, r1\n\
-	ldr r1, [r5, #0x54]\n\
-	subs r0, r0, r1\n\
-	movs r1, #0xa0\n\
-	lsls r1, r1, #8\n\
-	cmp r0, r1\n\
-	bhs _080677D6\n\
-	ldr r1, [r5, #0x58]\n\
-	ldr r0, [r2, #0x58]\n\
-	cmp r1, r0\n\
-	bge _080677CE\n\
-	ldr r2, _080677BC @ =RNG_0202f388\n\
-	ldr r1, [r2]\n\
-	ldr r0, _080677C0 @ =0x000343FD\n\
-	muls r0, r1, r0\n\
-	ldr r1, _080677C4 @ =0x00269EC3\n\
-	adds r0, r0, r1\n\
-	lsls r0, r0, #1\n\
-	lsrs r1, r0, #1\n\
-	str r1, [r2]\n\
-	lsrs r0, r0, #0x11\n\
-	movs r1, #0xf\n\
-	ands r0, r1\n\
-	cmp r0, #0xb\n\
-	bhi _080677C8\n\
-	movs r0, #0\n\
-	movs r1, #3\n\
-	strb r1, [r5, #0xd]\n\
-	movs r1, #4\n\
-	strb r1, [r5, #0xe]\n\
-	strb r0, [r5, #0xf]\n\
-	b _080677D6\n\
-	.align 2, 0\n\
-_080677B8: .4byte pZero2\n\
-_080677BC: .4byte RNG_0202f388\n\
-_080677C0: .4byte 0x000343FD\n\
-_080677C4: .4byte 0x00269EC3\n\
-_080677C8:\n\
-	movs r0, #0\n\
-	strb r4, [r5, #0xd]\n\
-	b _080677D4\n\
-_080677CE:\n\
-	movs r0, #0x1e\n\
-	strb r0, [r5, #0x12]\n\
-	movs r0, #1\n\
-_080677D4:\n\
-	strb r0, [r5, #0xe]\n\
-_080677D6:\n\
-	pop {r4, r5}\n\
-	pop {r0}\n\
-	bx r0\n\
- .syntax divided\n");
+// 倒されたとき, 斬られていれば床まで落ちてから, そうでなければその場で, 煙と破片を出して消える
+static void Batring_Die(Batring* p) {
+  Coords32 c;
+  if (IS_METTAUR) {
+    p->flags &= ~DISPLAY;
+    p->flags &= ~FLIPABLE;
+    EXIT_BODY(p);
+    SET_ENEMY_ROUTINE(p, ENTITY_DISAPPEAR);
+    return;
+  }
+  switch (p->mode[2]) {
+    case 0: {
+      SetSpriteAnimation(p, MOTION(OM006_BATRING, 6));
+      if ((p->body).status & BODY_STATUS_DEAD) {
+        if ((p->body).status & BODY_STATUS_SLASHED) {
+          p->mode[2] = 1;
+        } else {
+          p->mode[2] = 10;
+        }
+      } else {
+        p->mode[2] = 10;
+      }
+      EXIT_BODY(p);
+      VELOCITY(p)->x = VELOCITY(p)->y = 0;
+      FALLTHROUGH;
+    }
+    case 1:
+    case 10: {
+      p->mode[2]++;
+      break;
+    }
+    case 2: {
+      VELOCITY(p)->y = 0;
+      c.x = p->pos.x;
+      c.y = p->pos.y;
+      if (p->xflip == 0) {
+        c.x -= PIXEL(8);
+        c.y += PIXEL(8);
+      } else {
+        c.x += PIXEL(8);
+        c.y += PIXEL(8);
+      }
+      if (p->hitSide == 0xFF) {
+        CreateScaledBattleVFX(BATTLE_VFX_OIL, &c, Q8(2), TRUE);
+      } else if (p->hitSide == 0xFE) {
+        CreateScaledBattleVFX(BATTLE_VFX_OIL, &c, Q8(2), FALSE);
+      } else if (pZero2->pos.x > p->pos.x) {
+        CreateScaledBattleVFX(BATTLE_VFX_OIL, &c, Q8(2), TRUE);
+      } else {
+        CreateScaledBattleVFX(BATTLE_VFX_OIL, &c, Q8(2), FALSE);
+      }
+      if (p->work[1] == 0) TryDropItem(1, &p->pos);
+      p->work[2] = 1;
+      p->mode[2]++;
+      break;
+    }
+    case 3: {
+      VELOCITY(p)->y += 16;
+      if (VELOCITY(p)->y > PIXEL(7)) VELOCITY(p)->y = PIXEL(7);
+      p->pos.y += VELOCITY(p)->y;
+      VELOCITY(p)->x += Q8_MUL_FLOOR(-VELOCITY(p)->x, Q8(0.016));
+      p->pos.x += VELOCITY(p)->x;
+      if (p->work[2] != 0 && --p->work[2] != 0 && Collision_GetAttrAt(p->pos.x, p->pos.y) == 0) return;
+      CreateBatringDebrisBody(&p->pos, p->xflip);
+      SetSpriteAnimation(p, MOTION(OM006_BATRING, 6));
+      UpdateSpriteAnimation(p);
+      p->work[2] = 68;
+      p->mode[2]++;
+      break;
+    }
+    case 4: {
+      p->work[3]++;
+      UpdateSpriteAnimation(p);
+      VELOCITY(p)->y += 16;
+      if (VELOCITY(p)->y > PIXEL(7)) VELOCITY(p)->y = PIXEL(7);
+      p->pos.y += VELOCITY(p)->y;
+      VELOCITY(p)->x += Q8_MUL_FLOOR(-VELOCITY(p)->x, Q8(0.016));
+      p->pos.x += VELOCITY(p)->x;
+      if (Collision_GetAttrAt(p->pos.x, p->pos.y) != 0) {
+        c.x = p->pos.x;
+        c.y = p->pos.y;
+        CreateBattleVFX(BATTLE_VFX_EXPLOSION_S, &c);
+        {
+          u32 n = RANDOM(gRng) & 3;
+          Coords32 c2;
+          c2.x = p->pos.x;
+          c2.y = p->pos.y;
+          CreateBatringDebrisParts(&c2, p->xflip, MOTION(OM006_BATRING, 8), n);
+          CreateBatringDebrisParts(&c2, p->xflip, MOTION(OM006_BATRING, 9), n);
+          CreateBatringDebrisParts(&c2, p->xflip, MOTION(OM006_BATRING, 10), n);
+        }
+        PlaySound(SE_ENEMY_EXPLODE);
+        if (p->work[1] == 0) {
+          if (gScore.enemyCount < 9999) gScore.enemyCount++;
+          DropEnemyDisk(p, &p->pos);
+        }
+        p->flags &= ~DISPLAY;
+        SET_ENEMY_ROUTINE(p, ENTITY_EXIT);
+        return;
+      }
+      if (p->work[2] == 0 || --p->work[2] != 0) return;
+      c.x = p->pos.x;
+      c.y = p->pos.y;
+      CreateBattleVFX(BATTLE_VFX_EXPLOSION_S, &c);
+      {
+        u32 n = RANDOM(gRng) & 3;
+        Coords32 c2;
+        c2.x = p->pos.x;
+        c2.y = p->pos.y;
+        CreateBatringDebrisParts(&c2, p->xflip, MOTION(OM006_BATRING, 8), n);
+        CreateBatringDebrisParts(&c2, p->xflip, MOTION(OM006_BATRING, 9), n);
+        CreateBatringDebrisParts(&c2, p->xflip, MOTION(OM006_BATRING, 10), n);
+      }
+      PlaySound(SE_ENEMY_EXPLODE);
+      if (p->work[1] == 0) {
+        if (gScore.enemyCount < 9999) gScore.enemyCount++;
+        DropEnemyDisk(p, &p->pos);
+      }
+      p->flags &= ~DISPLAY;
+      SET_ENEMY_ROUTINE(p, ENTITY_EXIT);
+      return;
+    }
+    case 11: {
+      c.x = p->pos.x;
+      c.y = p->pos.y;
+      if (p->work[1] == 0) {
+        TryDropItem(1, &p->pos);
+        CreateBattleVFX(BATTLE_VFX_EXPLOSION, &c);
+        PlaySound(SE_ENEMY_EXPLODE);
+        {
+          u32 n = RANDOM(gRng) & 3;
+          Coords32 c2;
+          c2.x = p->pos.x;
+          c2.y = p->pos.y;
+          CreateBatringDebrisParts(&c2, p->xflip, MOTION(OM006_BATRING, 8), n);
+          CreateBatringDebrisParts(&c2, p->xflip, MOTION(OM006_BATRING, 9), n);
+          CreateBatringDebrisParts(&c2, p->xflip, MOTION(OM006_BATRING, 10), n);
+        }
+        if (p->work[1] == 0) {
+          if (gScore.enemyCount < 9999) gScore.enemyCount++;
+          DropEnemyDisk(p, &p->pos);
+        }
+      }
+      p->flags &= ~DISPLAY;
+      SET_ENEMY_ROUTINE(p, ENTITY_EXIT);
+      return;
+    }
+  }
 }
 
-static bool8 FUN_080677dc(struct Enemy* p) { return TRUE; }
+static bool32 FUN_08067694(Batring* p) { return TRUE; }
 
-INCASM("asm/enemy/batring.inc");
+static void Batring_Mode0(Batring* p) {
+  if (p->mode[2] == 0) {
+    p->mode[2] = 1;
+  }
+}
 
-static const struct Collision sCollisions[14] = {
+static bool32 FUN_080676ac(Batring* p) { return TRUE; }
+
+// 待機しながらゼロを待ち, 左右 80 ドット以内で自分より下に来たら 3/4 の確率でモード 3, 残りはモード 2 へ
+static void Batring_Mode1(Batring* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      GotoSpriteAnimation(p, MOTION(OM006_BATRING, 1), 2, 0);
+      if (p->xflip == 0) {
+        SET_FACING(p, FALSE);
+      } else {
+        SET_FACING(p, TRUE);
+      }
+      VELOCITY(p)->x = VELOCITY(p)->y = 0;
+      UpdateSpriteAnimation(p);
+      p->unk_b9 = 0;
+      Hitbox_SetDefs(&p->body, sBatringHitboxDefs);
+      p->unk_bb = 0;
+      p->work[2] = 1;
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      if (p->work[2] == 0 || --p->work[2] == 0) p->mode[2]++;
+      break;
+    }
+    case 2: {
+      if (IN_RANGE(pZero2->pos.x, p->pos.x - PIXEL(80), p->pos.x + PIXEL(80))) {
+        if (p->pos.y < pZero2->pos.y) {
+          if (RANDOM(gRng) % 16 < 12) {
+            p->mode[1] = 3, p->mode[2] = 4, p->mode[3] = 0;
+          } else {
+            p->mode[1] = 2, p->mode[2] = 0;
+          }
+        } else {
+          p->work[2] = 30;
+          p->mode[2] = 1;
+        }
+      }
+      break;
+    }
+  }
+}
+
+static bool32 FUN_080677dc(Batring* p) { return TRUE; }
+
+static const HitboxDef sBatringHitboxDefs[14] = {
     [0] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      damage : 2,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {PIXEL(0), PIXEL(0), PIXEL(20), PIXEL(20)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           damage : 2,
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(0), PIXEL(0), PIXEL(20), PIXEL(20)},
+           },
     [1] = {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      LAYER(0xFFFFFFFF),
-      hitzone : 1,
-      hardness : METAL,
-      remaining : 0,
-      layer : 0xFFFFFFFF,
-      range : {PIXEL(0), PIXEL(0), PIXEL(22), PIXEL(22)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ENEMY,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 1,
+           hardness : METAL,
+           remaining : 0,
+           layer : {noDamage : 0xFFFFFFFF},
+           range : {PIXEL(0), PIXEL(0), PIXEL(22), PIXEL(22)},
+           },
     [2] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      damage : 2,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {PIXEL(0), PIXEL(0), PIXEL(28), PIXEL(19)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           damage : 2,
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(0), PIXEL(0), PIXEL(28), PIXEL(19)},
+           },
     [3] = {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      LAYER(0xFFFFFFFF),
-      hitzone : 1,
-      remaining : 0,
-      range : {PIXEL(0), PIXEL(0), PIXEL(30), PIXEL(21)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ENEMY,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 1,
+           remaining : 0,
+           range : {PIXEL(0), PIXEL(0), PIXEL(30), PIXEL(21)},
+           },
     [4] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      damage : 2,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {PIXEL(0), PIXEL(0), PIXEL(33), PIXEL(19)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           damage : 2,
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(0), PIXEL(0), PIXEL(33), PIXEL(19)},
+           },
     [5] = {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      LAYER(0xFFFFFFFF),
-      hitzone : 1,
-      remaining : 0,
-      range : {PIXEL(0), PIXEL(0), PIXEL(35), PIXEL(21)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ENEMY,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 1,
+           remaining : 0,
+           range : {PIXEL(0), PIXEL(0), PIXEL(35), PIXEL(21)},
+           },
     [6] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      damage : 2,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {PIXEL(0), PIXEL(0), PIXEL(20), PIXEL(20)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           damage : 2,
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(0), PIXEL(0), PIXEL(20), PIXEL(20)},
+           },
     [7] = {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      LAYER(0xFFFFFFFF),
-      hitzone : 1,
-      hardness : METAL,
-      remaining : 0,
-      layer : 0xFFFFFFFF,
-      range : {PIXEL(0), PIXEL(0), PIXEL(22), PIXEL(22)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ENEMY,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 1,
+           hardness : METAL,
+           remaining : 0,
+           layer : {noDamage : 0xFFFFFFFF},
+           range : {PIXEL(0), PIXEL(0), PIXEL(22), PIXEL(22)},
+           },
     [8] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      damage : 2,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {PIXEL(0), PIXEL(0), PIXEL(12), PIXEL(20)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           damage : 2,
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(0), PIXEL(0), PIXEL(12), PIXEL(20)},
+           },
     [9] = {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      LAYER(0xFFFFFFFF),
-      hitzone : 1,
-      hardness : METAL,
-      remaining : 0,
-      layer : 0xFFFFFFFF,
-      range : {PIXEL(0), PIXEL(0), PIXEL(14), PIXEL(22)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ENEMY,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 1,
+           hardness : METAL,
+           remaining : 0,
+           layer : {noDamage : 0xFFFFFFFF},
+           range : {PIXEL(0), PIXEL(0), PIXEL(14), PIXEL(22)},
+           },
     [10] = {
-      kind : DDP,
-      faction : FACTION_ENEMY,
-      damage : 2,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {PIXEL(0), PIXEL(0), PIXEL(20), PIXEL(20)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_ENEMY,
+           damage : 2,
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(0), PIXEL(0), PIXEL(20), PIXEL(20)},
+           },
     [11] = {
-      kind : DRP,
-      faction : FACTION_ENEMY,
-      LAYER(0xFFFFFFFF),
-      hitzone : 1,
-      hardness : METAL,
-      remaining : 0,
-      layer : 0xFFFFFFFF,
-      range : {PIXEL(0), PIXEL(0), PIXEL(22), PIXEL(22)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_ENEMY,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 1,
+           hardness : METAL,
+           remaining : 0,
+           layer : {noDamage : 0xFFFFFFFF},
+           range : {PIXEL(0), PIXEL(0), PIXEL(22), PIXEL(22)},
+           },
     [12] = {
-      kind : DDP,
-      faction : FACTION_NEUTRAL,
-      special : 0,
-      damage : 2,
-      remaining : 1,
-      layer : 0x00000001,
-      range : {PIXEL(0), PIXEL(0), PIXEL(22), PIXEL(22)},
-    },
+           kind : HITBOX_ATTACK,
+           faction : FACTION_NEUTRAL,
+           damage : 2,
+           remaining : 1,
+           layer : {atk : ATK_LAYER(ATK_NORMAL, ELEMENT_NONE)},
+           range : {PIXEL(0), PIXEL(0), PIXEL(22), PIXEL(22)},
+           },
     [13] = {
-      kind : DRP,
-      faction : FACTION_NEUTRAL,
-      special : 0,
-      damage : 0,
-      LAYER(0xFFFFFFFF),
-      hitzone : 1,
-      remaining : 0,
-      range : {PIXEL(0), PIXEL(0), PIXEL(24), PIXEL(24)},
-    },
+           kind : HITBOX_HURT,
+           faction : FACTION_NEUTRAL,
+           damage : 0,
+           attr : {hurtMask : 0xFFFFFFFF},
+           hitzone : 1,
+           remaining : 0,
+           range : {PIXEL(0), PIXEL(0), PIXEL(24), PIXEL(24)},
+           },
 };
 
-static const Coords32 sElementCoord = {PIXEL(0), PIXEL(0)};
+static const Coords32 sBatringElementCoord = {PIXEL(0), PIXEL(0)};
+
+// 飛び上がってゼロを追いかけ, 左右 80 ドット以内でゼロより上にいて周りが空いていれば, 確率でモード 3 (落ちて跳ねる) へ
+static void Batring_Mode2(Batring* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      SetSpriteAnimation(p, MOTION(OM006_BATRING, 0));
+      p->unk_b9 = 1;
+      Hitbox_SetDefs(&p->body, &sBatringHitboxDefs[2]);
+      VELOCITY(p)->x = VELOCITY(p)->y = 0;
+      p->work[2] = 12;
+      p->unk_bb = 0;
+      VELOCITY(p)->y = -PIXEL(2.5);
+      p->work[3] = 0;
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      s8 cmdIdx;
+      VELOCITY(p)->y += PIXEL(0.25);
+      p->pos.y += VELOCITY(p)->y;
+      UpdateSpriteAnimation(p);
+      if (VELOCITY(p)->y > 0) p->mode[2]++;
+      cmdIdx = (p->motion).cmdIdx;
+      if (cmdIdx == 1 || cmdIdx == 2 || cmdIdx == 3) {
+        Hitbox_SetDefs(&p->body, &sBatringHitboxDefs[4]);
+      } else {
+        Hitbox_SetDefs(&p->body, &sBatringHitboxDefs[2]);
+      }
+      if ((p->pos.y - pZero2->pos.y > 0) ? (p->pos.y - pZero2->pos.y > PIXEL(160)) : (pZero2->pos.y - p->pos.y > PIXEL(160))) {
+        p->mode[2] = 1;
+      }
+      break;
+    }
+    case 2: {
+      p->work[2] = 1;
+      p->work[3] = 96;
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 3: {
+      s32 x, y;
+      s8 cmdIdx;
+      UpdateSpriteAnimation(p);
+      cmdIdx = (p->motion).cmdIdx;
+      if (cmdIdx == 1 || cmdIdx == 2 || cmdIdx == 3) {
+        Hitbox_SetDefs(&p->body, &sBatringHitboxDefs[4]);
+      } else {
+        Hitbox_SetDefs(&p->body, &sBatringHitboxDefs[2]);
+      }
+      if (p->work[2] != 0 && --p->work[2] == 0) {
+        Coords32 v;
+        s32 y;
+        v.x = pZero2->pos.x - p->pos.x;
+        y = p->pos.y + PIXEL(24);
+        v.y = pZero2->pos.y - y;
+        if ((v.x != 0) || (v.y != 0)) {
+          u16 len = Sqrt(v.x * v.x + v.y * v.y);
+          v.x = (v.x << 8) / len;
+          v.y = (v.y << 8) / len;
+        } else {
+          v.x = PIXEL(1);
+        }
+        VELOCITY(p)->x = Q8_MUL_FLOOR(v.x, PIXEL(0.5));
+        VELOCITY(p)->y = Q8_MUL_FLOOR(v.y, PIXEL(0.5));
+        p->work[2] = 16;
+      }
+      p->pos.x += VELOCITY(p)->x;
+      p->pos.y += VELOCITY(p)->y;
+      x = p->pos.x;
+      y = p->pos.y;
+      if (IN_RANGE(pZero2->pos.x, x - PIXEL(80), x + PIXEL(80))) {
+        if (p->work[3] != 0 && --p->work[3] == 0) {
+          if (RANDOM(gRng) % 16 < 8 && y <= pZero2->pos.y) {
+            TileAttr attr = Collision_GetAttrAt(x, y);
+            attr |= Collision_GetAttrAt(x + PIXEL(18), y + PIXEL(18));
+            attr |= Collision_GetAttrAt(x - PIXEL(18), y + PIXEL(18));
+            attr |= Collision_GetAttrAt(x + PIXEL(18), y - PIXEL(18));
+            attr |= Collision_GetAttrAt(x - PIXEL(18), y - PIXEL(18));
+            if (attr == 0) {
+              p->mode[1] = 3, p->mode[2] = 0;
+            }
+          }
+          p->work[3] = 96;
+        }
+      } else {
+        p->work[3] = 96;
+      }
+      break;
+    }
+  }
+}
+
+static bool32 FUN_08067a60(Batring* p) { return TRUE; }
+
+// 少し待ってから床まで落ち, ゼロのいる側を向いて跳ね, また床に着いたらモード 4 へ
+static void Batring_Mode3(Batring* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      VELOCITY(p)->x = 0;
+      VELOCITY(p)->y = 0;
+      p->work[2] = 30;
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      if (p->work[2] & 1) UpdateSpriteAnimation(p);
+      if (p->work[2] != 0 && --p->work[2] == 0) p->mode[2]++;
+      break;
+    }
+    case 2: {
+      SetSpriteAnimation(p, MOTION(OM006_BATRING, 1));
+      VELOCITY(p)->x = 0;
+      VELOCITY(p)->y = 0;
+      p->work[2] = 0;
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 3: {
+      if (p->work[2]++ & 1) UpdateSpriteAnimation(p);
+      if (IsSpriteAnimEnd(p)) p->mode[2]++;
+      break;
+    }
+    case 4: {
+      p->unk_b9 = 0;
+      Hitbox_SetDefs(&p->body, &sBatringHitboxDefs[6]);
+      p->unk_bb = 1;
+      VELOCITY(p)->x = 0;
+      VELOCITY(p)->y = 0;
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 5: {
+      s32 y, dy;
+      VELOCITY(p)->y += PIXEL(0.25);
+      if (VELOCITY(p)->y > PIXEL(7)) VELOCITY(p)->y = PIXEL(7);
+      UpdateSpriteAnimation(p);
+      y = p->pos.y + VELOCITY(p)->y + PIXEL(14);
+      dy = Collision_PushOutUp(p->pos.x, y);
+      if (dy != 0) {
+        VELOCITY(p)->y = 0;
+        p->pos.y += dy;
+        p->mode[2]++;
+      } else {
+        p->pos.y += VELOCITY(p)->y;
+      }
+      break;
+    }
+    case 6: {
+      PlaySound(SE_UNK_104);
+      if (pZero2->pos.x < p->pos.x) {
+        SetSpriteAnimation(p, MOTION(OM006_BATRING, 3));
+      } else {
+        SetSpriteAnimation(p, MOTION(OM006_BATRING, 5));
+      }
+      VELOCITY(p)->y = -PIXEL(1.5);
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 7: {
+      s32 dy;
+      s8 cmdIdx;
+      UpdateSpriteAnimation(p);
+      cmdIdx = (p->motion).cmdIdx;
+      if ((cmdIdx == 2 || cmdIdx == 3 || cmdIdx == 4) || (cmdIdx == 8 || cmdIdx == 9 || cmdIdx == 10)) {
+        Hitbox_SetDefs(&p->body, &sBatringHitboxDefs[10]);
+      } else {
+        Hitbox_SetDefs(&p->body, &sBatringHitboxDefs[8]);
+      }
+      VELOCITY(p)->y += PIXEL(0.25);
+      if (VELOCITY(p)->y > PIXEL(7)) VELOCITY(p)->y = PIXEL(7);
+      p->pos.y += VELOCITY(p)->y;
+      dy = Collision_PushOutUp(p->pos.x, p->pos.y + PIXEL(14));
+      if (dy != 0) {
+        p->pos.y += dy;
+        p->mode[1] = 4, p->mode[2] = 0;
+      }
+      break;
+    }
+  }
+}
+
+static bool32 FUN_08067c48(Batring* p) { return TRUE; }
+
+// 床を這ってゼロの方へ進み, 壁に当たるか時間切れで少し浮き上がって, ゼロから遠ければ消え, 近ければモード 2 へ
+static void Batring_Mode4(Batring* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      VELOCITY(p)->x = 0;
+      VELOCITY(p)->y = 0;
+      p->unk_b9 = 0;
+      Hitbox_SetDefs(&p->body, &sBatringHitboxDefs[8]);
+      p->work[2] = 4;
+      p->unk_bb = 0;
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      if (p->work[2] != 0 && --p->work[2] == 0) p->mode[2]++;
+      break;
+    }
+    case 2: {
+      VELOCITY(p)->y = 0;
+      if (pZero2->pos.x < p->pos.x) {
+        VELOCITY(p)->x = -PIXEL(2);
+        SetSpriteAnimation(p, MOTION(OM006_BATRING, 3));
+      } else {
+        VELOCITY(p)->x = PIXEL(2);
+        SetSpriteAnimation(p, MOTION(OM006_BATRING, 5));
+      }
+      p->work[2] = 255;
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 3: {
+      bool8 done = FALSE;
+      s8 cmdIdx;
+      TileAttr attr;
+      s32 x, y = p->pos.y;
+      if (VELOCITY(p)->x < 0) {
+        x = p->pos.x + VELOCITY(p)->x - PIXEL(14);
+      } else {
+        x = p->pos.x + VELOCITY(p)->x + PIXEL(14);
+      }
+      attr = Collision_GetAttrAt(x, y);
+      if ((attr & 0xF) == SHAPE_BLOCK) {
+        done = TRUE;
+      } else {
+        u32 floorY;
+        s32 height;
+        p->pos.x += VELOCITY(p)->x;
+        floorY = Collision_FindFloorY(p->pos.x, p->pos.y - PIXEL(8)) - PIXEL(14);
+        height = floorY - p->pos.y;
+        if (height > PIXEL(7)) {
+          VELOCITY(p)->y += PIXEL(0.25);
+          if (VELOCITY(p)->y > PIXEL(7)) VELOCITY(p)->y = PIXEL(7);
+          p->pos.y += VELOCITY(p)->y;
+          if (p->pos.y > floorY) p->pos.y = floorY;
+          if (VELOCITY(p)->x < 0) {
+            VELOCITY(p)->x = -PIXEL(1);
+          } else {
+            VELOCITY(p)->x = PIXEL(1);
+          }
+        } else {
+          VELOCITY(p)->y = 0;
+          p->pos.y = floorY;
+          if (VELOCITY(p)->x < 0) {
+            VELOCITY(p)->x = -PIXEL(2);
+          } else {
+            VELOCITY(p)->x = PIXEL(2);
+          }
+        }
+      }
+      if (p->work[2] != 0) {
+        p->work[2]--;
+      } else {
+        done = TRUE;
+      }
+      UpdateSpriteAnimation(p);
+      cmdIdx = (p->motion).cmdIdx;
+      if ((cmdIdx == 2 || cmdIdx == 3 || cmdIdx == 4) || (cmdIdx == 8 || cmdIdx == 9 || cmdIdx == 10)) {
+        Hitbox_SetDefs(&p->body, &sBatringHitboxDefs[10]);
+      } else {
+        Hitbox_SetDefs(&p->body, &sBatringHitboxDefs[8]);
+      }
+      if (done == TRUE) p->mode[2]++;
+      break;
+    }
+    case 4: {
+      VELOCITY(p)->x = 0;
+      VELOCITY(p)->y = -PIXEL(1);
+      p->unk_b9 = 0;
+      Hitbox_SetDefs(&p->body, &sBatringHitboxDefs[8]);
+      p->work[2] = 8;
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 5: {
+      s8 cmdIdx;
+      p->pos.y += VELOCITY(p)->y;
+      p->pos.y += Collision_PushOutDown(p->pos.x, p->pos.y - PIXEL(14));
+      UpdateSpriteAnimation(p);
+      cmdIdx = (p->motion).cmdIdx;
+      if ((cmdIdx == 2 || cmdIdx == 3 || cmdIdx == 4) || (cmdIdx == 8 || cmdIdx == 9 || cmdIdx == 10)) {
+        Hitbox_SetDefs(&p->body, &sBatringHitboxDefs[10]);
+      } else {
+        Hitbox_SetDefs(&p->body, &sBatringHitboxDefs[8]);
+      }
+      if (p->work[2] != 0 && --p->work[2] == 0) p->mode[2]++;
+      break;
+    }
+    case 6: {
+      if (((p->pos.x - pZero2->pos.x > 0) ? (p->pos.x - pZero2->pos.x > PIXEL(240)) : (pZero2->pos.x - p->pos.x > PIXEL(240))) || ((p->pos.y - pZero2->pos.y > 0) ? (p->pos.y - pZero2->pos.y > PIXEL(160)) : (pZero2->pos.y - p->pos.y > PIXEL(160)))) {
+        p->work[1] = 1;
+        SET_ENEMY_ROUTINE(p, ENTITY_DIE);
+      } else {
+        p->mode[1] = 2, p->mode[2] = 0;
+      }
+      break;
+    }
+  }
+}
+
+static bool32 FUN_08067f18(Batring* p) { return TRUE; }
+
+// 電撃でしびれている間, エフェクトが消えたらモード 2 に戻る
+static void Batring_Mode5(Batring* p) {
+  if (p->mode[2] == 0) {
+    Hitbox_SetDefs(&p->body, &sBatringHitboxDefs[3]);
+    p->mode[2]++;
+  }
+  if (Element_IsEffectDone(p->elfx)) {
+    Hitbox_SetDefs(&p->body, &sBatringHitboxDefs[2]);
+    p->elfx = NULL;
+    p->elementHit = 0;
+    p->mode[1] = 2, p->mode[2] = 0;
+  }
+}
+
+static bool32 FUN_08067f6c(Batring* p) { return TRUE; }
+
+static void Batring_Mode6(Batring* p) {}
+
+static bool32 FUN_08067f74(Batring* p) { return TRUE; }
+
+// 凍っている間は床まで落ちて止まり, エフェクトが消えたらモード 2 に戻る
+static void Batring_Mode7(Batring* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      Hitbox_SetDefs(&p->body, &sBatringHitboxDefs[3]);
+      VELOCITY(p)->y = 0;
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      VELOCITY(p)->y += PIXEL(0.25);
+      if (VELOCITY(p)->y > PIXEL(7)) VELOCITY(p)->y = PIXEL(7);
+      if (Collision_GetAttrAt(p->pos.x, p->pos.y + VELOCITY(p)->y + PIXEL(14))) {
+        VELOCITY(p)->y = 0;
+        p->pos.y = Collision_FindFloorY(p->pos.x, p->pos.y) - PIXEL(14);
+      } else {
+        p->pos.y += VELOCITY(p)->y;
+      }
+      break;
+    }
+  }
+  if (Element_IsEffectDone(p->elfx)) {
+    p->elfx = NULL;
+    p->elementHit = 0;
+    Hitbox_SetDefs(&p->body, &sBatringHitboxDefs[2]);
+    p->mode[1] = 2, p->mode[2] = 0;
+  }
+}
+
+static bool32 FUN_08068014(Batring* p) { return TRUE; }
+
+// ロッドで吹き飛ばされて減速しながら飛び, 壁に当たるか体力が残っていなければ死ぬ, 飛び終わったら受けた属性に応じたモードへ移る
+static void Batring_Mode8(Batring* p) {
+  switch (p->mode[2]) {
+    case 0: {
+      Hitbox_SetDefs(&p->body, &sBatringHitboxDefs[12]);
+      p->work[2] = 26;
+      p->mode[2]++;
+      FALLTHROUGH;
+    }
+    case 1: {
+      TileAttr attr = Collision_GetAttrAt(p->pos.x + VELOCITY(p)->x, p->pos.y + VELOCITY(p)->y);
+      if ((attr & 0xF) == SHAPE_BLOCK) {
+        SET_ENEMY_ROUTINE(p, ENTITY_DIE);
+        return;
+      }
+      p->pos.x += VELOCITY(p)->x;
+      p->pos.y += VELOCITY(p)->y;
+      VELOCITY(p)->x += Q8_MUL_FLOOR(-VELOCITY(p)->x, Q8(0.06));
+      VELOCITY(p)->y += Q8_MUL_FLOOR(-VELOCITY(p)->y, Q8(0.06));
+      if (Element_IsEffectDone(p->elfx)) {
+        p->elementHit = 0;
+        p->elfx = NULL;
+      }
+      if (--p->work[2] == 0) {
+        if (p->elfx != NULL) {
+          if (p->elementHit == 1) {
+            if ((p->body).hp <= 1) {
+              SET_ENEMY_ROUTINE(p, ENTITY_DIE);
+            } else {
+              p->mode[1] = 5, p->mode[2] = 0;
+            }
+          } else if (p->elementHit == 2) {
+            if ((p->body).hp <= 1) {
+              SET_ENEMY_ROUTINE(p, ENTITY_DIE);
+            } else {
+              p->mode[1] = 7, p->mode[2] = 0;
+            }
+          } else {
+            if ((p->body).hp <= 1) {
+              SET_ENEMY_ROUTINE(p, ENTITY_DIE);
+            } else {
+              p->mode[1] = 2, p->mode[2] = 0;
+            }
+          }
+        } else {
+          if ((p->body).hp <= 1) {
+            SET_ENEMY_ROUTINE(p, ENTITY_DIE);
+          } else {
+            p->mode[1] = 2, p->mode[2] = 0;
+          }
+        }
+      }
+      break;
+    }
+  }
+}
+
+static bool8 Batring_ApplyElementHit(Batring* p) {
+  if (p->elfx == NULL && ((p->body).status & BODY_STATUS_WHITE)) {
+    p->elfx = Element_ApplyEffect(0, (void*)p, &sBatringElementCoord);
+    if (p->mode[1] != 8) {
+      if (p->elfx != NULL) {
+        if ((p->body).hitElement == ELEMENT_THUNDER) {
+          p->elementHit = 1;
+          p->mode[1] = 5, p->mode[2] = 0;
+        } else if ((p->body).hitElement == ELEMENT_ICE) {
+          p->elementHit = 2;
+          p->mode[1] = 7, p->mode[2] = 0;
+        }
+      }
+    } else if (p->elfx != NULL) {
+      if ((p->body).hitElement == ELEMENT_THUNDER) {
+        p->elementHit = 1;
+      } else if ((p->body).hitElement == ELEMENT_ICE) {
+        p->elementHit = 2;
+      }
+    }
+  }
+  return TRUE;
+}
+
+// シールドブーメランなどで倒されたら吹き飛ぶ向きを決め, ロッドで叩かれたらゼロから離れる向きに吹き飛ぶ (モード 8)
+static void Batring_OnHit(HitboxBody* body, Coords32* c1, Coords32* _) {
+  const HitboxDef* def = (body->opponent)->hitDef;
+  Batring* p;
+  if ((def->attr.atk.type == ATK_SHIELD_BOOMERANG) || (def->attr.atk.type == ATK_UNK14) || (def->attr.atk.type == ATK_UNK15)) {
+    p = (Batring*)body->owner;
+    if ((p->body).status & BODY_STATUS_DEAD) {
+      if (p->pos.x < c1->x) {
+        p->hitSide = 0xFF;
+      } else {
+        p->hitSide = 0xFE;
+      }
+    }
+  }
+  // type == ATK_ROD かつ flags に ATKFLAG_ENCHANTABLE (ゼロのリコイルロッド) を 1 ワードで見る
+  if ((def->attr.hurtMask & (0xFF | (ATKFLAG_ENCHANTABLE << 16))) == (ATK_ROD | (ATKFLAG_ENCHANTABLE << 16))) {
+    p = (Batring*)body->owner;
+    if (p->mode[1] != 8) {
+      s32 dx, dy, y, len;
+      if ((p->body).status & BODY_STATUS_DEAD) {
+        IsFrozen((Entity*)p);
+      }
+      UNK_COORD(p)->x = dx = p->pos.x - pZero2->pos.x;
+      y = p->pos.y + PIXEL(16);
+      UNK_COORD(p)->y = dy = y - pZero2->pos.y;
+      len = Sqrt((dx >> 2) * (dx >> 2) + (dy >> 2) * (dy >> 2)) * 4;
+      if (len != 0) {
+        UNK_COORD(p)->x = (UNK_COORD(p)->x * PIXEL(1)) / len;
+        UNK_COORD(p)->y = (UNK_COORD(p)->y * PIXEL(1)) / len;
+      } else {
+        if (pZero2->pos.x > p->pos.x) {
+          UNK_COORD(p)->x = -PIXEL(1);
+        } else {
+          UNK_COORD(p)->x = PIXEL(1);
+        }
+        UNK_COORD(p)->y = len;
+      }
+      VELOCITY(p)->x = Q8_MUL_FLOOR(UNK_COORD(p)->x, PIXEL(7));
+      VELOCITY(p)->y = Q8_MUL_FLOOR(UNK_COORD(p)->y, PIXEL(7));
+      p->mode[1] = 8, p->mode[2] = 0;
+    }
+  }
+}

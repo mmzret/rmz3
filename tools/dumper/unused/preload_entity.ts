@@ -8,7 +8,7 @@ const main = async () => {
   const { args } = await new Command()
     .name('preload_entity.ts')
     .version('1.0.0')
-    .description('List g<STAGE>Static')
+    .description('List g<STAGE>ObjectPreloads')
     .arguments('<addr:string> <length:number>')
     .usage('0x08347f64 20')
     .parse(Deno.args);
